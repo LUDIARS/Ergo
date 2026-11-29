@@ -16,7 +16,9 @@ Ergo はモジュラー型の C++17 フレームワーク + 付随する開発�
   chore ブランチを切って PR を経由する
   - 例外なし。 typo 修正・1 行の doc 修正でも feat ブランチ + PR
 - 推奨ブランチ命名: `feat/<short-name>` / `fix/<...>` / `docs/<...>` / `chore/<...>`
-- PR は通常 squash merge。 main の履歴は 1 機能 1 コミットを目安に保つ
+- PR は Revisor の local PR (`Revisor/src/cli.mjs pr submit` / Concordia
+  `POST /v1/prs/local`) で提出し、 審査通過で自動 squash merge される。
+  main の履歴は 1 機能 1 コミットを目安に保つ
 - うっかり main に直接コミットした場合は `git checkout -b feat/<name>` で
   退避 → `git checkout main && git reset --hard <prev>` で巻き戻してから PR
 - 旧運用 (「main に直接 push」) は 2026-05-15 に廃止。 本ファイルが正
@@ -56,7 +58,7 @@ Ergo はモジュラー型の C++17 フレームワーク + 付随する開発�
 5. `module_list.md` / `module_list.yaml` に行を追加
 6. (Studio のツールが要るなら) `tools/studio/plugins/<dir>/` にプラグインとして追加し、
    `tools/studio/builtin_plugins.cpp` に登録
-7. 1 PR にまとめて push → レビュー → squash merge
+7. 1 PR にまとめて Revisor local PR で提出 → 審査通過で自動 squash merge
 
 ### 横断変更 (モジュール + ツール)
 
@@ -114,8 +116,8 @@ LUDIARS の環境では Excubitor のサービス `ergo-studio` (`excubitor.cata
 - `module/*` ブランチへの新規コミットは禁止 (履歴保全のみ)。 該当領域への
   修正は main から feat ブランチを切って PR で入れる
 - 全変更は feat / fix / docs / chore ブランチ + PR を経由する (上記「ブランチ運用」)
-- PR メッセージとコミットメッセージは丁寧に書く (squash merge で main の履歴に
-  そのまま残る)
+- PR メッセージとコミットメッセージは丁寧に書く (Revisor の審査通過後、 自動
+  squash merge で main の履歴にそのまま残る)
 - README.md に最新のモジュール一覧と運用方針を反映する
 - 横断変更 (モジュール側 + ツール側) は 1 PR (理想は 1 コミット) で行うのが原則
 
