@@ -38,6 +38,7 @@ Default port: **5170** (override with `PORT=...`).
 | `http://localhost:5170/vfx-breed/`       | Breed particle effects by picking favourites           |
 | `http://localhost:5170/scene_editor/`    | Scene tree and actor inspector. WS `/scene_editor/ws`; engine client `ergo_scene_link` |
 | `http://localhost:5170/log/`             | Live `ergo_log` viewer. API `/log/api/apps`, `/log/api/lines`; WS `/log/ws`; engine client `ergo_log_live` |
+| `http://localhost:5170/sonus/api/state`  | Sound (LUDIARS Sonus, builds with `ERGO_SONUS_DIR` only): mixer, profiler, overrides and recording over the game's live link (`spec/feature/tool/sonus.md`) |
 | `http://localhost:5170/musa_melpomene/`  | Ars-Musa Melpomene: GitHub issues by scene / object / position, PR and run notifications |
 | `http://localhost:5170/musa_terpsichore/`| Ars-Musa Terpsichore: configure / start / stop the command server |
 | `http://localhost:5170/musa_thaleia/`    | Ars-Musa Thaleia: spec document tree, viewer, categories and search |

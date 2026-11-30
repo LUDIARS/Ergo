@@ -182,7 +182,8 @@
       "file": "tools/studio/views/asset_import_view.cpp",
       "standard": "c++17",
       "includes": [
-        "include"
+        "include",
+        "tools/studio"
       ],
       "defines": [],
       "packages": []
@@ -4370,6 +4371,302 @@
         "ERGO_STUDIO_HAS_REGISTRY=1"
       ],
       "packages": []
+    },
+    {
+      "file": "src/audio/audio_engine_sonus.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "src/audio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "ERGO_AUDIO_BACKEND_SONUS=1",
+        "ERGO_AUDIO_SONUS_LIVELINK=1"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "src/audio/sonus/log_text.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "src/audio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "ERGO_AUDIO_BACKEND_SONUS=1",
+        "ERGO_AUDIO_SONUS_LIVELINK=1"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "src/audio/sonus/result_text.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "src/audio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "ERGO_AUDIO_BACKEND_SONUS=1",
+        "ERGO_AUDIO_SONUS_LIVELINK=1"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "src/audio/sonus/sonus_options.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "src/audio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "ERGO_AUDIO_BACKEND_SONUS=1",
+        "ERGO_AUDIO_SONUS_LIVELINK=1"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "src/audio/sonus/sound_buffers.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "src/audio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "ERGO_AUDIO_BACKEND_SONUS=1",
+        "ERGO_AUDIO_SONUS_LIVELINK=1"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "src/audio/wav_pcm.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "src/audio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN"
+      ],
+      "packages": []
+    },
+    {
+      "file": "tests/audio/test_ergo_audio.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "third_party"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "ERGO_AUDIO_BACKEND_SONUS=1"
+      ],
+      "packages": []
+    },
+    {
+      "file": "tests/audio/test_ergo_audio_sonus.cpp",
+      "standard": "c++17",
+      "includes": [
+        "src/audio",
+        "include",
+        "third_party"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "ERGO_AUDIO_BACKEND_SONUS=1",
+        "ERGO_AUDIO_SONUS_TEST_LIVELINK=1"
+      ],
+      "packages": []
+    },
+    {
+      "file": "tools/studio/plugins/sonus/sonus_link.cpp",
+      "standard": "c++20",
+      "includes": [
+        "include",
+        "tools/studio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "tools/studio/plugins/sonus/recording_path.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "tools/studio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "tools/studio/plugins/sonus/sonus_config.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "tools/studio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "tools/studio/plugins/sonus/sonus_plugin.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "tools/studio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "tools/studio/plugins/sonus/sonus_routes.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "tools/studio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "tools/studio/plugins/sonus/sonus_shown.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "tools/studio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "tools/studio/plugins/sonus/sonus_shown_json.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "tools/studio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "tools/studio/views/sonus_view.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "tools/studio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "tests/studio/sonus_test_game.cpp",
+      "standard": "c++20",
+      "includes": [
+        "include",
+        "third_party",
+        "tools/studio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "tests/studio/test_studio_sonus.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "third_party",
+        "tools/studio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
+    },
+    {
+      "file": "tests/studio/test_studio_sonus_view.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "third_party",
+        "tools/studio"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN"
+      ],
+      "packages": [
+        "sonus-2d3640c"
+      ]
     },
     {
       "file": "tests/studio/test_registry.cpp",

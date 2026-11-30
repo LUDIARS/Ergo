@@ -292,6 +292,7 @@ using PluginFactory = std::function<std::unique_ptr<IPlugin>(const LogFn& log)>;
 | `musa_melpomene` | — (Ars-Musa Melpomene) | GitHub の REST (Issue / PR / レビュー / Actions)。設定は `<home>/.ars/melpomene/settings.json`、トークンは OS の資格情報ストア | REST `/musa_melpomene/api/{config,issues,issue,issue/update,issue/close,comments,issues/by-scene,issues/by-object,issues/near,cache-stats,notifications,pulls,reviews,runs,milestones,user}`。トークンは書き込みのみ。WS なし | 本書「`musa_melpomene`」 |
 | `musa_terpsichore` | — (Ars-Musa Terpsichore) | ファイル: `<home>/.ars/terpsichore/config.json`。コマンドサーバを Studio の中で起動・停止する | REST `/musa_terpsichore/api/{config,status,start,stop}`。WS なし | 本書「`musa_terpsichore`」 |
 | `musa_thaleia` | — (Ars-Musa Thaleia) | ファイル: `<home>/.ars/spec` 配下の Markdown | REST `/musa_thaleia/api/{tree,document,render,categories,search,script,rescan}` (render は HTML でなくブロック + 目次の JSON)。WS なし | 本書「`musa_thaleia`」 |
+| `sonus` | — (LUDIARS Sonus の `Sonus::tool_core`。Sonus を取り込んだビルドだけ) | リポ外のゲーム: Sonus のライブリンク (接続先は `ERGO_SONUS_HOST` / `ERGO_SONUS_PORT`) | REST `GET /sonus/api/state`、`POST /api/{connect,disconnect}`・`/api/mixer/{bus,undo,redo}`・`/api/overrides/{revert,revert-all}`・`/api/recording/{start,stop,save}` (変更系は Studio の変更ガード付き)。WS なし | [sonus.md](sonus.md) |
 <!-- plugin-matrix:end -->
 
 ポートを変えた場合 (`PORT`) は、エンジン側クライアントの `connect` にも同じポートを渡す。
