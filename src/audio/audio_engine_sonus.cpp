@@ -1,7 +1,7 @@
 /// LUDIARS Sonus backend for ergo::audio (ERGO_AUDIO_BACKEND=sonus).
 ///
 /// Only Sonus' C API (Sonus::sonus, snd/sonus.h) is used, so this file and
-/// ergo_audio stay C++17; no Sonus type leaves this backend's sources. The
+/// ergo_audio stay C++17. Native interoperability is limited to manual output. The
 /// FMOD backend is the reference for the Engine contract (same arguments,
 /// same return values, same failure modes) — see spec/module/audio_sonus.md
 /// for what Sonus cannot do and how that is reported.
@@ -18,6 +18,7 @@
 /// Threads: initialize / update / shutdown on the owner (main) thread, as the
 /// header says for update(); load_sound / unload_sound / play from any thread.
 
+#include "ergo/audio/sonus_manual.h"
 #include "ergo/audio/audio_engine.h"
 #include "ergo/audio/sonus_options.h"
 
@@ -30,6 +31,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -58,7 +60,7 @@ struct Shared {
     sonus::Stats    stats;
     snd_system*     manual_sys = nullptr;   // the system while it runs Output::Manual
     std::thread::id owner;
-    uint32_t        block_size = 0, channels = 0;
+    uint32_t        block_size = 0, channels = 0, sample_rate = 0, render_ahead_frames = 0;
     float           output_peak = 0.0f;
     bool            advance_refusal_logged = false;
 };
@@ -200,6 +202,8 @@ bool Engine::initialize() {
         sh.manual_sys             = opt.output == sonus::Output::Manual ? impl_->sys : nullptr;
         sh.owner                  = impl_->owner;
         sh.block_size             = cfg.block_size;
+        sh.sample_rate            = cfg.sample_rate;
+        sh.render_ahead_frames    = (1u + cfg.render_ahead_blocks) * cfg.block_size;
         sh.channels               = cfg.output_channels != 0 ? cfg.output_channels : 2u;
         sh.output_peak            = 0.0f;
         sh.advance_refusal_logged = false;
@@ -360,7 +364,15 @@ void reset_output_peak() {
     sh.output_peak = 0.0f;
 }
 
-bool advance_output(uint32_t periods) {
+ManualDevice manual_device() {
+    Shared& sh = shared();
+    std::lock_guard<std::mutex> lk(sh.mtx);
+    if (sh.manual_sys == nullptr || sh.owner != std::this_thread::get_id()) return {};
+    return {sh.manual_sys, sh.block_size, sh.channels, sh.sample_rate, sh.render_ahead_frames};
+}
+
+namespace {
+bool advance_manual_output(uint32_t periods, float* pcm, uint32_t capacity_frames) {
     Shared&     sh = shared();
     snd_system* sys;
     uint32_t    frames, channels;
@@ -375,21 +387,39 @@ bool advance_output(uint32_t periods) {
             return false;
         }
         sys      = sh.manual_sys;
+        if (periods > std::numeric_limits<uint32_t>::max() / sh.block_size) return false;
         frames   = periods * sh.block_size;
         channels = sh.channels;
     }
     // Only the owner thread gets here, and shutdown() runs on it too: `sys` stays valid.
-    std::vector<float> out(static_cast<std::size_t>(frames) * channels);
-    const snd_result   r = snd_advance_output(sys, periods, out.data(), frames);
+    const auto sample_count = static_cast<uint64_t>(frames) * channels;
+    if (sample_count > std::numeric_limits<std::size_t>::max() / sizeof(float)) return false;
+    std::vector<float> scratch;
+    if (pcm == nullptr) {
+        scratch.resize(static_cast<std::size_t>(sample_count));
+        pcm = scratch.data();
+        capacity_frames = frames;
+    }
+    if (capacity_frames < frames) return false;
+    const snd_result r = snd_advance_output(sys, periods, pcm, capacity_frames);
     if (r != SND_OK) {
         std::fprintf(stderr, "[audio:sonus] snd_advance_output failed: %s\n", result_name(r));
         return false;
     }
     float m = 0.0f;
-    for (float v : out) m = std::fmax(m, std::fabs(v));
+    for (std::size_t i = 0; i < sample_count; ++i) m = std::fmax(m, std::fabs(pcm[i]));
     std::lock_guard<std::mutex> lk(sh.mtx);
     if (m > sh.output_peak) sh.output_peak = m;
     return true;
+}
+} // namespace
+
+bool advance_output(uint32_t periods) {
+    return advance_manual_output(periods, nullptr, 0);
+}
+
+bool advance_output(uint32_t periods, float* pcm, uint32_t capacity_frames) {
+    return pcm != nullptr && advance_manual_output(periods, pcm, capacity_frames);
 }
 
 } // namespace sonus

@@ -4686,6 +4686,190 @@
         "portus-e1b71a6",
         "odeum-openssl-3"
       ]
+    },
+    {
+      "file": "examples/sonus_shibuya_reel/video_main.cpp",
+      "standard": "c++20",
+      "includes": [
+        "include",
+        "examples/sonus_shibuya_reel"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "PICTOR_HAS_SHARC_VULKAN=1",
+        "PICTOR_HAS_VULKAN=1"
+      ],
+      "packages": [
+        "sonus-2d3640c",
+        "odeum-pictor",
+        "vulkan",
+        "glfw",
+        "lorica-5e8281b"
+      ]
+    },
+    {
+      "file": "examples/sonus_shibuya_reel/city_mesh.cpp",
+      "standard": "c++20",
+      "includes": [
+        "include",
+        "examples/sonus_shibuya_reel"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "PICTOR_HAS_SHARC_VULKAN=1",
+        "PICTOR_HAS_VULKAN=1"
+      ],
+      "packages": [
+        "sonus-2d3640c",
+        "odeum-pictor",
+        "vulkan",
+        "glfw",
+        "lorica-5e8281b"
+      ]
+    },
+    {
+      "file": "examples/sonus_shibuya_reel/sharc_capture.cpp",
+      "standard": "c++20",
+      "includes": [
+        "include",
+        "examples/sonus_shibuya_reel"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "PICTOR_HAS_SHARC_VULKAN=1",
+        "PICTOR_HAS_VULKAN=1"
+      ],
+      "packages": [
+        "sonus-2d3640c",
+        "odeum-pictor",
+        "vulkan",
+        "glfw",
+        "lorica-5e8281b"
+      ]
+    },
+    {
+      "file": "examples/sonus_shibuya_reel/street_activity.cpp",
+      "standard": "c++20",
+      "includes": [
+        "include",
+        "examples/sonus_shibuya_reel"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "PICTOR_HAS_SHARC_VULKAN=1",
+        "PICTOR_HAS_VULKAN=1"
+      ],
+      "packages": [
+        "sonus-2d3640c",
+        "odeum-pictor",
+        "vulkan",
+        "glfw",
+        "lorica-5e8281b"
+      ]
+    },
+    {
+      "file": "examples/sonus_shibuya_reel/audio_main.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "examples/sonus_shibuya_reel"
+      ],
+      "defines": [
+        "ERGO_AUDIO_BACKEND_SONUS=1",
+        "PICTOR_HAS_SHARC_VULKAN=1",
+        "PICTOR_HAS_VULKAN=1"
+      ],
+      "packages": [
+        "sonus-2d3640c",
+        "odeum-pictor",
+        "vulkan",
+        "glfw",
+        "lorica-5e8281b"
+      ]
+    },
+    {
+      "file": "examples/sonus_shibuya_reel/record_audio.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "examples/sonus_shibuya_reel"
+      ],
+      "defines": [
+        "ERGO_AUDIO_BACKEND_SONUS=1",
+        "PICTOR_HAS_SHARC_VULKAN=1",
+        "PICTOR_HAS_VULKAN=1"
+      ],
+      "packages": [
+        "sonus-2d3640c",
+        "odeum-pictor",
+        "vulkan",
+        "glfw",
+        "lorica-5e8281b"
+      ]
+    },
+    {
+      "file": "examples/sonus_shibuya_reel/reel_bank.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "examples/sonus_shibuya_reel"
+      ],
+      "defines": [
+        "ERGO_AUDIO_BACKEND_SONUS=1",
+        "PICTOR_HAS_SHARC_VULKAN=1",
+        "PICTOR_HAS_VULKAN=1"
+      ],
+      "packages": [
+        "sonus-2d3640c",
+        "odeum-pictor",
+        "vulkan",
+        "glfw",
+        "lorica-5e8281b"
+      ]
+    },
+    {
+      "file": "examples/sonus_shibuya_reel/soundscape.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "examples/sonus_shibuya_reel"
+      ],
+      "defines": [
+        "ERGO_AUDIO_BACKEND_SONUS=1",
+        "PICTOR_HAS_SHARC_VULKAN=1",
+        "PICTOR_HAS_VULKAN=1"
+      ],
+      "packages": [
+        "sonus-2d3640c",
+        "odeum-pictor",
+        "vulkan",
+        "glfw",
+        "lorica-5e8281b"
+      ]
+    },
+    {
+      "file": "examples/sonus_shibuya_reel/wave.cpp",
+      "standard": "c++17",
+      "includes": [
+        "include",
+        "examples/sonus_shibuya_reel"
+      ],
+      "defines": [
+        "ERGO_AUDIO_BACKEND_SONUS=1",
+        "PICTOR_HAS_SHARC_VULKAN=1",
+        "PICTOR_HAS_VULKAN=1"
+      ],
+      "packages": [
+        "sonus-2d3640c",
+        "odeum-pictor",
+        "vulkan",
+        "glfw",
+        "lorica-5e8281b"
+      ]
     }
   ],
   "web": []

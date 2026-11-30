@@ -85,6 +85,7 @@ CMake の `ERGO_AUDIO_BACKEND` で FMOD / Dummy と差し替える。
 - `Engine::update()` — 初期化したスレッドから毎フレーム
 - `sonus::advance_output(periods)` — `Output::Manual` のとき、初期化したスレッドから。`periods` 周期
   (1 周期 = Sonus のブロック 256 フレーム) を今鳴らす (`snd_advance_output`)。先に `update()` を呼ぶ
+- `sonus_manual.h` は手動出力のネイティブ連携用。初期化スレッドで `manual_device()` を呼ぶと、借用した Sonus システムと周期、PCM のチャンネル数、サンプルレートが得られる。`advance_output(periods, pcm, capacity_frames)` は呼び出し側のバッファにインターリーブ PCM を書く。容量はフレーム数で指定する
 - `Engine::unload_sound` / `shutdown()`
 
 ### 出力

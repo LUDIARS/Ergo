@@ -5,6 +5,7 @@
 #include "gtest/gtest.h"
 
 #include "ergo/audio/audio_engine.h"
+#include "ergo/audio/sonus_manual.h"
 #include "ergo/audio/sonus_options.h"
 #include "sonus/log_text.h"
 #include "wav_pcm.h"
@@ -288,6 +289,28 @@ TEST(SonusEngine, OptionsAreCheckedAndOnlyTakenBeforeInitialize) {
     e.shutdown();
     EXPECT_FALSE(sonus::stats().running);
     EXPECT_FALSE(sonus::advance_output(1));          // not running
+}
+
+TEST(SonusEngine, ManualCaptureUsesCallerCapacityAndOwnerThread) {
+    ASSERT_TRUE(start(manual_options()));
+    const auto device = sonus::manual_device();
+    ASSERT_NE(device.system, nullptr);
+    ASSERT_TRUE(device.period_frames > 0);
+    ASSERT_TRUE(device.channels > 0);
+    std::vector<float> output(static_cast<size_t>(device.period_frames) * device.channels, 23.f);
+    EXPECT_FALSE(sonus::advance_output(1, output.data(), device.period_frames - 1));
+    EXPECT_EQ(output.front(), 23.f);
+    std::thread other([&] {
+        EXPECT_EQ(sonus::manual_device().system, nullptr);
+        EXPECT_FALSE(sonus::advance_output(1, output.data(), device.period_frames));
+    });
+    other.join();
+    Engine::instance().update();
+    ASSERT_TRUE(sonus::advance_output(1, output.data(), device.period_frames));
+    EXPECT_EQ(output.front(), 0.f);
+    EXPECT_EQ(output.back(), 0.f);
+    Engine::instance().shutdown();
+    EXPECT_EQ(sonus::manual_device().system, nullptr);
 }
 
 TEST(SonusEngine, SilentOutputRunsInRealTime) {

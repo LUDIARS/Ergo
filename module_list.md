@@ -104,6 +104,10 @@ LUDIARS パッケージ (モジュールではなく、モジュールが使う�
   サブレンダラ実装本体・actor→drawable 変換・パス列の組み立ては
   `ergo_render` に入れずゲーム側に残す。
 
+## サンプル
+
+- [Sonus 渋谷デモリール](spec/examples/sonus-shibuya-reel.md) は Ergo の Sonus 手動出力と Pictor の SHaRC を固定フレームで動かし、音付きの MP4 を生成する。
+
 ## 開発者ツール (Ergo Studio)
 
 全ての開発者ツールは C++ ネイティブアプリ **`ergo_studio` (`tools/studio/`)** に

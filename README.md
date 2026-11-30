@@ -57,7 +57,7 @@ ergo/
 ├── include/ergo/<name>/   # 各モジュールの公開ヘッダ (include/ergo/studio/ は Ergo Studio のライブラリ)
 ├── src/<name>/            # 各モジュールの実装 (src/studio/ は Ergo Studio の net / host / platform / ui / shell)
 ├── tests/<name>/          # 各モジュールのテスト (tests/ 直下は共通の main と一覧の検査、tests/studio/ は Ergo Studio)
-├── examples/              # モジュールを組み合わせるヘッドレスの使用例 (ERGO_BUILD_EXAMPLES)
+├── examples/              # モジュールを組み合わせる使用例 (ERGO_BUILD_EXAMPLES)
 ├── tools/
 │   ├── studio/            # 統合開発者ツール Ergo Studio (C++ ネイティブ exe ergo_studio + 組み込みプラグイン)
 │   ├── package_cli/       # ergo_pkg CLI

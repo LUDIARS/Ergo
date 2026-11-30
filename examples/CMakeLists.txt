@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------
 # examples/ — headless composition examples. They are consumers of the public
-# ergo_* targets (like a host game), not modules, and need no Pictor / Vulkan.
+# ergo_* targets (like a host game), not modules.
 # Included from the top-level CMakeLists.txt after every module target, so the
 # if(TARGET ...) checks below see the final module set. A missing module skips
 # the example with a STATUS line (never silently).
@@ -9,6 +9,8 @@
 # compose_loop — one per-frame loop wiring input / character / actor / cast /
 # world_time / health / combo_counter / score / timing_judge / blackboard /
 # log / frame / profile / bind / audio (spec/setup/integrate-modules.md).
+add_subdirectory(sonus_shibuya_reel)
+
 set(_compose_loop_needs
     ergo_input ergo_character ergo_actor ergo_bind ergo_cast ergo_world_time
     ergo_health ergo_combo_counter ergo_score ergo_timing_judge ergo_blackboard

@@ -5,6 +5,33 @@
   "importFrom": "../../contracts/contract-runtime.mjs",
   "contracts": [
     {
+      "id": "C-18",
+      "criterion": "C-18 verifyReelAudio(options): 固定時間軸の手動出力は所定の長さで無音区間がなく、再録音の PCM と場面の境界時刻が一致する",
+      "symbol": "verifyReelAudio",
+      "file": "examples/sonus_shibuya_reel/verify_reel.mjs",
+      "module": "examples/sonus_shibuya_reel/contracts/verifyReelAudio.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-19",
+      "criterion": "C-19 verifyReelCity(options): 街の変換は外部入力の SHA-256 を照合し、不一致のタイルを拒否する",
+      "symbol": "verifyReelCity",
+      "file": "examples/sonus_shibuya_reel/verify_reel.mjs",
+      "module": "examples/sonus_shibuya_reel/contracts/verifyReelCity.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-20",
+      "criterion": "C-20 verifyReelVideo(options): Pictor の SHaRC を通した短い録画が映像・音声トラックを含む",
+      "symbol": "verifyReelVideo",
+      "file": "examples/sonus_shibuya_reel/verify_reel.mjs",
+      "module": "examples/sonus_shibuya_reel/contracts/verifyReelVideo.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
       "id": "C-17",
       "criterion": "C-17 verifyPictorModelImport(executable): OBJ+MTL・glTF・GLB で Visus とテクスチャ参照が生成され、プレビュー用の三角形を作れる",
       "symbol": "verifyPictorModelImport",

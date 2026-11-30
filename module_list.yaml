@@ -579,3 +579,9 @@ shared_libs:
     test_dir:   tests/common/
     spec:       spec/feature/module/common.md
     extra_targets: [{name: ergo_common_ws, cmake_option: null}]
+
+examples:
+  sonus_shibuya_reel:
+    source_dir: examples/sonus_shibuya_reel/
+    spec: spec/examples/sonus-shibuya-reel.md
+    targets: [ergo_example_shibuya_audio, ergo_example_shibuya_video]
