@@ -55,6 +55,14 @@ void add_triangle(const pictor::ImportedModelPart& part, size_t offset, const Po
     if (length < 1e-8) return;
     Triangle tri{};
     float* vertices[] = {tri.gpu.v0, tri.gpu.v1, tri.gpu.v2};
+    float* uv[] = {tri.gpu.uv0, tri.gpu.uv1, tri.gpu.uv2};
+    for (unsigned corner = 0; corner < 3; ++corner) {
+        const auto& source = part.vertices.at(part.indices[offset + corner]).texcoord;
+        for (unsigned axis = 0; axis < 2; ++axis) {
+            if (!std::isfinite(source[axis])) throw std::runtime_error("Invalid city UV");
+            uv[corner][axis] = source[axis];
+        }
+    }
     for (unsigned axis = 0; axis < 3; ++axis) {
         for (unsigned corner = 0; corner < 3; ++corner) {
             vertices[corner][axis] = static_cast<float>(point[corner][axis]);
@@ -102,12 +110,14 @@ void build_node(CityMesh& city, std::vector<Triangle>& triangles, size_t first, 
 pictor::SharcSceneUpload CityMesh::upload() const {
     return {nodes.data(), static_cast<uint32_t>(nodes.size()),
             triangles.data(), static_cast<uint32_t>(triangles.size()), material_ids.data(),
-            materials.data(), static_cast<uint32_t>(materials.size())};
+            materials.data(), static_cast<uint32_t>(materials.size()),
+            photos.data(), atlas_edge, static_cast<uint32_t>(photos.size() / (atlas_edge*atlas_edge*4))};
 }
 
 CityMesh load_city(const std::filesystem::path& list) {
     CityMesh city;
-    city.materials = {{{.41f, .42f, .45f}, .78f}, {{.12f, .14f, .16f}, .3f}};
+    city.materials = {{{.41f, .42f, .45f}, .78f}, {{.095f, .105f, .12f}, .73f},
+                      {{.35f, .31f, .26f}, .86f}};
     lorica::input_budget inputs({256u << 20, 512, 512, 1});
     lorica::input_budget faces({160u << 20, 1500000, 0, 1});
     if (std::filesystem::file_size(list) > (128u << 10)) {
@@ -118,12 +128,13 @@ CityMesh load_city(const std::filesystem::path& list) {
     bool groups[2]{};
     for (std::string line; std::getline(stream, line);) {
         std::istringstream row(line);
-        unsigned group;
+        unsigned group, has_photo;
         std::string name;
         Point rtc{};
         const auto expected = "tile-" + std::to_string(512 - inputs.remaining().elements) + ".glb";
-        if (!(row >> group >> name >> rtc[0] >> rtc[1] >> rtc[2]) ||
-            (row >> std::ws && !row.eof()) || group > 1 || name != expected ||
+        if (!(row >> group >> name >> rtc[0] >> rtc[1] >> rtc[2] >> has_photo) ||
+            (row >> std::ws && !row.eof()) || group > 1 || has_photo > 1 ||
+            (has_photo && group != 0) || name != expected ||
             !std::all_of(rtc.begin(), rtc.end(), [](double value) {
                 return std::isfinite(value) && std::abs(value) < 1e7;
             })) {
@@ -136,19 +147,45 @@ CityMesh load_city(const std::filesystem::path& list) {
         }
         const auto model = pictor::ModelImporter{}.import_file(tile);
         if (!model.success) throw std::runtime_error("Pictor could not import " + name + ": " + model.error_message);
+        auto photo_material = building_material;
+        if (has_photo) {
+            constexpr auto bytes = atlas_edge * atlas_edge * 4;
+            const auto layer = city.photos.size() / bytes;
+            const auto photo = list.parent_path() /
+                ("photo-" + std::to_string(511 - inputs.remaining().elements) + ".rgba");
+            if (layer >= 64 || !std::filesystem::is_regular_file(std::filesystem::symlink_status(photo)) ||
+                std::filesystem::file_size(photo) != bytes) {
+                throw std::runtime_error("Invalid building photo layer");
+            }
+            const auto offset = city.photos.size();
+            city.photos.resize(offset + bytes);
+            std::ifstream image(photo, std::ios::binary);
+            if (!image.read(reinterpret_cast<char*>(city.photos.data() + offset), bytes)) {
+                throw std::runtime_error("Cannot read building photo layer");
+            }
+            photo_material = static_cast<uint32_t>(city.materials.size());
+            city.materials.push_back({{1.f, 1.f, 1.f}, .69f, 0, static_cast<float>(layer + 1)});
+        }
         groups[group] = true;
+        bool used_photo = false;
         for (const auto& part : model.parts) {
+            auto material = group ? road_material : building_material;
+            if (has_photo && model.materials.at(part.material_slot).name == "ReelPhoto") {
+                used_photo = true;
+                material = photo_material;
+            }
             const auto count = part.indices.size() / 3;
             if (part.indices.size() % 3 || count > faces.remaining().elements ||
                 !faces.consume(count * sizeof(Triangle), count, 0)) {
                 throw std::runtime_error("City exceeds the triangle budget");
             }
             for (size_t i = 0; i < part.indices.size(); i += 3) {
-                add_triangle(part, i, rtc, group, triangles);
+                add_triangle(part, i, rtc, material, triangles);
             }
         }
+        if (has_photo && !used_photo) throw std::runtime_error("Lost building photo material");
     }
-    if (!stream.eof() || !groups[0] || !groups[1] || triangles.empty()) {
+    if (!stream.eof() || !groups[0] || !groups[1] || triangles.empty() || city.photos.empty()) {
         throw std::runtime_error("Incomplete city geometry");
     }
     build_node(city, triangles, 0, triangles.size());

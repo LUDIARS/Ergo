@@ -1,5 +1,5 @@
 #include "soundscape.h"
-#include "timeline.h"
+#include "street_motion.h"
 #include <algorithm>
 #include <cmath>
 
@@ -15,7 +15,7 @@ double noise(uint64_t sample, uint32_t seed) {
     return static_cast<double>(value ^ (value >> 16)) / 2147483648.0 - 1.0;
 }
 
-double crowd(uint64_t sample, double time, unsigned group, unsigned scene) {
+double crowd(uint64_t sample, double time, unsigned group) {
     double voices = 0;
     for (uint32_t i = group*3; i < group*3+3; ++i) {
         const double grain = time * (2.3 + i * .17) + i * .137;
@@ -24,7 +24,20 @@ double crowd(uint64_t sample, double time, unsigned group, unsigned scene) {
                                 .65 * tone(time * (1160 + i * 81));
         voices += envelope * formants * noise(sample, 47 * i + 31);
     }
-    return .06 * transition(time, scene, &Cue::crowd) * voices;
+    return .082 * crowd_density(time) * voices;
+}
+
+double footfall(uint64_t sample, double time, unsigned group, unsigned scene) {
+    if (group < 2 && !walk_signal(time)) return 0;
+    constexpr auto half_turn = tau * .5;
+    const auto phase = std::fmod(time * stride_rate + group * 2, half_turn) / stride_rate;
+    if (phase > .12) return 0;
+    const auto rain = transition(time, scene, &Cue::rain);
+    const auto pitch = scene == 1 ? 155 : 79;
+    const auto attack = std::min(1.0, phase * 500);
+    const auto contact = .20 * tone(phase * pitch) +
+        (.23 + .24 * rain) * noise(sample, 3281 + group * 127);
+    return crowd_density(time) * attack * std::exp(-(42 - 17 * rain) * phase) * contact;
 }
 
 double effects(uint64_t sample, double time, unsigned channel, unsigned scene) {
@@ -42,24 +55,25 @@ double effects(uint64_t sample, double time, unsigned channel, unsigned scene) {
         value += .085 * std::exp(-pulse * 14) *
                  (tone(local * 789) + .33 * tone(local * 1201));
     }
-    if (scene == 2) {
-        const auto rail = local - 8;
-        value += .07 * std::exp(-rail * rail * .07) *
-                 (.4 * tone(local * 41) + .4 * tone(local * 115) + noise(sample, 60));
-    }
     const auto rain = transition(time, scene, &Cue::rain);
     const auto splash = std::exp(-std::fmod(time * 2.09 + channel * .31, 1.0) * 35);
-    value += rain * (.042 + .066 * splash) * noise(sample, 319 + channel);
+    value += rain * (.062 + .078 * splash) * noise(sample, 319 + channel);
     if (scene >= 3) value += .009 * tone(time * 101) * (1 + .35 * tone(time * 1.3));
     return value;
 }
 
 double vehicle(uint64_t sample, double time, unsigned scene, unsigned kind) {
-    if (scene != 2) return 0;
-    const double local = time - cues[scene].second;
-    const auto travel = std::fmod(local + 2 * kind, 6.0 + 2 * kind) - 3;
-    const auto phase = local * (84 - kind * 39) - 1.9 * travel * travel;
-    return (.16 * tone(phase) + .028 * noise(sample, 652 + kind)) / (1 + travel * travel * .65);
+    if (kind >= traffic_sources) return 0;
+    if (kind == traffic_train) {
+        if (!train_visible(time)) return 0;
+        const auto local = time - train_begin;
+        const auto envelope = std::min({1.0, local * 3, (train_end - time) * 3});
+        return .24 * envelope * (.39 * tone(local * 41) + .27 * tone(local * 115) + noise(sample, 60));
+    }
+    constexpr double engine_hz[]{88, 46, 73};
+    const auto phase = time * engine_hz[kind] + .17 * tone(time * (.77 + kind*.18));
+    const auto gain = scene == 2 ? .18 : .11;
+    return gain * (.74 * tone(phase) + .22 * tone(phase * 2) + .27 * noise(sample, 652 + kind));
 }
 }
 
@@ -68,9 +82,9 @@ double sound_sample(Stem stem, uint64_t sample, unsigned channel, unsigned group
     const auto scene = cue_at(time);
     switch (stem) {
     case Stem::Crowd:
-        return crowd(sample, time, group, scene) +
+        return crowd(sample, time, group) + footfall(sample, time, group, scene) +
             (sample > 2779 ? .23 * crowd(sample - 2779, time - 2779.0 / sample_rate,
-                                         group, cue_at(time - 2779.0 / sample_rate)) : 0);
+                                         group) : 0);
     case Stem::Vehicle: return vehicle(sample, time, scene, group);
     case Stem::Effects: return effects(sample, time, channel, scene);
     }

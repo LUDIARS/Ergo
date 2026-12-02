@@ -98,7 +98,7 @@ void record_audio(const std::filesystem::path& path, uint32_t first_frame,
                   const std::filesystem::path& impact_path, const std::filesystem::path& sound_paths) {
     const auto impact = read_impact(impact_path);
     constexpr unsigned crowd_sources = 4;
-    constexpr unsigned vehicle_sources = 2;
+    constexpr unsigned vehicle_sources = traffic_sources;
     std::array<Voice, crowd_sources + vehicle_sources + 1> voices{};
     const RecorderTimer timer;
     sonus::Options options;
@@ -136,7 +136,7 @@ void record_audio(const std::filesystem::path& path, uint32_t first_frame,
         desc.mode = SND_SYNTH_LOW_LATENCY;
         desc.volume = 1.f;
         desc.bus = snd_hash_id(crowd ? "ReelAmbience" : "ReelEffects");
-        if (!effects) desc.event_template = snd_hash_id(crowd ? "Stepasphalt" : "ReelPassingVehicle");
+        if (!effects) desc.event_template = snd_hash_id(crowd ? "ReelPedestrian" : "ReelPassingVehicle");
         const auto emitter = crowd ? bank.crowd_emitter(group) :
                             effects ? snd_emitter_handle{} : bank.vehicle_emitter(group);
         if (!snd_play_synth(device.system, &desc, emitter, &when).value) {

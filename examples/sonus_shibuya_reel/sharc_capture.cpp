@@ -7,9 +7,13 @@
 #include <pictor/surface/vulkan_context.h>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <vector>
+#if REEL_HAS_PICTOR_GBUFFER
+#include "gbuffer_renderer.h"
+#endif
 
 // CMake passes the absolute shader directory of the Pictor build; the default is for static analysis.
 #ifndef REEL_SHADERS
@@ -27,6 +31,8 @@ struct Readback {
     VkBuffer buffer = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
     void* data = nullptr;
+    bool coherent = false;
+    std::vector<float> cached_copy;
     ~Readback() {
         if (data) vkUnmapMemory(device, memory);
         if (buffer) vkDestroyBuffer(device, buffer, nullptr);
@@ -41,19 +47,40 @@ struct Readback {
         vkGetBufferMemoryRequirements(device, buffer, &required);
         VkPhysicalDeviceMemoryProperties types{};
         vkGetPhysicalDeviceMemoryProperties(physical, &types);
-        constexpr auto properties = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        int best = -1;
+        uint32_t index = 0;
         for (uint32_t i = 0; i < types.memoryTypeCount; ++i) {
-            if ((required.memoryTypeBits & (1u << i)) && (types.memoryTypes[i].propertyFlags & properties) == properties) {
-                VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-                alloc.allocationSize = required.size;
-                alloc.memoryTypeIndex = i;
-                check(vkAllocateMemory(device, &alloc, nullptr, &memory), "Cannot allocate SHaRC readback");
-                check(vkBindBufferMemory(device, buffer, memory, 0), "Cannot bind SHaRC readback");
-                check(vkMapMemory(device, memory, 0, bytes, 0, &data), "Cannot map SHaRC readback");
-                return;
-            }
+            const auto flags = types.memoryTypes[i].propertyFlags;
+            if (!(required.memoryTypeBits & (1u << i)) || !(flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)) continue;
+            const int score = (flags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT ? 2 : 0) +
+                              (flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT ? 1 : 0);
+            if (score > best) { best = score; index = i; }
         }
-        throw std::runtime_error("No coherent Vulkan readback memory");
+        if (best < 0) throw std::runtime_error("No host-visible Vulkan readback memory");
+        const auto flags = types.memoryTypes[index].propertyFlags;
+        coherent = (flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0;
+        if (!(flags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT)) {
+            cached_copy.resize(static_cast<size_t>(bytes / sizeof(float)));
+        }
+        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        alloc.allocationSize = required.size;
+        alloc.memoryTypeIndex = index;
+        check(vkAllocateMemory(device, &alloc, nullptr, &memory), "Cannot allocate SHaRC readback");
+        check(vkBindBufferMemory(device, buffer, memory, 0), "Cannot bind SHaRC readback");
+        check(vkMapMemory(device, memory, 0, VK_WHOLE_SIZE, 0, &data), "Cannot map SHaRC readback");
+    }
+
+    const float* pixels() {
+        if (!coherent) {
+            VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
+            range.memory = memory;
+            range.size = VK_WHOLE_SIZE;
+            check(vkInvalidateMappedMemoryRanges(device, 1, &range), "Cannot invalidate SHaRC readback");
+        }
+        if (cached_copy.empty()) return static_cast<const float*>(data);
+        // A sequential copy avoids per-channel reads from write-combined GPU memory.
+        std::memcpy(cached_copy.data(), data, cached_copy.size() * sizeof(float));
+        return cached_copy.data();
     }
 };
 
@@ -62,16 +89,82 @@ Vec unit(Vec value) {
     const auto length = std::sqrt(value.x*value.x + value.y*value.y + value.z*value.z);
     return {value.x/length, value.y/length, value.z/length};
 }
-uint8_t srgb(float value) {
+
+#if REEL_HAS_PICTOR_GBUFFER
+using Matrix = std::array<float, 16>;
+
+Vec cross(Vec a, Vec b) {
+    return {a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x};
+}
+
+float dot(Vec a, Vec b) {
+    return a.x*b.x+a.y*b.y+a.z*b.z;
+}
+
+Matrix projection(Vec eye, Vec forward, Vec right, Vec up, float fov, float aspect) {
+    const auto x = 1.f / (fov*aspect), y = 1.f / fov;
+    constexpr float near_plane = .05f, far_plane = 360.f;
+    constexpr float depth = far_plane/(far_plane-near_plane);
+    return {x*right.x, -y*up.x, depth*forward.x, forward.x,
+            x*right.y, -y*up.y, depth*forward.y, forward.y,
+            x*right.z, -y*up.z, depth*forward.z, forward.z,
+            -x*dot(eye,right), y*dot(eye,up), -depth*(dot(eye,forward)+near_plane), -dot(eye,forward)};
+}
+
+Matrix sunlight_projection(Vec sun, float ground) {
+    const auto f = unit({-sun.x,-sun.y,-sun.z});
+    const auto r = unit(cross(f,{0,1,0}));
+    const auto u = cross(r,f);
+    constexpr float span = 104.f, depth = span*4.f;
+    const Vec eye{-24.f-f.x*span*2.f, ground+9.f-f.y*span*2.f, -12.f-f.z*span*2.f};
+    return {r.x/span,u.x/span,f.x/depth,0, r.y/span,u.y/span,f.y/depth,0,
+            r.z/span,u.z/span,f.z/depth,0, -dot(eye,r)/span,-dot(eye,u)/span,-dot(eye,f)/depth,1};
+}
+
+struct RasterFrame {
+    sharc_demo::GBufferRenderer renderer;
+    Matrix camera{}, sun{};
+    Vec eye{};
+    void record(VkCommandBuffer cmd) {
+        const float position[]{eye.x, eye.y, eye.z};
+        renderer.record(cmd, camera.data(), sun.data(), position);
+    }
+};
+#else
+struct RasterFrame { void record(VkCommandBuffer) {} };
+#endif
+uint8_t display_value(float value) {
+    constexpr unsigned last = 32768;
+    constexpr float scale = 2048.f;
+    static const auto curve = [] {
+        std::array<uint8_t, last + 1> lut{};
+        for (unsigned i = 0; i <= last; ++i) {
+            const auto x = i / scale;
+            const auto filmic = std::min(1.f, (x*(2.51f*x+.03f))/(x*(2.43f*x+.59f)+.14f));
+            lut[i] = static_cast<uint8_t>(255.f * std::pow(filmic, 1.f/2.2f) + .5f);
+        }
+        return lut;
+    }();
     if (!std::isfinite(value) || value <= 0) return 0;
-    return static_cast<uint8_t>(255.f * std::pow(value / (1.f + value), 1.f / 2.2f));
+    return curve[static_cast<unsigned>(std::min(static_cast<float>(last), value*scale))];
+}
+
+template<class Element>
+void upload_changed(VkCommandBuffer cmd, VkBuffer buffer, const std::vector<Element>& values, size_t first) {
+    constexpr auto chunk = 65536 / sizeof(Element);
+    static_assert(sizeof(Element) % 4 == 0);
+    for (auto i = first; i < values.size(); i += chunk) {
+        const auto count = std::min(chunk, values.size() - i);
+        vkCmdUpdateBuffer(cmd, buffer, VkDeviceSize(i) * sizeof(Element),
+                          count * sizeof(Element), values.data() + i);
+    }
 }
 
 void read_frame(pictor::VulkanContext& vk, pictor::SharcGpuExecutor& sharc, const Readback& readback,
-                StreetActivity& activity, CityMesh& city, double second, float rain, float daylight) {
-    const auto& actors = activity.at(second);
-    const auto bytes = actors.size() * sizeof(actors[0]);
-    if (!bytes || bytes > 65536) throw std::runtime_error("Street animation exceeds Vulkan update capacity");
+                StreetActivity& activity, CityMesh& city, RasterFrame& raster,
+                double second, float rain, float daylight) {
+    activity.update(second, rain, city);
+    activity.update_materials(second, daylight, rain, city);
     struct Command {
         pictor::VulkanContext& context;
         VkCommandBuffer buffer = VK_NULL_HANDLE;
@@ -89,16 +182,15 @@ void read_frame(pictor::VulkanContext& vk, pictor::SharcGpuExecutor& sharc, cons
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check(vkBeginCommandBuffer(cmd, &begin), "Cannot begin SHaRC commands");
     VkMemoryBarrier ready{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
-    vkCmdUpdateBuffer(cmd, sharc.scene_tris_buffer(), VkDeviceSize(activity.first_triangle()) * sizeof(actors[0]),
-                      bytes, actors.data());
-    city.materials[1].roughness = .74f - .61f*rain;
-    city.materials[5].emissive = city.materials[6].emissive = 4.5f * (1-daylight);
-    vkCmdUpdateBuffer(cmd, sharc.scene_materials_buffer(), 0,
-                      city.materials.size() * sizeof(city.materials.front()), city.materials.data());
+    upload_changed(cmd, sharc.scene_tris_buffer(), city.triangles, activity.first_triangle());
+    upload_changed(cmd, sharc.scene_materials_buffer(), city.materials, 0);
     ready.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
     ready.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                         VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                          0, 1, &ready, 0, nullptr, 0, nullptr);
+    raster.record(cmd);
     sharc.record(cmd);
     ready.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
     ready.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
@@ -126,7 +218,7 @@ void capture_video(const std::filesystem::path& city_path, const std::filesystem
     float ground = 0;
     float nearest = 1e20f;
     for (size_t i = 0; i < city.triangles.size(); ++i) {
-        if (city.material_ids[i] != 1) continue;
+        if (city.material_ids[i] != road_material) continue;
         const auto& p = city.triangles[i].v0;
         const auto distance = p[0]*p[0] + p[2]*p[2];
         if (distance < nearest) {
@@ -144,12 +236,28 @@ void capture_video(const std::filesystem::path& city_path, const std::filesystem
     if (!vk.initialize(&surface)) throw std::runtime_error("Pictor could not initialize Vulkan");
     pictor::SharcGpuExecutor sharc;
     pictor::SharcConfig config;
+    config.table_size = 1u << 13;
     config.max_rays = width * height;
-    config.max_ray_steps = 32;
+    config.base_cell_size = .65f;
+    config.max_ray_steps = 10;
     if (!sharc.initialize(vk, REEL_SHADERS, config) || !sharc.upload_scene(city.upload())) {
         throw std::runtime_error("Pictor could not initialize the SHaRC scene");
     }
     sharc.set_scene_far(360.f);
+    RasterFrame raster;
+#if REEL_HAS_PICTOR_GBUFFER
+    if (!raster.renderer.initialize(vk, REEL_SHADERS, width, height, city.upload().tri_count,
+            sharc.scene_tris_buffer(), sharc.scene_tris_size(),
+            sharc.scene_tri_mats_buffer(), sharc.scene_tri_mats_size(),
+            sharc.tri_ao_buffer(), sharc.tri_ao_size(),
+            sharc.scene_materials_buffer(), sharc.scene_materials_size(),
+            sharc.atlas_view(), sharc.atlas_sampler())) {
+        throw std::runtime_error("Cannot initialize Pictor raster visibility");
+    }
+    sharc.set_gbuffer(raster.renderer.albedo_ao_view(), raster.renderer.normal_rough_view(),
+                      raster.renderer.dist_mfp_view(), raster.renderer.sun_shadow_view());
+    sharc.set_hybrid(true);
+#endif
     Readback readback{vk.device()};
     readback.initialize(vk.physical_device(), sharc.output_size());
     std::vector<uint8_t> rgb(static_cast<size_t>(width) * height * 3);
@@ -170,33 +278,60 @@ void capture_video(const std::filesystem::path& city_path, const std::filesystem
         const Vec up{right.y*fwd.z-right.z*fwd.y, right.z*fwd.x-right.x*fwd.z,
                      right.x*fwd.y-right.y*fwd.x};
         sharc.begin_frame(eye);
-        sharc.set_camera(fwd, right, up, .62f, static_cast<float>(width)/height, width);
+        constexpr float fov = .62f;
+        const auto aspect = static_cast<float>(width)/height;
+        sharc.set_camera(fwd, right, up, fov, aspect, width);
         auto* lights = sharc.lights_mapped();
-        lights[0] = {{.55f, .13f + .7f * daylight, -.3f, -1.f},
-                     {.55f + .45f * daylight, .62f + .28f * daylight,
-                      .86f - .23f * daylight, .33f + 2.7f * daylight}};
-        lights[1] = {{0, 1, 0, -1}, {.39f, .54f, .88f, daylight * .42f + .22f}};
-        lights[2] = {{-20, ground+5, -15, 24}, {.89f, .11f, .48f, 4.f * (1-daylight)}};
-        lights[3] = {{-50, ground+6, -29, 24}, {.04f, .59f, .9f, 4.f * (1-daylight)}};
-        lights[4] = {{-10, ground+4, -12, 30}, {.21f, .54f, .9f, 4.f * (1-daylight)}};
-        lights[5] = {{2, ground+4, 1, 32}, {.91f, .14f, .46f, 3.f * (1-daylight)}};
-        sharc.set_counts(config.max_rays, 6);
-        read_frame(vk, sharc, readback, activity, city, second, rain, daylight);
+        const auto dusk = std::max(0.f, 1.f-std::abs(daylight-.55f)*3.2f);
+        const auto night = 1.f-daylight;
+        const Vec sun{.52f, .22f + .56f * daylight, -.38f};
+        lights[0] = {{sun.x, sun.y, sun.z, -1.f},
+                     {.63f + .37f * daylight + .24f*dusk, .69f + .22f*daylight,
+                      .89f - .27f*daylight - .27f*dusk, .57f + 2.5f*daylight}};
+        lights[1] = {{0, 1, .1f, -1}, {.47f, .61f, .88f, .41f + daylight * .36f}};
+        for (unsigned i = 0; i < 6; ++i) {
+            const auto x = 17.f-static_cast<float>(i)*14.f;
+            const auto z = 12.f-static_cast<float>(i)*9.f;
+            lights[2+i*2] = {{x-5.2f, ground+5, z+7.4f, 20}, {1.f, .68f, .32f, 9.0f*night}};
+            lights[3+i*2] = {{x+5.2f, ground+4.8f, z-7.4f, 22}, {.22f, .61f, 1.f, 8.4f*night}};
+        }
+        sharc.set_counts(config.max_rays, 14);
+#if REEL_HAS_PICTOR_GBUFFER
+        raster.eye = eye;
+        raster.camera = projection(eye, fwd, right, up, fov, aspect);
+        raster.sun = sunlight_projection(sun, ground);
+        sharc.set_sun_matrix(raster.sun.data());
+#endif
+        read_frame(vk, sharc, readback, activity, city, raster, second, rain, daylight);
         if (frame < 0) continue;
-        const auto* hdr = static_cast<const float*>(readback.data);
+        const auto* hdr = readback.pixels();
+        const auto clock = range.first + static_cast<uint32_t>(frame);
+        const auto drop_offset = static_cast<uint32_t>(second * height * .78) % height;
         for (uint32_t pixel = 0; pixel < config.max_rays; ++pixel) {
-            const auto streak = rain * (((pixel + frame*359u) * 0x9e3779b9u) % 1733 == 0 ? .23f : 0.f);
+            const auto y = pixel / width;
+            float streak = 0.f;
+            if (rain > .01f) {
+                const auto drift = (y + height - drop_offset) % height;
+                const auto column = (pixel % width + (y + clock)/5u) % width;
+                const auto drop = (column * 0x9e3779b9u) ^ ((drift / 25u) * 0x85ebca6bu);
+                if (drop % 203u < 3u && drift % 25u < 13u) {
+                    streak = rain * .18f * (13u - drift % 25u) / 13.f;
+                }
+            }
             const bool sky = hdr[pixel*4] == 0 && hdr[pixel*4+1] == 0 && hdr[pixel*4+2] == 0;
-            const float horizon = static_cast<float>(pixel / width) / height;
+            const float horizon = static_cast<float>(y) / height;
             const float sky_color[]{.22f + .13f*horizon, .37f, .65f - .24f*horizon};
             for (unsigned channel = 0; channel < 3; ++channel) {
-                const auto value = sky ? sky_color[channel] * (.018f+.98f*daylight) :
-                    hdr[pixel*4+channel] * (1.f+.8f*(1-daylight)) + .008f;
-                rgb[pixel*3+channel] = srgb(value * (1-.2f*rain) + streak);
+                const auto value = sky ? sky_color[channel] * (.095f+.76f*daylight) :
+                    hdr[pixel*4+channel] * (.83f+1.50f*night) + .018f + .014f*night;
+                rgb[pixel*3+channel] = display_value(value * (1-.14f*rain) + streak);
             }
         }
         stream.write(reinterpret_cast<const char*>(rgb.data()), rgb.size());
         if (!stream) throw std::runtime_error("RGB write failed");
+        if ((static_cast<uint32_t>(frame)+1) % (range.fps*4) == 0) {
+            std::cout << "Capture " << frame+1 << '/' << range.count << '\n' << std::flush;
+        }
     }
     stream.close();
     if (!stream) throw std::runtime_error("RGB close failed");

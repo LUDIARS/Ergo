@@ -36,13 +36,6 @@ function passage(part, time) {
     .055 * cycle(time * bass) * (.55 + .45 * cycle(time)));
 }
 
-function step(surface, t, i) {
-  const rough = ((Math.imul((i ^ (i >>> 7)) + surface * 67, 0x27d4eb2d) >>> 16) / 32768) - 1;
-  const attack = Math.min(1, t * 500);
-  return attack * Math.exp(-t * (surface === 2 ? 27 : 46)) *
-    (.12 * cycle(t * (surface === 1 ? 154 : 79)) + (surface === 2 ? .32 : .17) * rough);
-}
-
 export async function authorBank(directory, sonusBuild) {
   const project = join(directory, 'sonus-project');
   const banks = join(directory, 'banks');
@@ -73,21 +66,13 @@ export async function authorBank(directory, sonusBuild) {
       transitions: [{ from: '*', to: '*', timing: 'nextBar', fadeOutBeats: .0625, fadeInBeats: .0625 }],
     } });
   }
-  const materials = ['asphalt', 'tile', 'wet'];
-  const footsteps = {};
-  materials.forEach((name, index) => {
-    const file = name + '.wav';
-    audio(join(project, file), .25, (t, i) => step(index, t, i));
-    add('asset', name, { bank, file });
-    const event = 'Step' + name;
-    add('event', event, { bank, bus: 'ReelAmbience', is3D: true, maxDistance: 23, tracks: [{
-      clips: [{ asset: name }],
-    }] });
-    footsteps[name] = event;
-  });
-  add('materialTable', 'ReelSurfaces', { bank, materials, footsteps });
+  // Sonus uses these events for spatial settings of procedural stems.
+  audio(join(project, 'spatial.wav'), .025, () => 0);
+  add('asset', 'SpatialTemplate', { bank, file: 'spatial.wav' });
+  add('event', 'ReelPedestrian', { bank, bus: 'ReelAmbience', is3D: true, maxDistance: 23,
+    tracks: [{ clips: [{ asset: 'SpatialTemplate' }] }] });
   add('event', 'ReelPassingVehicle', { bank, bus: 'ReelEffects', is3D: true, maxDistance: 75,
-    tracks: [{ clips: [{ asset: 'asphalt' }] }] });
+    tracks: [{ clips: [{ asset: 'SpatialTemplate' }] }] });
   await run(sonusBuild, ['--project', project, '--out', banks, '--release', '--quiet', '--werror'],
     { cwd: directory });
   return join(banks, bank + '.sndb');

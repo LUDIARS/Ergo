@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { prepareCity } from './prepare_city.mjs';
 import { run } from './process.mjs';
 import { authorBank } from './author_bank.mjs';
+import { writeContactSheet } from './contact_sheet.mjs';
 
 function outside(repo, path) {
   const location = relative(repo, path);
@@ -26,7 +27,7 @@ async function main() {
     figmentum: { type: 'string' }, 'sonus-build': { type: 'string' },
     width: { type: 'string', default: '1920' }, height: { type: 'string', default: '1080' },
     fps: { type: 'string', default: '60' }, start: { type: 'string', default: '0' },
-    frames: { type: 'string' },
+    frames: { type: 'string' }, sheet: { type: 'string' },
   } });
   for (const option of ['city', 'cache', 'output', 'bin', 'blender', 'figmentum', 'sonus-build']) {
     if (!values[option]) throw new Error('Missing --' + option);
@@ -45,13 +46,20 @@ async function main() {
   const frames = integer(values.frames ?? String(144 * fps - start), 1, 144 * fps - start);
   const final = join(cache, name);
   if (statSync(final, { throwIfNoEntry: false })) throw new Error('Output already exists: ' + final);
+  const sheet = values.sheet;
+  if (sheet && (!/^[\w.-]+\.png$/i.test(sheet) || start || frames !== 144 * fps)) {
+    throw new Error('--sheet requires a PNG filename and a full reel');
+  }
+  if (sheet && statSync(join(cache, sheet), { throwIfNoEntry: false })) {
+    throw new Error('Contact sheet already exists: ' + sheet);
+  }
   const { bavail, bsize } = statfsSync(cache);
   if (bavail * bsize < width * height * frames * 3 + 512 * 1024 * 1024) {
     throw new Error('The cache volume has insufficient space for RGB frames and conversion');
   }
   const stage = mkdtempSync(join(cache, 'shibuya-'));
   try {
-    const list = await prepareCity(city, stage, resolve(values.blender));
+    const list = await prepareCity(city, stage, resolve(values.blender), values.ffmpeg);
     const timing = [fps, start, frames].map(String);
     const bank = await authorBank(stage, resolve(values['sonus-build']));
     await run(resolve(values.figmentum), ['gen-sound', 'impact', '--material', 'metal',
@@ -61,7 +69,8 @@ async function main() {
       '-ar', '48000', '-f', 's16le', 'impact.pcm'], { cwd: stage });
     await run(join(bin, 'ergo_example_shibuya_video.exe'),
       [list, 'frames.rgb', String(width), String(height), ...timing, 'sound-paths.txt'], { cwd: stage });
-    await run(join(bin, 'ergo_example_shibuya_audio.exe'),
+    const audio = join(bin, 'ergo_example_shibuya_audio.exe');
+    await run(audio,
       ['audio.wav', ...timing, bank, 'impact.pcm', 'sound-paths.txt'], { cwd: stage });
     const args = ['-nostdin', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
       '-video_size', width + 'x' + height, '-framerate', String(fps), '-i', 'frames.rgb', '-i', 'audio.wav'];
@@ -76,6 +85,12 @@ async function main() {
     args.push('-c:v', 'libx264', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
       '-b:a', '192k', '-movflags', '+faststart', 'reel.mp4');
     await run(values.ffmpeg, args, { cwd: stage });
+    if (sheet) {
+      const cues = await run(audio, ['--cues'], { cwd: stage, capture: true });
+      await writeContactSheet(values.ffmpeg, stage, 'reel.mp4', 'scenes.png', fps,
+        cues.trim().split(/\s+/).map(Number));
+      linkSync(join(stage, 'scenes.png'), join(cache, sheet));
+    }
     linkSync(join(stage, 'reel.mp4'), final);
     process.stdout.write(final + '\n');
   } finally {

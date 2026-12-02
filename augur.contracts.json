@@ -5,6 +5,15 @@
   "importFrom": "../../contracts/contract-runtime.mjs",
   "contracts": [
     {
+      "id": "C-21",
+      "criterion": "C-21 verifyProductionReel(options): 全尺の MP4 は 1920×1080、60 fps、8640 フレームとステレオ音声を含み、確認画像は6場面を並べる",
+      "symbol": "verifyProductionReel",
+      "file": "examples/sonus_shibuya_reel/verify_reel.mjs",
+      "module": "examples/sonus_shibuya_reel/contracts/verifyProductionReel.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
       "id": "C-18",
       "criterion": "C-18 verifyReelAudio(options): 固定時間軸の手動出力は所定の長さで無音区間がなく、再録音の PCM と場面の境界時刻が一致する",
       "symbol": "verifyReelAudio",

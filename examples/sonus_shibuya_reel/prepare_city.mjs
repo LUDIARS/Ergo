@@ -17,7 +17,22 @@ function readBounded(root, name, maximum) {
   return data;
 }
 
-function checkedGlb(tile) {
+function buildingPhoto(json, binary) {
+  if (!json.images?.length) return undefined;
+  const fail = () => { throw new Error('Unsupported building photo layout'); };
+  if (json.images.length !== 1 || json.textures?.length !== 1) fail();
+  const texture = json.textures[0];
+  const image = json.images[0];
+  const view = json.bufferViews?.[image.bufferView];
+  const offset = view?.byteOffset ?? 0;
+  if (texture.extensions?.EXT_texture_webp?.source !== 0 || image.mimeType !== 'image/webp' ||
+      view?.buffer !== 0 || !Number.isSafeInteger(offset) || offset < 0 ||
+      !Number.isSafeInteger(view.byteLength) || view.byteLength < 12 ||
+      offset + view.byteLength > binary.length) fail();
+  return binary.subarray(offset, offset + view.byteLength);
+}
+
+function checkedGlb(tile, preservePhotos) {
   if (tile.length < 48 || tile.toString('ascii', 0, 4) !== 'b3dm' ||
       tile.readUInt32LE(4) !== 1 || tile.readUInt32LE(8) !== tile.length) {
     throw new Error('Invalid b3dm header');
@@ -53,13 +68,20 @@ function checkedGlb(tile) {
     }
   }
   const draco = 'KHR_draco_mesh_compression';
+  const photo = preservePhotos ? buildingPhoto(json, packed.subarray(binaryOffset + 8)) : undefined;
   for (const mesh of json.meshes ?? []) {
     for (const primitive of mesh.primitives) {
-      delete primitive.material;
+      const texture = json.materials?.[primitive.material]?.pbrMetallicRoughness?.baseColorTexture;
+      const uv = primitive.attributes?.TEXCOORD_0 ?? primitive.extensions?.[draco]?.attributes?.TEXCOORD_0;
+      if (photo && texture && (texture.index !== 0 || (texture.texCoord ?? 0) !== 0 || uv == null)) {
+        throw new Error('Unsupported building photo coordinates');
+      }
+      primitive.material = photo && texture ? 1 : 0;
       if (primitive.extensions) primitive.extensions = { [draco]: primitive.extensions[draco] };
     }
   }
   for (const key of ['extensions', 'materials', 'textures', 'images', 'samplers']) delete json[key];
+  json.materials = [{ name: 'ReelPlain' }, { name: 'ReelPhoto' }];
   for (const key of ['extensionsUsed', 'extensionsRequired']) {
     json[key] = (json[key] ?? []).filter(ext => ext === draco);
   }
@@ -70,7 +92,7 @@ function checkedGlb(tile) {
   glb.writeUInt32LE(glb.length + packed.length - binaryOffset, 8);
   glb.writeUInt32LE(padded, 12);
   text.copy(glb, 20);
-  return { glb: Buffer.concat([glb, packed.subarray(binaryOffset)]), center };
+  return { glb: Buffer.concat([glb, packed.subarray(binaryOffset)]), center, photo };
 }
 
 export function verifiedTiles(directory, includeTileset) {
@@ -106,18 +128,25 @@ export function verifiedTiles(directory, includeTileset) {
     if (tile.length !== entry.bytes || createHash('sha256').update(tile).digest('hex') !== entry.sha256) {
       throw new Error('SHA-256 mismatch: ' + entry.path);
     }
-    return checkedGlb(tile);
+    return checkedGlb(tile, includeTileset);
   });
 }
 
-export async function prepareCity(input, output, blender) {
+export async function prepareCity(input, output, blender, ffmpeg) {
   const city = [verifiedTiles(input, true), verifiedTiles(join(input, 'roads'), false)];
   const rows = [];
   for (const [group, tiles] of city.entries()) {
-    for (const { glb, center } of tiles) {
+    for (const { glb, center, photo } of tiles) {
       const name = 'tile-' + rows.length + '.glb';
       writeFileSync(join(output, 'packed-' + name), glb, { flag: 'wx' });
-      rows.push([group, name, ...center].join(' '));
+      if (photo) {
+        const stem = 'photo-' + rows.length;
+        writeFileSync(join(output, stem + '.webp'), photo, { flag: 'wx' });
+        await run(ffmpeg, ['-nostdin', '-v', 'error', '-max_pixels', '67108864', '-i', stem + '.webp',
+          '-frames:v', '1', '-vf', 'scale=1024:1024:flags=lanczos', '-pix_fmt', 'rgba',
+          '-f', 'rawvideo', stem + '.rgba'], { cwd: output });
+      }
+      rows.push([group, name, ...center, Number(Boolean(photo))].join(' '));
     }
   }
   const list = join(output, 'city.list');

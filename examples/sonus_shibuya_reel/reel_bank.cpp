@@ -24,10 +24,13 @@ ReelBank::ReelBank(snd_system* system, const std::filesystem::path& path,
     if (sound_paths.empty()) {
         for (size_t i = 0; i < paths_.size(); ++i) {
             const float z = -12.f - 1.6f*static_cast<float>(i);
-            paths_[i] = {{-25.f, 0.f, z}, {-63.f, 0.f, z-12}, 1.f};
+            paths_[i] = {{-25.f, 0.f, z}, {-63.f, 0.f, z-12}, 1.f,
+                         static_cast<float>(i)*.137f, Motion::Walk};
         }
-        paths_[8] = {{20,0,8}, {-45,0,-29}, 8};
-        paths_[9] = {{-63,0,-31}, {18,0,13}, 6};
+        paths_[8] = {{20,0,8}, {-45,0,-29}, 8, .13f, Motion::Traffic};
+        paths_[9] = {{-63,0,-31}, {18,0,13}, 6, .38f, Motion::Traffic};
+        paths_[10] = {{20,0,13}, {-45,0,-24}, 7, .63f, Motion::Traffic};
+        paths_[11] = {{25,6,-27}, {-82,6,-27}, 21.4f, 0, Motion::Train};
     } else {
         if (std::filesystem::file_size(sound_paths) > 4096) throw std::runtime_error("Street paths are too large");
         std::ifstream stream(sound_paths);
@@ -39,9 +42,14 @@ ReelBank::ReelBank(snd_system* system, const std::filesystem::path& path,
                     }
                 }
             }
-            if (!(stream >> route.speed) || !(route.speed > 0 && route.speed < 10)) {
-                throw std::runtime_error("Invalid street speed");
+            unsigned motion;
+            if (!(stream >> route.speed >> route.phase >> motion) ||
+                !(route.speed > 0 && route.speed < 30) ||
+                !(route.phase >= 0 && route.phase <= 2) || motion == 0 ||
+                motion > static_cast<unsigned>(Motion::Train)) {
+                throw std::runtime_error("Invalid street motion");
             }
+            route.motion = static_cast<Motion>(motion);
         }
         stream >> std::ws;
         if (!stream.eof()) throw std::runtime_error("Unexpected street path data");
@@ -80,14 +88,7 @@ ReelBank::ReelBank(snd_system* system, const std::filesystem::path& path,
         }
         load_frames_ += period;
     }
-    snd_phys_desc desc;
-    snd_phys_desc_init(&desc);
-    desc.bank = bank_;
-    desc.table = snd_hash_id("ReelSurfaces");
-    require(snd_phys_create(system_, &desc, nullptr, &physics_), "Cannot create Sonus material table");
 }
-
-ReelBank::~ReelBank() { snd_phys_destroy(physics_); }
 
 void ReelBank::start(uint32_t first_sample, uint32_t warmup) {
     const auto scene = cue_at(static_cast<double>(first_sample) / sample_rate);
@@ -111,7 +112,6 @@ void ReelBank::update(uint32_t first_sample, uint32_t clock, uint32_t warmup, ui
     if (clock < warmup) return;
     const uint32_t sample = first_sample + clock - warmup;
     const auto time = static_cast<double>(sample) / sample_rate;
-    const auto scene = cue_at(time);
     if (next_cue_ < cues.size() && cues[next_cue_].second * sample_rate <= sample + period * 4) {
         const auto next = cues[next_cue_].music;
         if (next != cues[next_cue_ - 1].music) {
@@ -125,8 +125,7 @@ void ReelBank::update(uint32_t first_sample, uint32_t clock, uint32_t warmup, ui
         }
         ++next_cue_;
     }
-    const auto density = transition(time, scene, &Cue::crowd);
-    const auto rain = transition(time, scene, &Cue::rain);
+    const auto density = crowd_density(time);
     require(snd_set_bus_volume(system_, snd_hash_id("ReelMusic"), 1.f - .28f * density,
                                static_cast<float>(period) / sample_rate),
             "Cannot update Sonus mix");
@@ -139,31 +138,15 @@ void ReelBank::update(uint32_t first_sample, uint32_t clock, uint32_t warmup, ui
     require(snd_set_listener(system_, 0, &listener), "Cannot update Sonus listener");
     for (uint32_t i = 0; i < paths_.size(); ++i) {
         const auto& path = paths_[i];
-        const float dx = path.end[0]-path.start[0];
-        const float dz = path.end[2]-path.start[2];
-        const float length = std::max(3.f, std::sqrt(dx*dx + dz*dz));
         const bool pedestrian = i < feet_.size();
-        const auto phase = pedestrian ? i * 3 : 28 + i - feet_.size();
-        const auto travel = static_cast<float>(std::fmod(time * path.speed / length + phase * .137, 1.0));
-        const snd_vec3 position{path.start[0] + travel*dx,
-                               path.start[1] + travel*(path.end[1]-path.start[1]),
-                               path.start[2] + travel*dz};
-        const snd_vec3 velocity{dx*path.speed/length, (path.end[1]-path.start[1])*path.speed/length,
-                                dz*path.speed/length};
+        const auto point = street_position(path, time);
+        const auto next = street_position(path, time + .01);
+        const snd_vec3 position{point[0], point[1], point[2]};
+        snd_vec3 velocity{(next[0]-point[0])*100.f, (next[1]-point[1])*100.f, (next[2]-point[2])*100.f};
+        if (std::abs(velocity.x) > 30 || std::abs(velocity.z) > 30) velocity = {};
         const auto emitter = pedestrian ? feet_[i] : vehicles_[i-feet_.size()];
         require(snd_set_transform(system_, emitter, &position, nullptr, &velocity),
                 "Cannot update Sonus street position");
-        if (!pedestrian) continue;
-        const uint32_t step = 22600 + i * 1033;
-        const uint32_t step_phase = (sample + i * 6517) % step;
-        if (step_phase >= period || i >= feet_.size() * density) continue;
-        snd_surface_weight weights[2]{};
-        weights[0].material = static_cast<uint16_t>(scene == 1 ? 1 : 0);
-        weights[0].weight = 1.f-rain;
-        weights[1].material = 2;
-        weights[1].weight = rain;
-        require(snd_phys_play_footstep(physics_, feet_[i], 0, weights, 2, SND_MOTION_WALK),
-                "Cannot queue Sonus footstep");
     }
 }
 }

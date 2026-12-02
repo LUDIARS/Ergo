@@ -15,8 +15,8 @@ def decode(directory, count):
         if not any(obj.type == "MESH" and obj.data.polygons for obj in bpy.context.scene.objects):
             raise RuntimeError(f"Tile {index} has no triangles")
         result = bpy.ops.export_scene.gltf(
-            filepath=str(target), export_format="GLB", export_materials="NONE",
-            export_animations=False, export_texcoords=False, export_yup=True,
+            filepath=str(target), export_format="GLB", export_materials="EXPORT",
+            export_animations=False, export_texcoords=True, export_yup=True,
         )
         if result != {"FINISHED"}:
             raise RuntimeError(f"Cannot export tile {index}")
