@@ -62,6 +62,8 @@ CMake の `ERGO_AUDIO_BACKEND` で FMOD / Dummy と差し替える。
 | `src/audio/sonus/sonus_options.cpp` | `configure()` / `options()` |
 | `src/audio/sonus/result_text.{h,cpp}` | `snd_result` / 終了理由の名前 (ログ用) |
 | `include/ergo/audio/sonus_options.h` | Sonus 版の設定・計数・手で進める口 (Sonus の型なし) |
+| `include/ergo/audio/sonus_web.h` | ブラウザで音を開ける口 `resume_web_audio()` / `web_audio_running()` (Sonus の型なし) |
+| `src/audio/sonus/web_audio.cpp` | 上の 2 関数。Sonus の `snd::platform::ResumeWebAudio()` / `WebAudioRunning()` (D-220) へ渡すだけ |
 | `cmake/ErgoSonus.cmake` | Sonus の取り込みと前提の検査 |
 
 ## 作業
@@ -87,6 +89,7 @@ CMake の `ERGO_AUDIO_BACKEND` で FMOD / Dummy と差し替える。
   (1 周期 = Sonus のブロック 256 フレーム) を今鳴らす (`snd_advance_output`)。先に `update()` を呼ぶ
 - `sonus_manual.h` は手動出力のネイティブ連携用。初期化スレッドで `manual_device()` を呼ぶと、借用した Sonus システムと周期、PCM のチャンネル数、サンプルレートが得られる。`advance_output(periods, pcm, capacity_frames)` は呼び出し側のバッファにインターリーブ PCM を書く。容量はフレーム数で指定する
 - `Engine::unload_sound` / `shutdown()`
+- `sonus::resume_web_audio()` (`sonus_web.h`) — ブラウザで、利用者の操作の処理の中から (下の「ブラウザ (Emscripten)」)
 
 ### 出力
 
@@ -156,6 +159,33 @@ Sonus が次を入れたので、回避は外した。
 | Windows (MinGW) | WASAPI | 新しいファイルの構文検査だけ (MinGW の g++) |
 | Windows (MSVC cl / clang-cl) | WASAPI | Sonus の Windows (MSVC) 対応 (Sonus の `cmake/SonusOptions.cmake` に MSVC の設定がある版) が要る。無い Sonus は **構成エラー** (`cmake/ErgoSonus.cmake`)。確認済み (MSVC 14.52 x64 Debug、`Output::Manual`: test_ergo_audio_sonus・test_audio_stage_runtime、2026-11-30) |
 | macOS | Core Audio | 未確認 |
+| ブラウザ (Emscripten) | Web Audio (AudioWorkletNode、Sonus D-220) | 下の節。wasm のビルドとリンクは確認済み (emsdk 6.0.12、`examples/sonus_web_audio`、2026-12-06)。ブラウザで耳で聞く確認は未実施 |
+
+### ブラウザ (Emscripten)
+
+Sonus の Web Audio の出力 (Sonus `spec/interface/CONTRACTS.md` D-220、`snd/platform/web_audio.hpp`) を使う。
+Emscripten のビルドでは Sonus の既定の出力が Web Audio になるので、`Output::Platform` がそのまま
+ブラウザの音になる。`Output` に新しい値は足さない (ネイティブの挙動は変わらない)。
+
+- **ビルド**: `emcmake cmake -S . -B build-web -DERGO_AUDIO_BACKEND=sonus -DERGO_SONUS_DIR=<Sonus> -DCMAKE_CXX_FLAGS=-pthread -DCMAKE_C_FLAGS=-pthread`。
+  - `-pthread` は全オブジェクト (ホストのものも) に要る (Sonus はスレッドで動き、音声ワークレットと wasm のメモリを共有する)。
+    `CMAKE_CXX_FLAGS` に無いと構成エラー (`cmake/ErgoSonus.cmake`)。
+  - D-220 の無い Sonus は Emscripten では構成エラー (出力先が無いため)。ネイティブでは今までどおり使え、`resume_web_audio()` は false。
+  - `ergo_audio` はリンクオプション `-pthread` と `-sPTHREAD_POOL_SIZE=8` (`ERGO_AUDIO_WEB_PTHREAD_POOL_SIZE`、0 でホストに任せる) を
+    使う側に渡す。Sonus のスレッド (音声 + 実時間ワーカー 2 + 通常ワーカー 2 + IO) は `snd_create` の中でページのメインスレッドから
+    作られ、メインスレッドは新しいワーカーの起動を待てないため、先に作っておく。ホストが自分でもスレッドを使うなら足す。
+  - `-sAUDIO_WORKLET=1 -sWASM_WORKERS=1` は Sonus の `sonus_platform` から伝わる (ホストは書かなくてよい)。
+- **配信**: ページを cross-origin isolated で配る (`Cross-Origin-Opener-Policy: same-origin` +
+  `Cross-Origin-Embedder-Policy: require-corp`)。SharedArrayBuffer が無いと起動しない。
+- **音を開ける**: ブラウザは利用者の操作まで AudioContext を止めている (自動再生の制限)。ゲームは自分の入力処理
+  (クリック・キー・タッチの処理の中) で `ergo::audio::sonus::resume_web_audio()` を呼ぶ。Ergo はページのイベントを自分では取らない。
+  `web_audio_running()` で鳴る状態か分かる。開ける前の `play()` は Sonus 内では進むが聞こえない。
+- **スレッド**: `initialize()` / `update()` / `resume_web_audio()` はページのメインスレッド (`main()` と
+  `emscripten_set_main_loop` のコールバック、入力のコールバック) から呼ぶ。`update()` は毎フレーム。
+- **使えないもの**: ライブリンク (`live_link`) はページが TCP を待ち受けられないので `configure()` が false を返す。
+  ファイルは Emscripten のファイルシステム (MEMFS / `--preload-file` など) のパスで `load_sound` する。
+- **例**: `examples/sonus_web_audio` (Emscripten でだけ作られる。生成した WAV を読み、操作で `resume_web_audio()` → `play()`)。
+  生成物の検査は `examples/sonus_web_audio/verify_web_build.mjs` (契約 C-22)。
 
 ## テスト
 
@@ -175,6 +205,7 @@ Sonus が次を入れたので、回避は外した。
 - スレッド: 別スレッドの `load_sound()` / `play()` は所有スレッドの次の `update()` で効き、別スレッドの `update()` /
   `shutdown()` / `advance_output()` は効かない。別スレッドの `unload_sound()` も次の `update()` で効く
 - ライブリンク (Sonus が `SND_LIVELINK=ON` のとき): 指定したポートで TCP を受け付ける
+- ブラウザの口: ネイティブでは `resume_web_audio()` / `web_audio_running()` が初期化の前後・実行中とも false で、エンジンは変わらず動く
 
 `tests/audio/test_ergo_audio.cpp` (どのバックエンドでも同じ契約のテスト) も Sonus 版で通る
 (Sonus 版では最初に `Output::Silent` を設定する)。

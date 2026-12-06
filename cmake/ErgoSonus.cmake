@@ -17,9 +17,26 @@
 
 set(ERGO_SONUS_MIN_CMAKE 3.24)
 
+# Emscripten (browser) builds: Sonus runs its audio, worker and IO threads as pthreads
+# and its Web Audio output is a Wasm Audio Worklet, so every object of the program must
+# be compiled with -pthread (shared memory). Ergo cannot add that to the host's own
+# objects, so it is required in CMAKE_CXX_FLAGS (e.g. `emcmake cmake ... -DCMAKE_CXX_FLAGS=-pthread`).
+# The page must also be served cross-origin isolated (COOP same-origin + COEP
+# require-corp) for SharedArrayBuffer; that is the web server's job (spec/module/audio_sonus.md).
+function(ergo_sonus_check_emscripten)
+    set(_flags " ${CMAKE_CXX_FLAGS} ")
+    if(NOT _flags MATCHES " -pthread " AND NOT _flags MATCHES " -sUSE_PTHREADS(=1)? ")
+        message(FATAL_ERROR "ergo: Sonus in an Emscripten build needs every object compiled with -pthread "
+            "(Sonus runs on threads and its Web Audio output shares wasm memory with the audio worklet). "
+            "Configure with -DCMAKE_CXX_FLAGS=-pthread (and -DCMAKE_C_FLAGS=-pthread for C sources).")
+    endif()
+endfunction()
+
 # ergo_sonus_add(TOOL_CORE <ON|OFF>)
 #   Adds Sonus once. TOOL_CORE ON also builds Sonus::tool_core (the Studio plugin).
-#   Sets ERGO_SONUS_LIVELINK (parent scope) to whether Sonus compiles its live link.
+#   Sets ERGO_SONUS_LIVELINK (parent scope) to whether Sonus compiles its live link, and
+#   ERGO_SONUS_WEB_AUDIO_INCLUDE to Sonus' platform include directory when it has the
+#   Web Audio output (D-220), else "". Emscripten builds require both D-220 and -pthread.
 function(ergo_sonus_add)
     cmake_parse_arguments(A "" "TOOL_CORE" "" ${ARGN})
     if(TARGET Sonus::sonus)
@@ -58,6 +75,23 @@ function(ergo_sonus_add)
                 "Windows (MSVC) support, use gcc / clang / MinGW, or build without Sonus "
                 "(ERGO_AUDIO_BACKEND=auto/fmod/dummy and ERGO_WITH_SONUS=OFF).")
         endif()
+    endif()
+
+    # Web Audio output (Sonus CONTRACTS.md D-220): snd/platform/web_audio.hpp. Its
+    # ResumeWebAudio() is a no-op outside Emscripten, so native builds use it too when present.
+    set(_web_include "${_dir}/platform/include")
+    if(EXISTS "${_web_include}/snd/platform/web_audio.hpp")
+        set(ERGO_SONUS_WEB_AUDIO_INCLUDE "${_web_include}" PARENT_SCOPE)
+    else()
+        set(ERGO_SONUS_WEB_AUDIO_INCLUDE "" PARENT_SCOPE)
+        if(EMSCRIPTEN)
+            message(FATAL_ERROR "ergo: the Sonus at '${_dir}' has no Web Audio output "
+                "(platform/include/snd/platform/web_audio.hpp, CONTRACTS.md D-220), so an Emscripten "
+                "build would have no sound device. Use a Sonus with D-220.")
+        endif()
+    endif()
+    if(EMSCRIPTEN)
+        ergo_sonus_check_emscripten()
     endif()
 
     # Sonus' own options are cache options; a normal variable set here wins (CMP0077,

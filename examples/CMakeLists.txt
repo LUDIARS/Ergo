@@ -10,6 +10,7 @@
 # world_time / health / combo_counter / score / timing_judge / blackboard /
 # log / frame / profile / bind / audio (spec/setup/integrate-modules.md).
 add_subdirectory(sonus_shibuya_reel)
+add_subdirectory(sonus_web_audio)
 
 set(_compose_loop_needs
     ergo_input ergo_character ergo_actor ergo_bind ergo_cast ergo_world_time

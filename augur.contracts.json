@@ -183,6 +183,15 @@
       "module": "tests/studio/contracts/plugin-registry-3.contract.mjs",
       "mode": "observe",
       "sample": 1
+    },
+    {
+      "id": "C-22",
+      "criterion": "C-22 verifyWebAudioBuild(options): Emscripten で作った ergo_audio (Sonus) の例は、妥当な wasm と、Web Audio の出力 (AudioWorkletNode・audioWorklet.addModule・SharedArrayBuffer) と Sonus のスレッド数以上の pthread プールを持つ",
+      "symbol": "verifyWebAudioBuild",
+      "file": "examples/sonus_web_audio/verify_web_build.mjs",
+      "module": "examples/sonus_web_audio/contracts/verifyWebAudioBuild.mjs",
+      "mode": "observe",
+      "sample": 1
     }
   ]
 }

@@ -686,11 +686,29 @@ if(ERGO_BUILD_AUDIO)
             src/audio/sonus/result_text.cpp
             src/audio/sonus/sonus_options.cpp
             src/audio/sonus/sound_buffers.cpp
+            src/audio/sonus/web_audio.cpp
             src/audio/wav_pcm.cpp
         )
         target_link_libraries(ergo_audio PUBLIC Threads::Threads PRIVATE Sonus::sonus)
         target_compile_definitions(ergo_audio PUBLIC ERGO_AUDIO_BACKEND_SONUS=1)
-        if(ERGO_SONUS_LIVELINK)
+        if(ERGO_SONUS_WEB_AUDIO_INCLUDE)
+            # Only snd/platform/web_audio.hpp is read from it (C++17 clean, no Sonus types escape).
+            target_include_directories(ergo_audio PRIVATE "${ERGO_SONUS_WEB_AUDIO_INCLUDE}")
+            target_compile_definitions(ergo_audio PRIVATE ERGO_AUDIO_SONUS_WEB_AUDIO=1)
+        endif()
+        if(EMSCRIPTEN)
+            # Browser: Sonus' threads are pthreads made inside snd_create() on the page's main
+            # thread, which cannot wait for a new worker to start; a pool started before main()
+            # avoids that. Sonus' default threads: audio + 2 realtime + 2 normal workers + IO.
+            # The worklet flags (-sAUDIO_WORKLET / -sWASM_WORKERS) come from Sonus' platform target.
+            set(ERGO_AUDIO_WEB_PTHREAD_POOL_SIZE 8 CACHE STRING
+                "Emscripten: -sPTHREAD_POOL_SIZE that ergo_audio (Sonus) gives the executable; 0 = the host sets it")
+            target_link_options(ergo_audio INTERFACE "-pthread")
+            if(ERGO_AUDIO_WEB_PTHREAD_POOL_SIZE GREATER 0)
+                target_link_options(ergo_audio INTERFACE "SHELL:-sPTHREAD_POOL_SIZE=${ERGO_AUDIO_WEB_PTHREAD_POOL_SIZE}")
+            endif()
+        endif()
+        if(ERGO_SONUS_LIVELINK AND NOT EMSCRIPTEN)
             target_compile_definitions(ergo_audio PRIVATE ERGO_AUDIO_SONUS_LIVELINK=1)
         endif()
         if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

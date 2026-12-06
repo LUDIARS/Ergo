@@ -35,7 +35,13 @@ bool configure(const Options& o) {
         std::fprintf(stderr, "[audio:sonus] configure(): unknown output %u\n", static_cast<unsigned>(o.output));
         return false;
     }
-#if !defined(ERGO_AUDIO_SONUS_LIVELINK)
+#if defined(__EMSCRIPTEN__)
+    if (o.live_link) {
+        // A page cannot listen on a TCP port: the live link is for native development builds.
+        std::fprintf(stderr, "[audio:sonus] configure(): live_link is not available in the browser (Emscripten)\n");
+        return false;
+    }
+#elif !defined(ERGO_AUDIO_SONUS_LIVELINK)
     if (o.live_link) {
         std::fprintf(stderr, "[audio:sonus] configure(): live_link needs a Sonus built with SND_LIVELINK=ON\n");
         return false;

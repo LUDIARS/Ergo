@@ -7,6 +7,7 @@
 #include "ergo/audio/audio_engine.h"
 #include "ergo/audio/sonus_manual.h"
 #include "ergo/audio/sonus_options.h"
+#include "ergo/audio/sonus_web.h"
 #include "sonus/log_text.h"
 #include "wav_pcm.h"
 
@@ -323,6 +324,22 @@ TEST(SonusEngine, SilentOutputRunsInRealTime) {
     EXPECT_GE(sonus::stats().blocks_rendered, 8u);   // Sonus' own timer drives it
     EXPECT_FALSE(sonus::advance_output(1));          // only the manual device is advanced by hand
     Engine::instance().shutdown();
+}
+
+// ---- browser unlock (Web Audio, Emscripten only) ---------------------------------------
+// Natively there is no Web Audio context: both calls are no-ops returning false, before
+// initialize(), while running (any output) and after shutdown(). Nothing else changes.
+TEST(SonusEngine, WebAudioUnlockIsANoOpOutsideTheBrowser) {
+    EXPECT_FALSE(sonus::resume_web_audio());
+    EXPECT_FALSE(sonus::web_audio_running());
+    ASSERT_TRUE(start(sonus::Options{sonus::Output::Silent}));
+    EXPECT_FALSE(sonus::resume_web_audio());
+    EXPECT_FALSE(sonus::web_audio_running());
+    Engine::instance().update();
+    EXPECT_TRUE(sonus::stats().running);
+    Engine::instance().shutdown();
+    EXPECT_FALSE(sonus::resume_web_audio());
+    EXPECT_FALSE(sonus::web_audio_running());
 }
 
 // ---- playback ------------------------------------------------------------------------
