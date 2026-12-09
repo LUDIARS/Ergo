@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>物理モデル効果音ラボ</title>
+<meta name="description" content="物理モデルで合成したプロシージャル効果音（木の角材、鉄板、ワイングラス、弾むボール、転がる鉄球、ドアのきしみ、水滴、雨、電線の風切り音）を、書斎・コンサートホール・トンネル・屋外の谷の反響つきで聴き比べるページ。">
+<link rel="stylesheet" href="lab.css">
+</head>
+<body>
+<section class="band top">
+  <div class="in">
+    <h1>物理モデル効果音ラボ</h1>
+    <p class="lede">録音素材を使わず、振動と接触の物理から音を作り、部屋の幾何と吸音率から反響を計算します。スライダーを動かすとブラウザの中で作り直されます。</p>
+    <div class="lab">音</div>
+    <div class="row" id="snd" role="group" aria-label="音"></div>
+    <div class="lab">環境</div>
+    <div class="row env" id="env" role="group" aria-label="環境"></div>
+    <div class="fig" id="fig">
+      <canvas id="spec" aria-label="スペクトログラム（反響込みで聴こえる音）"></canvas>
+      <div class="ph" id="ph"></div>
+    </div>
+    <div class="bar">
+      <button class="btn play" id="play" type="button">▶ 再生</button>
+      <button class="btn ghost" id="take" type="button">別テイク</button>
+      <label class="tog"><input type="checkbox" id="auto" checked> 動かしたら鳴らす</label>
+      <span class="stat" id="stat">合成中…</span>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="in cols">
+    <div>
+      <h2 id="pTitle">パラメータ</h2>
+      <p class="sub" id="pSub"></p>
+      <div class="panel" id="params"></div>
+      <h2 class="gap">反響</h2>
+      <p class="sub">音源までの距離が変わると、直接音と残響の比が物理的に変わります。反響量 1.0 が計算どおりの量です。</p>
+      <div class="panel" id="envParams"></div>
+    </div>
+    <div>
+      <h2 id="mTitle">モデル</h2>
+      <p class="model" id="mModel"></p>
+      <p class="about" id="mAbout"></p>
+      <h2 class="gap" id="eTitle">環境</h2>
+      <p class="about" id="eAbout"></p>
+      <div id="rt"></div>
+      <p class="note">音も反響もすべてこのページの中で計算しています（録音素材なし）。合成コードは <code>dsp.js</code> で、ブラウザでも Node でも動きます。</p>
+    </div>
+  </div>
+</section>
+
+<script src="dsp.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
