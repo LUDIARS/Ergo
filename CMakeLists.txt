@@ -1492,6 +1492,7 @@ if(ERGO_BUILD_STUDIO)
         tools/studio/plugins/assets/asset_catalog.cpp
         tools/studio/plugins/assets/assets_plugin.cpp
         tools/studio/plugins/web/web_plugin.cpp
+        tools/studio/plugins/sfx_lab/sfx_lab_plugin.cpp
         tools/studio/plugins/play/play_message.cpp
         tools/studio/plugins/play/play_plugin.cpp
         tools/studio/plugins/play/play_target.cpp
@@ -1530,6 +1531,11 @@ if(ERGO_BUILD_STUDIO)
     ergo_embed_text(ergo_studio_plugins ergo_web_scene_js tools/studio/plugins/web/page/scene.js)
     ergo_embed_text(ergo_studio_plugins ergo_web_app_js tools/studio/plugins/web/page/app.js)
     ergo_embed_text(ergo_studio_plugins ergo_web_style_css tools/studio/plugins/web/page/style.css)
+    # The procedural sound effect lab (spec/feature/tool/sfx_lab.md) ships inside the executable too.
+    ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_index_html tools/studio/plugins/sfx_lab/page/index.html)
+    ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_dsp_js tools/studio/plugins/sfx_lab/page/dsp.js)
+    ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_app_js tools/studio/plugins/sfx_lab/page/app.js)
+    ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_lab_css tools/studio/plugins/sfx_lab/page/lab.css)
     target_link_libraries(ergo_studio_plugins PUBLIC ergo_studio_host ergo_studio_platform ergo_studio_project)
     if(TARGET ergo_studio_registry)
         target_sources(ergo_studio_plugins PRIVATE
@@ -1609,6 +1615,7 @@ if(ERGO_BUILD_STUDIO)
             tests/studio/test_studio_scene_editor.cpp
             tests/studio/test_studio_game_ops.cpp
             tests/studio/test_studio_web.cpp
+            tests/studio/test_studio_sfx_lab.cpp
             tests/studio/test_studio_play.cpp
             tests/studio/test_studio_profile_source.cpp
         )

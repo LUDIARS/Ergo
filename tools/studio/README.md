@@ -32,6 +32,7 @@ Default port: **5170** (override with `PORT=...`).
 | `http://localhost:5170/assets/`          | Read-only list of the profile's asset folders, image and text preview (`spec/feature/tool/web.md`) |
 | `http://localhost:5170/asset_import/api/list` | プロフィールの `import` にある FBX を Visus 単位で一覧する。画像と詳細は `/shell/` の「Visus 一覧」タブで確認する。 |
 | `http://localhost:5170/web/`             | **Browser page** of the Studio: assets, lighting, tuning, game (services + remote play). Published through Cloudflare Access (`spec/feature/tool/web.md`) |
+| `http://localhost:5170/sfx_lab/`         | **Browser page**: physics-model procedural sound effects (9 sounds) dry or through 4 rooms' reverb, synthesized and played in the browser (`spec/feature/tool/sfx_lab.md`) |
 | `http://localhost:5170/play/`            | Build, run and stop the profiles' games; WebRTC video and input through Odeum's `odeum_remote_play` (`spec/feature/tool/play.md`) |
 | `http://localhost:5170/lesson/`          | Link to an odeum-lesson class: step checks and demo switches over the game's variables (`spec/feature/tool/lesson.md`) |
 | `http://localhost:5170/vfx-suggest/`     | Particle presets from game / scene context via an LLM  |
