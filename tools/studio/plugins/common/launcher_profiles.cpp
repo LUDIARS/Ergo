@@ -17,7 +17,10 @@ project::ProjectRef ref_of(const WorkspaceProfile& p, const fs::path& source) {
     const std::string style =
         p.style.empty() ? project::style_name(project::detect(project::DiskProbe(p.root))) : p.style;
     project::ProjectRef ref{source.u8string(), p.name, p.root.u8string(), style, p.domain};
-    for (const auto& plugin : p.plugins) ref.plugins.push_back(plugin.id);
+    for (const auto& plugin : p.plugins) {
+        ref.plugins.push_back(plugin.id);
+        if (!plugin.source.empty()) ref.plugin_sources[plugin.id] = plugin.source;
+    }
     return ref;
 }
 

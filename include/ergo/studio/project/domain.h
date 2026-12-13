@@ -61,6 +61,11 @@ DomainSet load_domains(const std::vector<DomainFolder>& folders);
 std::vector<DomainFolder> studio_domain_folders(const std::filesystem::path& exe_dir, const std::filesystem::path& home,
                                                 const std::string& plugin_dirs);
 
+/// `root` and the domains it extends, depth first with parents before children, each once.
+/// Loops and unknown parents are cut and described in `notes`.
+std::vector<const DomainDefinition*> domain_chain(const DomainSet& domains, const DomainDefinition& root,
+                                                  std::vector<std::string>& notes);
+
 /// The plugins a project uses.
 struct PluginPlan {
     /// False: no curation (no domain and no "plugins" in the profile, or an unknown domain) — every

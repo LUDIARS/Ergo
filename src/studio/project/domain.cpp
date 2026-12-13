@@ -152,6 +152,31 @@ std::vector<DomainFolder> studio_domain_folders(const fs::path& exe_dir, const f
     return out;
 }
 
+std::vector<const DomainDefinition*> domain_chain(const DomainSet& domains, const DomainDefinition& root,
+                                                  std::vector<std::string>& notes) {
+    // Depth first, parents before the domain itself, each domain once.
+    std::vector<const DomainDefinition*> out;
+    std::set<std::string> visited;
+    std::vector<std::string> path;
+    auto visit = [&](auto&& self, const DomainDefinition& d) -> void {
+        if (std::find(path.begin(), path.end(), d.id) != path.end()) {
+            notes.push_back("\"extends\" loops back to \"" + d.id + "\"; the loop is cut");
+            return;
+        }
+        if (!visited.insert(d.id).second) return;
+        path.push_back(d.id);
+        for (const auto& parent : d.extends) {
+            const DomainDefinition* p = domains.find(parent);
+            if (p == nullptr) notes.push_back("\"" + d.id + "\" extends unknown domain \"" + parent + "\"");
+            else self(self, *p);
+        }
+        out.push_back(&d);
+        path.pop_back();
+    };
+    visit(visit, root);
+    return out;
+}
+
 PluginPlan plan_plugins(const DomainSet& domains, const std::string& domain,
                         const std::vector<std::string>& profile_plugins, const std::vector<std::string>& loaded) {
     PluginPlan plan;
@@ -168,25 +193,8 @@ PluginPlan plan_plugins(const DomainSet& domains, const std::string& domain,
             plan.enabled = loaded;
             return plan;
         }
-        // Depth first, parents before the domain's own plugins, each domain once.
-        std::set<std::string> visited;
-        std::vector<std::string> path;
-        auto visit = [&](auto&& self, const DomainDefinition& d) -> void {
-            if (std::find(path.begin(), path.end(), d.id) != path.end()) {
-                plan.notes.push_back("\"extends\" loops back to \"" + d.id + "\"; the loop is cut");
-                return;
-            }
-            if (!visited.insert(d.id).second) return;
-            path.push_back(d.id);
-            for (const auto& parent : d.extends) {
-                const DomainDefinition* p = domains.find(parent);
-                if (p == nullptr) plan.notes.push_back("\"" + d.id + "\" extends unknown domain \"" + parent + "\"");
-                else self(self, *p);
-            }
-            for (const auto& id : d.plugins) push_unique(plan.wanted, id);
-            path.pop_back();
-        };
-        visit(visit, *root);
+        for (const DomainDefinition* d : domain_chain(domains, *root, plan.notes))
+            for (const auto& id : d->plugins) push_unique(plan.wanted, id);
     }
     for (const auto& id : profile_plugins) push_unique(plan.wanted, id);
     plan.curated = true;

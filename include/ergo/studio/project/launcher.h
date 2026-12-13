@@ -41,6 +41,8 @@ struct LauncherDeps {
     std::function<std::string()> now;
 };
 
+class ProjectPlugins;
+
 class Launcher {
 public:
     /// Loads the cache (a broken one shows as notice()).
@@ -63,6 +65,11 @@ public:
     /// The last problem worth showing ("" = none): a broken cache, a failed save.
     std::string        notice() const;
 
+    /// The open project's plugin set and the domain files (project_plugins.h), for the
+    /// launcher screen's intake. Set once before the screens are built; may stay null.
+    void                  set_plugins(const ProjectPlugins* plugins) { plugins_ = plugins; }
+    const ProjectPlugins* plugins() const { return plugins_; }
+
     /// `source` made absolute and normal ("/"-separated), the key of a project.
     static std::string normalize(const std::string& source);
 
@@ -75,6 +82,7 @@ private:
     LauncherDeps          deps_;
     std::string           notice_;
     std::atomic<uint64_t> revision_{0};
+    const ProjectPlugins* plugins_ = nullptr;
 };
 
 } // namespace ergo::studio::project

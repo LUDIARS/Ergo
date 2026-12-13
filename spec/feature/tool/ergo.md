@@ -99,7 +99,8 @@ HTTP / WS は Portus C++ (`portus/http.hpp` `ws.hpp` `log.hpp`、`cmake/ErgoStud
 - 要求の順序 (`RequestPipeline`): 入口の確認 (403) → ルート表 (表に無い経路は **404**、ハンドラは呼ばない) →
   遠隔の口なら loopback 専用の操作 (403) → ハンドラ (例外は 500)。
 - ルート表 (`route_table.h`、Portus の表駆動ルータ): Studio 自身の経路 `GET /api/health` `/api/plugins`
-  `/api/launcher/projects`、`/api/launcher/domains`、`POST /api/launcher/open|close|add|remove`、`GET /shell` `/shell/index.html`
+  `/api/launcher/projects`、`/api/launcher/domains`、`/api/launcher/intake`、`POST /api/launcher/open|close|add|remove`、
+  `POST /api/launcher/intake/preview|create`、`GET /shell` `/shell/index.html`
   `/shell/tela.js` `/shell/shell.js` と、読み込んだプラグインの `/<id>` 以下。
 - 上限: ヘッダー 64 KiB (超えたら 431)、本文 `Content-Length` 32 MiB (超えたら 413、ハンドラの前)、chunked は 411、
   クエリの組は 256 まで、WebSocket の 1 メッセージ 32 MiB (超えたら 1009)、要求を受け切るまで 30 秒。
@@ -131,8 +132,8 @@ cloudflared も `tailscale serve` も 127.0.0.1 から接続してくるので�
     WebSocket のハンドシェイクも同じ (遠隔では Origin 無しでもヘッダーが要る)。
   - 空のヘッダーは無いものとして扱う。値の中身は見ない (署名の検証は Cloudflare / Tailscale 側)。
 - 遠隔の口で断る loopback 専用の操作 (`src/studio/ingress/remote_scope.cpp`、GET / HEAD / OPTIONS 以外):
-  `POST /api/launcher/add` `/api/launcher/remove`、`/studio/*` (AI への指示・プラグインの導入)、`/lesson/*`
-  (クラスへの接続)、`/git/*`。`mutation_guard` を使うプラグインと `LauncherRoutes` に合わせる。
+  `POST /api/launcher/add` `/api/launcher/remove` `/api/launcher/intake/create`、`/studio/*` (AI への指示・プラグインの導入)、`/lesson/*`
+  (クラスへの接続)、`/git/*`、`/asset_import/*`、`/tables/*`。`mutation_guard` を使うプラグインと `LauncherRoutes` に合わせる。
   ブラウザの `/shell/` は遠隔の口で開いたページを `ScreenAccess::published` にする (Host ではなく口で決める)。
 - 公開の設定 (Tunnel の経路と Access、`tailscale serve`) は Studio の外で行う。Studio は自分で変えない。
 
@@ -509,6 +510,9 @@ Lorica を共有する。モデル表示窓は Tela ランチャーのある Vul
 - 用途 (`domain`): プロフィールの `"domain"` (`lesson` / `game` / `cglive` など。産業系は対象外、neco 2026-11-24)。
   用途の定義ファイルが、開いたプロジェクトで使うプラグインの組を決める ([domains.md](domains.md))。プロフィールの
   `"plugins"` はその組に足すプラグイン。用途で分岐するコードは書かない (定義はデータ)。
+- インテーク: 行の「インテーク」で、その用途の点検項目 (用途ファイルの `intake`) を ある / 作れる / 足りない で並べ、
+  手元の画面では「足りない分を作る」で決まった形のひな形を書く (既存のファイルは置き換えない)。開いている行は
+  未導入のプラグインと取得元も出す ([intake.md](intake.md))。
 - 開いた後の機能の画面 (タブ一覧と、上に帯: プロジェクト名・root・「ランチャーへ戻る」) は Web 側だけに出す。
   段 1 の暫定 (窓でタブを出す) は段 2 で外した。
 - プラグインは開いたプロジェクトのプロフィールだけを見る: `services` / `tuning` / `git` / `assets` / `play` は
@@ -519,6 +523,9 @@ Lorica を共有する。モデル表示窓は Tela ランチャーのある Vul
 |---|---|
 | `GET /api/launcher/projects` | `{open: {source, name, root, style, domain, plugins} \| null, projects: [{source, name, root, style, domain, last_opened, recent, missing, open}], notice}` (`plugins` は構成、[domains.md](domains.md)) |
 | `GET /api/launcher/domains` | 用途の定義と読めなかったファイル ([domains.md](domains.md)) |
+| `GET /api/launcher/intake` | 開いたプロジェクトの点検結果 (ある / 作れる / 足りない) と未導入のプラグイン ([intake.md](intake.md)) |
+| `POST /api/launcher/intake/preview` | `{ids?}` → 作るファイルの中身 (書かない) |
+| `POST /api/launcher/intake/create` | `{ids?}` → 足りないひな形を書く (loopback のみ、既存のファイルは置き換えない) |
 | `POST /api/launcher/open` | `{source}` を開く (読めないプロフィールは 409) |
 | `POST /api/launcher/close` | ランチャーへ戻る |
 | `POST /api/launcher/add` | `{source}` を一覧に足す (開かない)。**手元の口のみ** (遠隔の口は 403) |

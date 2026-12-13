@@ -2,6 +2,11 @@
 /// The launcher's HTTP API, in front of the next handler:
 ///   GET  /api/launcher/projects       {open: {source, name, root, style, domain, plugins} | null, projects: [row], notice}
 ///   GET  /api/launcher/domains        {domains: [{id, title, extends, plugins, source}], errors: [text]}
+///   GET  /api/launcher/intake         {name, root, style, domain, items: [intake_json], plugins: [{id, source}], errors}
+///   POST /api/launcher/intake/preview {ids?}   {files: [{path, text}], errors}   (nothing written)
+///   POST /api/launcher/intake/create  {ids?}   {ok, written: [path], errors}     loopback only; never replaces a file
+/// The intake (intake.h) answers 409 when no project is open; "plugins" there are the plan's
+/// missing plugins with the profile's install source ("" = none given).
 /// "plugins" of the open project is its plugin plan (domain.h plan_json) when the routes have
 /// the project's plugin set.
 ///   POST /api/launcher/open           {source}
@@ -30,6 +35,7 @@ public:
 private:
     net::HttpResponse list() const;
     net::HttpResponse domains() const;
+    net::HttpResponse intake(const std::string& what, const net::HttpRequest& req) const;
     net::HttpResponse act(const std::string& what, const net::HttpRequest& req);
 
     Launcher&          launcher_;

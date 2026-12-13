@@ -188,6 +188,7 @@ int main(int argc, char** argv) {
         open_project, [domain_folders] { return project::load_domains(domain_folders); }, loaded_ids);
     for (const auto& e : project_plugins->domains().errors) log_line("warn", "[ergo] domain " + e);
     plugins.set_selection(project_plugins);
+    launcher.set_plugins(project_plugins.get());   // the launcher screen's intake
     // The "tables" plugin lists the tables of the plugins the open project uses.
     table_sources->attach([&plugins] { return plugins.active_plugins(); });
     views::ViewRegistry views(&plugins);   // native tabs; outlives every screen

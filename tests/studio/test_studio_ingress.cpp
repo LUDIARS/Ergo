@@ -116,6 +116,9 @@ TEST(StudioRemoteScope, LoopbackOnlyOperationsAreRefusedAndReadingIsNot) {
     using ingress::remote_refusal;
     EXPECT_TRUE(remote_refusal("POST", "/api/launcher/add").has_value());
     EXPECT_TRUE(remote_refusal("POST", "/api/launcher/remove").has_value());
+    EXPECT_TRUE(remote_refusal("POST", "/api/launcher/intake/create").has_value());
+    EXPECT_TRUE(remote_refusal("POST", "/tables/api/table").has_value());
+    EXPECT_FALSE(remote_refusal("POST", "/api/launcher/intake/preview").has_value());
     EXPECT_TRUE(remote_refusal("POST", "/studio/api/plugins/install").has_value());
     EXPECT_TRUE(remote_refusal("DELETE", "/studio/api/plugins/x").has_value());
     EXPECT_TRUE(remote_refusal("POST", "/lesson/api/link").has_value());

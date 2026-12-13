@@ -126,7 +126,7 @@ web::WebServerConfig loopback_config() {
 TEST(StudioWebRoutes, OnlyTheTableReachesAHandler) {
     Pipeline p;
     for (const char* path : {"/api/health", "/api/plugins", "/api/launcher/projects", "/api/launcher/domains",
-                             "/shell/", "/shell/tela.js", "/variable/api/vars", "/assets"}) {
+                             "/api/launcher/intake", "/shell/", "/shell/tela.js", "/variable/api/vars", "/assets"}) {
         auto r = request("GET", path, "127.0.0.1:5170");
         EXPECT_EQ(p.pipeline.answer(r).status, 200);
     }
@@ -136,7 +136,7 @@ TEST(StudioWebRoutes, OnlyTheTableReachesAHandler) {
         auto r = request(method, path, "127.0.0.1:5170");
         EXPECT_EQ(p.pipeline.answer(r).status, 404);
     }
-    EXPECT_EQ(p.http.calls.load(), 8);
+    EXPECT_EQ(p.http.calls.load(), 9);
 }
 
 TEST(StudioWebRoutes, TheRemoteGateRefusesLoopbackOnlyOperations) {
@@ -149,6 +149,7 @@ TEST(StudioWebRoutes, TheRemoteGateRefusesLoopbackOnlyOperations) {
     };
     EXPECT_EQ(remote("POST", "/api/launcher/add"), 403);
     EXPECT_EQ(remote("POST", "/api/launcher/remove"), 403);
+    EXPECT_EQ(remote("POST", "/api/launcher/intake/create"), 403);
     EXPECT_EQ(remote("POST", "/studio/api/plugins/install"), 403);
     EXPECT_EQ(p.http.calls.load(), 0);
     EXPECT_EQ(remote("GET", "/studio/api/plugins"), 200);   // reading stays open

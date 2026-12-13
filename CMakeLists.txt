@@ -1244,6 +1244,7 @@ if(ERGO_BUILD_STUDIO)
     add_library(ergo_studio_project STATIC
         src/studio/project/dev_server.cpp
         src/studio/project/domain.cpp
+        src/studio/project/intake.cpp
         src/studio/project/launcher.cpp
         src/studio/project/launcher_routes.cpp
         src/studio/project/open_project.cpp
