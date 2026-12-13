@@ -1,0 +1,6 @@
+{
+  "id": "cglive",
+  "title": "CG ライブ",
+  "extends": ["base"],
+  "plugins": ["lookdev", "render_pipeline", "pictor_perf", "visus", "rive", "play", "tuning", "profile"]
+}

@@ -17,6 +17,7 @@ std::vector<portus::RouteDef> studio_routes() {
     add("GET", "/api/health");
     add("GET", "/api/plugins");
     add("GET", "/api/launcher/projects");
+    add("GET", "/api/launcher/domains");
     add("POST", "/api/launcher/open");
     add("POST", "/api/launcher/close");
     add("POST", "/api/launcher/add");
