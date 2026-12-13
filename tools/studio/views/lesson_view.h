@@ -3,8 +3,8 @@
 /// plugin is doing (assignment steps for a student, demo features for the
 /// presenter). Reads LessonPlugin::shown() only; never the token or the code.
 ///
-/// The Studio UI has no text field, so the connection string comes from the
-/// clipboard: the user copies it on the lesson page and presses the button.
+/// The connection string is typed (pasted) into a secret field (shown as dots) or read
+/// from the clipboard; neither is kept or shown after connecting.
 #include "plugins/lesson/lesson_plugin.h"
 
 #include "ergo/studio/platform/clipboard.h"
@@ -22,10 +22,12 @@ public:
 
 private:
     void paste_and_connect();
+    void connect_typed();
 
     plugins::lesson::LessonPlugin&        plugin_;
     std::shared_ptr<platform::IClipboard> clipboard_;
     std::string                           clipboard_error_;   ///< UI thread only
+    std::string                           link_text_;         ///< the secret field (UI thread only)
     uint64_t                              local_revision_ = 0;
 };
 

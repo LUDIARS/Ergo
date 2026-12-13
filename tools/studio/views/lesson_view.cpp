@@ -112,20 +112,32 @@ void LessonView::paste_and_connect() {
     plugin_.connect(pasted.text);
 }
 
+void LessonView::connect_typed() {
+    ++local_revision_;
+    clipboard_error_.clear();
+    std::string text;
+    text.swap(link_text_);   // the field is emptied: the string is not kept in the UI
+    plugin_.connect(text);
+}
+
 void LessonView::build(ui::ViewBuilder& b) {
     const lesson::LessonShown   shown = plugin_.shown();
     const lesson::SessionView&  s     = shown.session;
 
     b.title("授業");
-    b.muted("授業ページで接続文字列をコピーしてから「貼り付けてつなぐ」を押してください");
+    b.muted("授業ページの接続文字列を欄に貼って「つなぐ」、またはコピーしてから「貼り付けてつなぐ」を押してください");
     {
+        const bool can_connect = !s.linked && !shown.connecting;
         ui::ViewBuilder row = b.row();
-        row.button("貼り付けてつなぐ", [this] { paste_and_connect(); }, !s.linked && !shown.connecting);
+        row.button("貼り付けてつなぐ", [this] { paste_and_connect(); }, can_connect);
         row.button("切る", [this] {
             clipboard_error_.clear();
             ++local_revision_;
             plugin_.disconnect();
         });
+        ui::ViewBuilder typed = b.row();
+        typed.secret_field(link_text_, "接続文字列", 280);
+        typed.button("つなぐ", [this] { connect_typed(); }, can_connect && !link_text_.empty());
     }
 
     ui::ViewBuilder status = b.panel(4);
