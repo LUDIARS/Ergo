@@ -59,7 +59,8 @@ public:
     virtual JsonValue snapshot() const = 0;
 };
 
-class IPluginView;   // shell side (ergo/studio/shell/plugin_view.h)
+class IPluginView;        // shell side (ergo/studio/shell/plugin_view.h)
+class IPluginDataTable;   // ergo/studio/host/data_table.h
 
 class IPlugin {
 public:
@@ -69,6 +70,8 @@ public:
     virtual IPluginSocket* socket() { return nullptr; }
     virtual IPluginHealth* health() { return nullptr; }
     virtual IPluginView*   view()   { return nullptr; }
+    /// The data tables this plugin owns (spec/feature/tool/data-tables.md), or null.
+    virtual IPluginDataTable* data_tables() { return nullptr; }
 };
 
 /// Called once per Studio start. May throw; see instantiate_plugins().

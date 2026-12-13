@@ -1,5 +1,5 @@
 {
   "id": "base",
   "title": "共通",
-  "plugins": ["studio", "web", "variable", "log", "musa_melpomene", "musa_terpsichore", "musa_thaleia"]
+  "plugins": ["studio", "web", "variable", "log", "tables", "musa_melpomene", "musa_terpsichore", "musa_thaleia"]
 }

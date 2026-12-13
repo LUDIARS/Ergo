@@ -255,7 +255,7 @@ using PluginFactory = std::function<std::unique_ptr<IPlugin>(const LogFn& log)>;
 ## プラグイン一覧
 
 `tools/studio/builtin_plugins.cpp` に登録された組み込みプラグインの全部
-(24 個)。「供給元」はプラグインにデータを送る側で、次の 4 種類:
+(25 個)。「供給元」はプラグインにデータを送る側で、次の 4 種類:
 
 - **リポ内クライアント**: Ergo のターゲットがエンジン側から WS で接続する
 - **ホスト提供**: ホスト (ゲーム・Pictor を回すプログラム) が自分で送る / 自分で HTTP を出す。Ergo にクライアントは無い
@@ -280,6 +280,7 @@ using PluginFactory = std::function<std::unique_ptr<IPlugin>(const LogFn& log)>;
 | `lookdev` | `ergo_bind` (`variable` プラグイン経由) | リポ外のゲーム: `ergo::bind::Engine` で `look/...` カテゴリの変数と `look.apply` / `look.preset` / `look.capture_request` / `look.capture_path` を出す | REST `GET /lookdev/api/presets`・`/api/presets/<name>`、`POST /api/presets`・`/api/capture-dir`・`/api/post` (Concordia の 報告 へ画像と設定を投稿)。WS なし | [lookdev.md](lookdev.md) |
 | `services` | Excubitor・Concordia (サーバ側から呼ぶ) | ワークスペースのプロフィールに書いたサービス | REST `GET /services/api/services`・`/api/services/<code>/logs`、`POST /api/services/<code>/control` (起動前に Concordia へテストの一報)。WS なし | [game-ops.md](game-ops.md) |
 | `tuning` | `ergo_bind` (`variable` プラグイン経由) | リポ外のゲーム: 全カテゴリの変数 | REST `GET /tuning/api/versions?app=`・`/api/versions/<app>/<id>`、`POST /api/versions`。WS なし | [game-ops.md](game-ops.md) |
+| `tables` | — (各プラグインの `IPluginDataTable`) | プロフィールの `tables` に書いたファイル (無ければ Studio home)。比較は `variable` 経由のゲームの変数 | REST `GET /tables/api/{tables,table,versions,version,live}`、`POST /api/table`・`/api/restore` (変更系は手元の口だけ)。WS なし | [data-tables.md](data-tables.md) |
 | `git` | git (子プロセス) | プロフィールに書いたリポジトリ | REST `GET /git/api/repos`・`/api/repos/<i>/{status,log,branches}`、`POST /api/repos/<i>/{fetch,pull,push,switch,commit}` (変更系は loopback の Host だけ)。WS なし | [game-ops.md](game-ops.md) |
 | `assets` | — | ファイル: プロフィールの `assets` に書いたフォルダ (読み取りのみ) | REST `GET /assets/api/roots`・`/api/list?root=&dir=`・`/api/file?root=&path=` (画像と小さな文字ファイルだけ)。WS なし | [web.md](web.md) |
 | `asset_import` | Visus 一覧 | 同名素材の集約、Pictor による増分解析、Visus v2 の登録、モデル表示窓とサムネイル | REST `GET /asset_import/api/list`・`/api/detail?name=`・`/api/thumbnail?name=`、手元の口で `POST /asset_import/api/import`・`/api/preview?name=`・`/api/capture?name=` | [取り込み設計](../../plan/2026-11-23-studio-launcher-and-devserver.md#c2-取り込んだアセットの自動解析と画像付きの-visus-一覧) |
@@ -304,6 +305,10 @@ using PluginFactory = std::function<std::unique_ptr<IPlugin>(const LogFn& log)>;
 
 ### `tuning`
 - ゲームが `ergo_bind` で出す全変数の調整と、その値の版 (保存・差分・戻す)。仕様は [game-ops.md](game-ops.md)
+
+### `tables`
+- 使っているプラグインが宣言したデータテーブルを、形に沿って検証しながら編集・版の保存と復元・動いているアプリとの比較をする。
+  仕様は [data-tables.md](data-tables.md)
 
 ### `git`
 - プロフィールに書いたリポジトリの状態・履歴・ブランチ・コミット・pull・push。変更系はこの PC (loopback の Host) からだけ。仕様は [game-ops.md](game-ops.md)

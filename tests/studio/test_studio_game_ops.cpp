@@ -78,6 +78,16 @@ TEST(GameOpsProfiles, ReadsThePluginsAddedToTheDomain) {
                      .has_value());
 }
 
+TEST(GameOpsProfiles, ReadsTheDataTableFiles) {
+    std::string err;
+    const auto p = parse_workspace_profile(R"({"root":"/r","tables":{"particle.effects":"data/fx.jsonl"}})", "/r/a.json",
+                                           env_with("X", "1"), err);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_TRUE(p->tables.at("particle.effects") == (fs::path("/r") / "data/fx.jsonl").lexically_normal());
+    EXPECT_FALSE(parse_workspace_profile(R"({"tables":["x"]})", "a.json", env_with("X", "1"), err).has_value());
+    EXPECT_FALSE(parse_workspace_profile(R"({"tables":{"a":""}})", "a.json", env_with("X", "1"), err).has_value());
+}
+
 TEST(GameOpsProfiles, LoadsFromHomeAndPluginFolders) {
     const fs::path home = fresh_dir("home"), packs = fresh_dir("packs");
     fs::create_directories(home / "profiles");

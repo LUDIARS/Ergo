@@ -169,9 +169,10 @@ int main(int argc, char** argv) {
     }
 #endif
 
+    const auto table_sources = std::make_shared<plugins::tables::TableSources>();
     host::LoadResult loaded;
     try {
-        loaded = host::instantiate_plugins(app::builtin_plugins(settings, profiles, std::move(request_preview)),
+        loaded = host::instantiate_plugins(app::builtin_plugins(settings, profiles, std::move(request_preview), table_sources),
                                            host::load_external_factories(pack_dirs, &log_line), &log_line);
     } catch (const std::exception& e) {
         log_line("error", e.what());   // a built-in plugin is broken: a bug in this build
@@ -187,6 +188,8 @@ int main(int argc, char** argv) {
         open_project, [domain_folders] { return project::load_domains(domain_folders); }, loaded_ids);
     for (const auto& e : project_plugins->domains().errors) log_line("warn", "[ergo] domain " + e);
     plugins.set_selection(project_plugins);
+    // The "tables" plugin lists the tables of the plugins the open project uses.
+    table_sources->attach([&plugins] { return plugins.active_plugins(); });
     views::ViewRegistry views(&plugins);   // native tabs; outlives every screen
 
     // The remote dev server: started from the launcher (or at once, see below). The server is made

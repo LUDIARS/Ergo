@@ -14,6 +14,7 @@
 ///     "services": ["amicii-server", "amicii-server-tune"],   (Excubitor service codes)
 ///     "tuning":   {"amicii-server": "games/september/balance/versions"},  (ergo_bind app -> folder)
 ///     "git":      ["."],                              (repositories)
+///     "tables":   {"particle.effects": "data/particle_effects.jsonl"},  (data table id -> its JSON Lines file)
 ///     "assets":   [{"name": "Models", "path": "games/september/models"}]  (asset folders, read only)
 ///     "import":   "assets/incoming",                (optional; incoming FBX folder)
 ///     "play":     [{"name": "game", "run": {...}, "window": "Game"}]  (play plugin; read there, play_target.h)
@@ -56,6 +57,7 @@ struct WorkspaceProfile {
     std::vector<std::string>                     services;
     std::map<std::string, std::filesystem::path> tuning;    ///< app -> versions folder (absolute)
     std::vector<std::filesystem::path>           git;       ///< repositories (absolute)
+    std::map<std::string, std::filesystem::path> tables;    ///< data table id -> file (absolute)
     std::vector<AssetRoot>                       assets;    ///< asset folders, in file order
     std::filesystem::path                        import_dir;
     JsonValue                                    tuning_templates;

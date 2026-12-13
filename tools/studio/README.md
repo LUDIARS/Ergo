@@ -27,6 +27,7 @@ Default port: **5170** (override with `PORT=...`).
 | `http://localhost:5170/ui_layout/`       | UI layout editor; live bridge to the host's own `/ui_layout/{patch,state}` |
 | `http://localhost:5170/lookdev/`         | Look-dev: tune a game's lighting live, save presets, post a still to Discord / Slack |
 | `http://localhost:5170/services/`        | Start / stop / restart the workspace profile's Excubitor services, read their logs (`spec/feature/tool/game-ops.md`) |
+| `http://localhost:5170/tables/`          | Data tables the plugins declare: checked rows, versions, comparison with the running game (`spec/feature/tool/data-tables.md`) |
 | `http://localhost:5170/tuning/`          | Every value a game publishes through `ergo_bind`, and named versions of them (`spec/feature/tool/game-ops.md`) |
 | `http://localhost:5170/git/`             | The profile's repositories: status, log, branches, commit, pull, push (mutations from this machine only) |
 | `http://localhost:5170/assets/`          | Read-only list of the profile's asset folders, image and text preview (`spec/feature/tool/web.md`) |
