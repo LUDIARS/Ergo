@@ -1,0 +1,62 @@
+/* 物理モデル効果音ラボ
+   VOICE work: 計測ベンチのように静かで正確、主役は音そのもの
+   IDEA 音響測定室のアナライザー画面。上の濃紺の帯が測定器、下が設定と理論メモ
+   PICTURE いま鳴らしている音（反響込み）のスペクトログラムを帯いっぱいに、再生位置つき
+   COLOUR オックスフォードブルー #0b1f4b の帯、白い面、マゼンタ #e0115f は再生と結果だけ
+   TYPE Red Hat Display / Red Hat Text / Noto Sans JP（入っていなければシステムフォント。外部フォントは読み込まない）
+   LAYOUT 帯: タイトル → 音の選択 → 環境 → スペクトログラム → 再生。下: 左にパラメータ、右にモデルと残響時間。600px 未満は 1 列
+   CSP（style-src 'self'）のため、インラインの style 属性は使わずクラスで指定する。 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#070f26);--ink:light-dark(#0b1f4b,#e6eaf5);--soft:light-dark(#4a5878,#9aa6c4);--panel:light-dark(#f2f4f9,#0e1b3d);--line:light-dark(#d5dbe8,#24345e);--navy:#0b1f4b;--mag:#e0115f;--pale:#ffd2e2}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Red Hat Text","Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3vw,40px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.top{background:var(--navy);color:#fff}
+.in{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,42px)/1.08 "Red Hat Display","Noto Sans JP",sans-serif;letter-spacing:-.02em;margin:0 0 6px}
+.lede{margin:0 0 18px;color:#c7d0e8;max-width:62em}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lab{font-size:13px;color:#aeb9d8;margin:14px 0 6px}
+.chip{font:500 15px/1 "Red Hat Text","Noto Sans JP",sans-serif;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid #3a4f86;background:transparent;color:#fff;cursor:pointer}
+.chip:hover{border-color:#8ea3d8}
+.chip[aria-pressed=true]{background:#fff;color:var(--navy);border-color:#fff}
+.env .chip[aria-pressed=true]{background:var(--mag);border-color:var(--mag);color:#fff}
+.chip:focus-visible,.btn:focus-visible,input:focus-visible{outline:3px solid var(--pale);outline-offset:2px}
+.fig{position:relative;height:clamp(220px,34vw,340px);margin-top:18px;border-radius:6px;overflow:hidden;background:#060f2a}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.ph{position:absolute;top:0;bottom:22px;width:2px;background:var(--pale);left:0;display:none;pointer-events:none}
+.ph.on{display:block}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:14px}
+.btn{font:700 16px/1 "Red Hat Display","Noto Sans JP",sans-serif;min-height:48px;padding:0 22px;border-radius:24px;border:0;cursor:pointer}
+.play{background:var(--mag);color:#fff;min-width:132px}
+.ghost{background:transparent;color:#fff;border:1px solid #3a4f86;font-weight:500}
+.tog{display:flex;gap:8px;align-items:center;color:#c7d0e8;font-size:15px;min-height:44px}
+.tog input{width:20px;height:20px;accent-color:var(--mag)}
+.stat{margin-left:auto;font:500 14px/1.3 "Red Hat Display",sans-serif;color:#c7d0e8;white-space:nowrap}
+.cols{display:grid;gap:clamp(18px,3vw,40px);grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.cols{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}
+h2{font:700 22px/1.2 "Red Hat Display","Noto Sans JP",sans-serif;margin:0 0 4px;letter-spacing:-.01em}
+h2.gap{margin-top:28px}
+.sub{color:var(--soft);margin:0 0 16px;font-size:15px}
+.sub.flush{margin:0}
+.sub.after{margin:8px 0 0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px}
+.p{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.p:last-child{border-bottom:0}
+.p label{font-size:15px}
+.p output{font:500 15px "Red Hat Display",sans-serif;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.p input{grid-column:1/-1;width:100%;height:32px;accent-color:var(--mag);margin:0}
+.reset{margin-top:12px;background:transparent;border:1px solid var(--line);color:var(--ink);font:500 15px "Red Hat Text","Noto Sans JP",sans-serif;min-height:44px;padding:0 16px;border-radius:22px;cursor:pointer}
+.about{margin:0 0 14px}
+.model{font:700 15px/1.4 "Red Hat Display","Noto Sans JP",sans-serif;color:var(--mag);margin:0 0 6px}
+.rt{display:grid;grid-template-columns:5em minmax(0,1fr) 4.2em;gap:6px 10px;align-items:center;font-size:14px;margin-top:10px}
+.rt .t{height:14px;background:var(--line);border-radius:2px;position:relative}
+.rt .t i{position:absolute;inset:0 auto 0 0;background:var(--navy);border-radius:2px}
+:root[data-theme=dark] .rt .t i{background:#8ea3d8}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .rt .t i{background:#8ea3d8}}
+.rt b{font:500 14px "Red Hat Display",sans-serif;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.note{font-size:14px;color:var(--soft);margin-top:18px}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:600px){.stat{margin-left:0;width:100%}.fig{height:220px}}
+@media(prefers-reduced-motion:reduce){.ph{transition:none}}

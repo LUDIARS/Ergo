@@ -2,6 +2,35 @@
 
 namespace ergo::studio::plugins::particle {
 
+host::TableSchema particle_effects_table() {
+    host::TableSchema t;
+    t.id          = "particle.effects";
+    t.title       = "パーティクルのエフェクト";
+    t.key         = "name";
+    t.description = "名前付きのエフェクト。列は ParticleEffectConfig の数値の項目と範囲。";
+    const JsonValue defaults = default_effect();
+    for (const auto& r : particle_ranges()) {
+        host::TableColumn c;
+        c.name = r.key;
+        c.type = host::ColumnType::number;
+        c.min  = r.lo;
+        c.max  = r.hi;
+        // The default is the default effect's value at the dotted path.
+        const JsonValue* v = &defaults;
+        std::string path = r.key;
+        for (std::size_t start = 0; v != nullptr;) {
+            const std::size_t dot = path.find('.', start);
+            v = field(*v, path.substr(start, dot == std::string::npos ? std::string::npos : dot - start));
+            if (dot == std::string::npos) break;
+            start = dot + 1;
+        }
+        if (v != nullptr && v->is_number()) c.default_value = *v;
+        t.columns.push_back(std::move(c));
+    }
+    return t;
+}
+
+
 ParticlePlugin::ParticlePlugin()
     : info_{"particle", "Particle Editor",
             "Edit a ParticleEffectConfig live; broadcasts to ergo_particle clients over WS.", "\xE2\x9C\xA8"},

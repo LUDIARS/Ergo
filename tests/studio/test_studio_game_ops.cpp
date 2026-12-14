@@ -37,18 +37,24 @@ ProfileEnvFn env_with(const std::string& name, const std::string& value) {
 } // namespace
 
 TEST(GameOpsProfiles, ReadsServicesTuningAndGitRelativeToTheRoot) {
+    // An absolute folder on this platform ("D:/..." is relative outside Windows).
+#ifdef _WIN32
+    const std::string base = "D:/LUDIARS";
+#else
+    const std::string base = "/srv/LUDIARS";
+#endif
     std::string err;
     const auto p = parse_workspace_profile(
         R"({"name":"amicii","root":"${LUDIARS_ROOT}/Amicii","services":["amicii-server"],
             "tuning":{"amicii-server":"games/september/balance/versions"},"git":["."]})",
-        "C:/packs/amicii.studio.json", env_with("LUDIARS_ROOT", "D:/LUDIARS"), err);
+        base + "/packs/amicii.studio.json", env_with("LUDIARS_ROOT", base), err);
     ASSERT_TRUE(p.has_value());
     EXPECT_EQ(p->name, "amicii");
-    EXPECT_EQ(p->root, fs::path("D:/LUDIARS/Amicii").lexically_normal());
+    EXPECT_EQ(p->root, fs::path(base + "/Amicii").lexically_normal());
     ASSERT_EQ(p->services.size(), 1u);
-    EXPECT_EQ(p->tuning.at("amicii-server"), fs::path("D:/LUDIARS/Amicii/games/september/balance/versions").lexically_normal());
+    EXPECT_EQ(p->tuning.at("amicii-server"), fs::path(base + "/Amicii/games/september/balance/versions").lexically_normal());
     ASSERT_EQ(p->git.size(), 1u);
-    EXPECT_EQ(p->git[0], fs::path("D:/LUDIARS/Amicii").lexically_normal());
+    EXPECT_EQ(p->git[0], fs::path(base + "/Amicii").lexically_normal());
 }
 
 TEST(GameOpsProfiles, AnUnsetVariableMakesTheProfileUnusable) {
@@ -56,6 +62,36 @@ TEST(GameOpsProfiles, AnUnsetVariableMakesTheProfileUnusable) {
     const auto p = parse_workspace_profile(R"({"root":"${NOPE}/x"})", "a.json", env_with("OTHER", "1"), err);
     EXPECT_FALSE(p.has_value());
     EXPECT_NE(err.find("NOPE"), std::string::npos);
+}
+
+TEST(GameOpsProfiles, ReadsThePluginsAddedToTheDomain) {
+    std::string err;
+    const auto p = parse_workspace_profile(
+        R"({"domain":"game","plugins":["particle",{"id":"ludiars/acstage","source":"LUDIARS/AdventureCube:studio_pack@main"},
+            "particle"]})",
+        "a.json", env_with("X", "1"), err);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_EQ(p->domain, "game");
+    ASSERT_EQ(p->plugins.size(), 2u);   // a repeated id is read once
+    EXPECT_EQ(p->plugins[0].id, "particle");
+    EXPECT_EQ(p->plugins[0].source, "");
+    EXPECT_EQ(p->plugins[1].id, "ludiars/acstage");
+    EXPECT_EQ(p->plugins[1].source, "LUDIARS/AdventureCube:studio_pack@main");
+
+    EXPECT_FALSE(parse_workspace_profile(R"({"plugins":"particle"})", "a.json", env_with("X", "1"), err).has_value());
+    EXPECT_FALSE(parse_workspace_profile(R"({"plugins":[{"source":"a"}]})", "a.json", env_with("X", "1"), err).has_value());
+    EXPECT_FALSE(parse_workspace_profile(R"({"plugins":[{"id":"a","source":1}]})", "a.json", env_with("X", "1"), err)
+                     .has_value());
+}
+
+TEST(GameOpsProfiles, ReadsTheDataTableFiles) {
+    std::string err;
+    const auto p = parse_workspace_profile(R"({"root":"/r","tables":{"particle.effects":"data/fx.jsonl"}})", "/r/a.json",
+                                           env_with("X", "1"), err);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_TRUE(p->tables.at("particle.effects") == (fs::path("/r") / "data/fx.jsonl").lexically_normal());
+    EXPECT_FALSE(parse_workspace_profile(R"({"tables":["x"]})", "a.json", env_with("X", "1"), err).has_value());
+    EXPECT_FALSE(parse_workspace_profile(R"({"tables":{"a":""}})", "a.json", env_with("X", "1"), err).has_value());
 }
 
 TEST(GameOpsProfiles, LoadsFromHomeAndPluginFolders) {

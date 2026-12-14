@@ -5,6 +5,7 @@
 #include "../common/client_set.h"
 #include "particle_schema.h"
 
+#include "ergo/studio/host/data_table.h"
 #include "ergo/studio/host/plugin.h"
 
 #include <atomic>
@@ -12,8 +13,12 @@
 
 namespace ergo::studio::plugins::particle {
 
+/// The data table "particle.effects" (spec/feature/tool/data-tables.md): one row per named
+/// effect, one column per numeric field of ParticleEffectConfig with its range.
+host::TableSchema particle_effects_table();
+
 class ParticlePlugin final : public host::IPlugin, public host::IPluginHttp, public host::IPluginSocket,
-                             public host::IPluginHealth {
+                             public host::IPluginHealth, public host::IPluginDataTable {
 public:
     ParticlePlugin();
 
@@ -21,6 +26,8 @@ public:
     host::IPluginHttp*      http() override { return this; }
     host::IPluginSocket*    socket() override { return this; }
     host::IPluginHealth*    health() override { return this; }
+    host::IPluginDataTable* data_tables() override { return this; }
+    std::vector<host::TableSchema> tables() const override { return {particle_effects_table()}; }
 
     net::HttpResponse handle(const net::HttpRequest& req, const std::string& sub_path) override;
     net::WsHandlers   on_open(const net::HttpRequest& req, std::shared_ptr<net::IWsConnection> conn) override;

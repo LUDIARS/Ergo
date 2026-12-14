@@ -35,8 +35,13 @@ const std::string& overview_title() {
 
 std::size_t game_scene_tab(const host::PluginHost& host) {
     for (std::size_t i = 0; i < host.plugins().size(); ++i)
-        if (host.plugins()[i]->info().id == "play") return i + 1;
+        if (host.plugins()[i]->info().id == "play" && host.active(*host.plugins()[i])) return i + 1;
     return 0;
+}
+
+std::size_t shown_tab(const host::PluginHost& host, std::size_t active) {
+    if (active == 0 || active > host.plugins().size()) return 0;
+    return host.active(*host.plugins()[active - 1]) ? active : 0;
 }
 
 host::IPluginView* view_of(host::IPlugin& p, const ViewLookup& views) {
@@ -50,13 +55,15 @@ void build_tab_list(ViewBuilder& bar, const host::PluginHost& host, std::size_t 
         bar.list_item(title, i == active, [select, i] { select(i); });
     };
     tab(0, overview_title());
-    for (std::size_t i = 0; i < host.plugins().size(); ++i) tab(i + 1, host.plugins()[i]->info().title);
+    // Tab numbers stay the load order; a plugin outside the open project's set has no line.
+    for (std::size_t i = 0; i < host.plugins().size(); ++i)
+        if (host.active(*host.plugins()[i])) tab(i + 1, host.plugins()[i]->info().title);
 }
 
 void build_overview(ViewBuilder& b, const host::PluginHost& host) {
     b.title("Ergo Studio");
     b.muted("\xE8\xAA\xAD\xE3\x81\xBF\xE8\xBE\xBC\xE3\x82\x93\xE3\x81\xA0\xE3\x83\x97\xE3\x83\xA9\xE3\x82\xB0\xE3\x82\xA4\xE3\x83\xB3\xE3\x81\xA8\xE7\x8A\xB6\xE6\x85\x8B");   // 読み込んだプラグインと状態
-    for (host::IPlugin* p : host.plugins()) {
+    for (host::IPlugin* p : host.active_plugins()) {
         const auto h = host::plugin_health(*p);
         ViewBuilder panel = b.panel(4);
         panel.status(health_ok(h), p->info().title + "  (" + p->info().id + ")");

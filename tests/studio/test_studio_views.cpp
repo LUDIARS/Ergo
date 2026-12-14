@@ -6,6 +6,8 @@
 #include "fake_ws.h"
 #include "views/view_registry.h"
 #include "plugins/particle/particle_plugin.h"
+#include "plugins/tables/tables_plugin.h"
+#include "views/tables_view.h"
 #include "plugins/vfx_suggest/vfx_suggest_plugin.h"
 
 #include "ergo/studio/host/plugin_host.h"
@@ -463,4 +465,54 @@ TEST(StudioViews, RenderPipelineTabSavesNodePositions) {
     EXPECT_EQ(opaque->find("x")->n, 12.0);
     EXPECT_EQ(opaque->find("y")->n, 34.0);
     fs::remove_all(dir, ec);
+}
+
+TEST(StudioViews, TableCellsConvertByColumnType) {
+    using views::cell_text;
+    using views::cell_value;
+    EXPECT_TRUE(cell_value("number", "").is_null());
+    EXPECT_EQ(cell_value("number", "1.5").as_number(), 1.5);
+    EXPECT_TRUE(cell_value("integer", "abc").is_string());   // left as text: the server says why
+    EXPECT_TRUE(cell_value("boolean", "true").as_bool());
+    EXPECT_EQ(cell_value("text", "12").as_string(), "12");
+    EXPECT_EQ(cell_text(ergo::common::jsonm::JsonValue::make_number(0.25)), "0.25");
+    EXPECT_EQ(cell_text(ergo::common::jsonm::JsonValue::make_bool(false)), "false");
+}
+
+TEST(StudioViews, TablesTabListsOpensEditsAndSaves) {
+    namespace pl = ergo::studio::plugins;
+    const auto root = std::filesystem::temp_directory_path() / "ergo-tables-view";
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    pl::ProfileSet set;
+    pl::WorkspaceProfile profile;
+    profile.name = "demo";
+    profile.tables["particle.effects"] = root / "fx.jsonl";
+    set.profiles.push_back(profile);
+    auto sources = std::make_shared<pl::tables::TableSources>();
+    auto host = host_with({&pl::particle::make_particle_plugin, [sources, set](const host::LogFn& log) {
+                               return pl::tables::make_tables_plugin(sources, std::make_shared<pl::FixedProfiles>(set),
+                                                                     "", {}, log);
+                           }});
+    sources->attach([&host] { return host->plugins(); });
+    views::ViewRegistry reg;
+    FixedAdvanceMeasure measure;
+    StudioApp app(*host, measure, Theme{}, reg.lookup());
+    app.set_viewport(2400, 1600);
+    app.select_tab(2);
+    ASSERT_TRUE(frames_until(app, [&] { return has_text_containing(app.draw_list(), "(particle.effects)"); }));
+    click_text(app, "パーティクルのエフェクト  (particle.effects)");
+    ASSERT_TRUE(frames_until(app, [&] { return find_text(app.draw_list(), "行を足す") != nullptr; }));
+    EXPECT_TRUE(has_text_containing(app.draw_list(), "まだ版がありません"));
+    click_text(app, "行を足す");
+    // The new row's key field is the first empty "name" field: type a name into it, then save.
+    const ergo::ui_kit::DrawCmd* field = nullptr;   // the last "name": the header comes first, the field's placeholder last
+    for (const auto& c : app.draw_list())
+        if (c.kind == ergo::ui_kit::DrawKind::Text && c.text == "name") field = &c;
+    ASSERT_NE(field, nullptr);
+    click_at(app, field->rect.x + 4, field->rect.y + field->rect.h / 2);
+    type(app, "spark");
+    click_text(app, "確かめて保存");
+    ASSERT_TRUE(frames_until(app, [&] { return has_text_containing(app.draw_list(), "保存しました"); }));
+    EXPECT_TRUE(std::filesystem::exists(root / "fx.jsonl"));
 }

@@ -99,7 +99,8 @@ HTTP / WS は Portus C++ (`portus/http.hpp` `ws.hpp` `log.hpp`、`cmake/ErgoStud
 - 要求の順序 (`RequestPipeline`): 入口の確認 (403) → ルート表 (表に無い経路は **404**、ハンドラは呼ばない) →
   遠隔の口なら loopback 専用の操作 (403) → ハンドラ (例外は 500)。
 - ルート表 (`route_table.h`、Portus の表駆動ルータ): Studio 自身の経路 `GET /api/health` `/api/plugins`
-  `/api/launcher/projects`、`POST /api/launcher/open|close|add|remove`、`GET /shell` `/shell/index.html`
+  `/api/launcher/projects`、`/api/launcher/domains`、`/api/launcher/intake`、`POST /api/launcher/open|close|add|remove`、
+  `POST /api/launcher/intake/preview|create`、`GET /shell` `/shell/index.html`
   `/shell/tela.js` `/shell/shell.js` と、読み込んだプラグインの `/<id>` 以下。
 - 上限: ヘッダー 64 KiB (超えたら 431)、本文 `Content-Length` 32 MiB (超えたら 413、ハンドラの前)、chunked は 411、
   クエリの組は 256 まで、WebSocket の 1 メッセージ 32 MiB (超えたら 1009)、要求を受け切るまで 30 秒。
@@ -131,8 +132,8 @@ cloudflared も `tailscale serve` も 127.0.0.1 から接続してくるので�
     WebSocket のハンドシェイクも同じ (遠隔では Origin 無しでもヘッダーが要る)。
   - 空のヘッダーは無いものとして扱う。値の中身は見ない (署名の検証は Cloudflare / Tailscale 側)。
 - 遠隔の口で断る loopback 専用の操作 (`src/studio/ingress/remote_scope.cpp`、GET / HEAD / OPTIONS 以外):
-  `POST /api/launcher/add` `/api/launcher/remove`、`/studio/*` (AI への指示・プラグインの導入)、`/lesson/*`
-  (クラスへの接続)、`/git/*`。`mutation_guard` を使うプラグインと `LauncherRoutes` に合わせる。
+  `POST /api/launcher/add` `/api/launcher/remove` `/api/launcher/intake/create`、`/studio/*` (AI への指示・プラグインの導入)、`/lesson/*`
+  (クラスへの接続)、`/git/*`、`/asset_import/*`、`/tables/*`。`mutation_guard` を使うプラグインと `LauncherRoutes` に合わせる。
   ブラウザの `/shell/` は遠隔の口で開いたページを `ScreenAccess::published` にする (Host ではなく口で決める)。
 - 公開の設定 (Tunnel の経路と Access、`tailscale serve`) は Studio の外で行う。Studio は自分で変えない。
 
@@ -255,7 +256,7 @@ using PluginFactory = std::function<std::unique_ptr<IPlugin>(const LogFn& log)>;
 ## プラグイン一覧
 
 `tools/studio/builtin_plugins.cpp` に登録された組み込みプラグインの全部
-(24 個)。「供給元」はプラグインにデータを送る側で、次の 4 種類:
+(25 個)。「供給元」はプラグインにデータを送る側で、次の 4 種類:
 
 - **リポ内クライアント**: Ergo のターゲットがエンジン側から WS で接続する
 - **ホスト提供**: ホスト (ゲーム・Pictor を回すプログラム) が自分で送る / 自分で HTTP を出す。Ergo にクライアントは無い
@@ -280,11 +281,13 @@ using PluginFactory = std::function<std::unique_ptr<IPlugin>(const LogFn& log)>;
 | `lookdev` | `ergo_bind` (`variable` プラグイン経由) | リポ外のゲーム: `ergo::bind::Engine` で `look/...` カテゴリの変数と `look.apply` / `look.preset` / `look.capture_request` / `look.capture_path` を出す | REST `GET /lookdev/api/presets`・`/api/presets/<name>`、`POST /api/presets`・`/api/capture-dir`・`/api/post` (Concordia の 報告 へ画像と設定を投稿)。WS なし | [lookdev.md](lookdev.md) |
 | `services` | Excubitor・Concordia (サーバ側から呼ぶ) | ワークスペースのプロフィールに書いたサービス | REST `GET /services/api/services`・`/api/services/<code>/logs`、`POST /api/services/<code>/control` (起動前に Concordia へテストの一報)。WS なし | [game-ops.md](game-ops.md) |
 | `tuning` | `ergo_bind` (`variable` プラグイン経由) | リポ外のゲーム: 全カテゴリの変数 | REST `GET /tuning/api/versions?app=`・`/api/versions/<app>/<id>`、`POST /api/versions`。WS なし | [game-ops.md](game-ops.md) |
+| `tables` | — (各プラグインの `IPluginDataTable`) | プロフィールの `tables` に書いたファイル (無ければ Studio home)。比較は `variable` 経由のゲームの変数 | REST `GET /tables/api/{tables,table,versions,version,live}`、`POST /api/table`・`/api/restore` (変更系は手元の口だけ)。WS なし | [data-tables.md](data-tables.md) |
 | `git` | git (子プロセス) | プロフィールに書いたリポジトリ | REST `GET /git/api/repos`・`/api/repos/<i>/{status,log,branches}`、`POST /api/repos/<i>/{fetch,pull,push,switch,commit}` (変更系は loopback の Host だけ)。WS なし | [game-ops.md](game-ops.md) |
 | `assets` | — | ファイル: プロフィールの `assets` に書いたフォルダ (読み取りのみ) | REST `GET /assets/api/roots`・`/api/list?root=&dir=`・`/api/file?root=&path=` (画像と小さな文字ファイルだけ)。WS なし | [web.md](web.md) |
 | `asset_import` | Visus 一覧 | 同名素材の集約、Pictor による増分解析、Visus v2 の登録、モデル表示窓とサムネイル | REST `GET /asset_import/api/list`・`/api/detail?name=`・`/api/thumbnail?name=`、手元の口で `POST /asset_import/api/import`・`/api/preview?name=`・`/api/capture?name=` | [取り込み設計](../../plan/2026-11-23-studio-launcher-and-devserver.md#c2-取り込んだアセットの自動解析と画像付きの-visus-一覧) |
 | `web` | — | アプリのみ (他のプラグインの API を使うブラウザのページ) | ページ `GET /web/`、`GET /web/api/config`。公開は Cloudflare Access 経由 (`ERGO_STUDIO_PUBLIC_HOSTS`) | [web.md](web.md) |
 | `play` | Odeum `odeum_remote_play` (`ERGO_ODEUM_SOURCE_DIR`) | 子プロセス: プロフィールの `play` に書いたビルド・実行のコマンド、ゲームの窓 (ffmpeg で撮影) | REST `GET /play/api/{health,targets,ice}`・`/api/targets/<name>/logs`、`POST /api/targets/<name>/{build,run,stop}`。WS `/play/ws` (offer → answer、key / pointer / wheel、state) | [play.md](play.md) |
+| `sfx_lab` | — | アプリのみ (ブラウザの中で合成・再生する物理モデル効果音ラボのページ) | ページ `GET /sfx_lab/`。GET のみで状態なし。WS なし | [sfx_lab.md](sfx_lab.md) |
 | `lesson` | `ergo_bind` (`variable` プラグイン経由) | odeum-lesson (授業の進行) と、`variable` に接続したゲーム | REST `/lesson/api/*` (変更系は loopback の Host・同一 Origin・JSON のみ)。WS なし | [lesson.md](lesson.md) |
 | `vfx-breed` | `ergo_particle` (設定の形) | アプリのみ + 任意で LLM (方向指示) | REST `POST /vfx-breed/api/generation`、`GET /api/seeds`・`/api/genes`。WS なし | 本書「`vfx-breed`」 |
 | `scene_editor` | `ergo_scene` | リポ内クライアント: `ergo_scene_link` (`include/ergo/scene/editor_link.h`) | WS `/scene_editor/ws`: エンジンが `{op:"scene", id, json}` を送り、UI の `{op:"patch", scene_id, actor_id, field, value}` をそのシーンの持ち主へ転送。REST `GET /scene_editor/api/scenes` | [scene_editor.md](scene_editor.md) |
@@ -304,6 +307,10 @@ using PluginFactory = std::function<std::unique_ptr<IPlugin>(const LogFn& log)>;
 
 ### `tuning`
 - ゲームが `ergo_bind` で出す全変数の調整と、その値の版 (保存・差分・戻す)。仕様は [game-ops.md](game-ops.md)
+
+### `tables`
+- 使っているプラグインが宣言したデータテーブルを、形に沿って検証しながら編集・版の保存と復元・動いているアプリとの比較をする。
+  仕様は [data-tables.md](data-tables.md)
 
 ### `git`
 - プロフィールに書いたリポジトリの状態・履歴・ブランチ・コミット・pull・push。変更系はこの PC (loopback の Host) からだけ。仕様は [game-ops.md](game-ops.md)
@@ -501,9 +508,12 @@ Lorica を共有する。モデル表示窓は Tela ランチャーのある Vul
   ファイルは空として扱い、**原本を上書きしない** (この起動中の変更はメモリだけ、ランチャーに注意を出す)。
 - 様式 (`style`): `unity` / `cpp-ludiars` / `cpp-other` / `other`。プロフィールの `"style"` があればそれ、無ければ
   root を見て判定する (`include/ergo/studio/project/project_style.h` の `detect(FileProbe)`、純粋関数)。
-- 用途 (`domain`): プロフィールの `"domain"` をそのまま出す (`lesson` / `game` / `cglive` や任意の文字列。産業系は対象外、neco 2026-11-24)。
-  [2026-11-23-ergo-curation-and-data-tables.md](../../plan/2026-11-23-ergo-curation-and-data-tables.md) の入口。この段では
-  表示と記録だけで、用途ごとの判定・候補提示・プラグイン構成・データテーブルは持たない (用途で分岐するコードは書かない)。
+- 用途 (`domain`): プロフィールの `"domain"` (`lesson` / `game` / `cglive` など。産業系は対象外、neco 2026-11-24)。
+  用途の定義ファイルが、開いたプロジェクトで使うプラグインの組を決める ([domains.md](domains.md))。プロフィールの
+  `"plugins"` はその組に足すプラグイン。用途で分岐するコードは書かない (定義はデータ)。
+- インテーク: 行の「インテーク」で、その用途の点検項目 (用途ファイルの `intake`) を ある / 作れる / 足りない で並べ、
+  手元の画面では「足りない分を作る」で決まった形のひな形を書く (既存のファイルは置き換えない)。開いている行は
+  未導入のプラグインと取得元も出す ([intake.md](intake.md))。
 - 開いた後の機能の画面 (タブ一覧と、上に帯: プロジェクト名・root・「ランチャーへ戻る」) は Web 側だけに出す。
   段 1 の暫定 (窓でタブを出す) は段 2 で外した。
 - プラグインは開いたプロジェクトのプロフィールだけを見る: `services` / `tuning` / `git` / `assets` / `play` は
@@ -512,14 +522,18 @@ Lorica を共有する。モデル表示窓は Tela ランチャーのある Vul
 
 | 経路 | 内容 |
 |---|---|
-| `GET /api/launcher/projects` | `{open: {source, name, root, style, domain} \| null, projects: [{source, name, root, style, domain, last_opened, recent, missing, open}], notice}` |
+| `GET /api/launcher/projects` | `{open: {source, name, root, style, domain, plugins} \| null, projects: [{source, name, root, style, domain, last_opened, recent, missing, open}], notice}` (`plugins` は構成、[domains.md](domains.md)) |
+| `GET /api/launcher/domains` | 用途の定義と読めなかったファイル ([domains.md](domains.md)) |
+| `GET /api/launcher/intake` | 開いたプロジェクトの点検結果 (ある / 作れる / 足りない) と未導入のプラグイン ([intake.md](intake.md)) |
+| `POST /api/launcher/intake/preview` | `{ids?}` → 作るファイルの中身 (書かない) |
+| `POST /api/launcher/intake/create` | `{ids?}` → 足りないひな形を書く (loopback のみ、既存のファイルは置き換えない) |
 | `POST /api/launcher/open` | `{source}` を開く (読めないプロフィールは 409) |
 | `POST /api/launcher/close` | ランチャーへ戻る |
 | `POST /api/launcher/add` | `{source}` を一覧に足す (開かない)。**手元の口のみ** (遠隔の口は 403) |
 | `POST /api/launcher/remove` | `{source}` を一覧から外す (ファイルは残す。開いていれば閉じる)。**手元の口のみ** |
 
 実装: `src/studio/project/` (`ergo_studio_project`: `recent_projects` / `project_catalog` / `open_project` /
-`launcher` / `launcher_routes` / `project_style` / `dev_server`)、画面は `src/studio/ui/launcher_view.cpp` (ViewBuilder のみ。
+`launcher` / `launcher_routes` / `project_style` / `dev_server` / `domain` / `project_plugins`)、画面は `src/studio/ui/launcher_view.cpp` (ViewBuilder のみ。
 窓は `IDevServerControl` だけを見る)。
 経路は `LauncherRoutes` がプラグインホスト (と `/shell/`) の前に置く。
 

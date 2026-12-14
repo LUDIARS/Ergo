@@ -11,13 +11,15 @@ struct LocalOnly {
 };
 
 // Keep in step with mutation_guard's users and LauncherRoutes (spec/feature/tool/ergo.md).
-constexpr std::array<LocalOnly, 6> kLocalOnly{{
+constexpr std::array<LocalOnly, 8> kLocalOnly{{
     {"/api/launcher/add", false},
     {"/api/launcher/remove", false},
+    {"/api/launcher/intake/create", false},
     {"/studio", true},
     {"/lesson", true},
     {"/git", true},
     {"/asset_import", true},
+    {"/tables", true},
 }};
 
 bool reading(const std::string& method) { return method == "GET" || method == "HEAD" || method == "OPTIONS"; }

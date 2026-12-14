@@ -17,10 +17,10 @@ memory_links: []
 
 ## 完了条件
 
-- [ ] 未マージだった `feat/studio-game-ops` 系列 (ネイティブ全タブ・lookdev・services / tuning / git) を main に合流
-- [ ] `web` プラグイン (ブラウザのページ) と `assets` プラグイン (読み取り専用の一覧)
-- [ ] 公開名 (`ERGO_STUDIO_PUBLIC_HOSTS`) は Cloudflare Access のヘッダー付き要求だけ通す。listen は loopback のまま
-- [ ] git の変更系は公開名から受けない
-- [ ] 仕様 `spec/feature/tool/web.md`、カタログ検査 (`test_module_catalog`) と studio のテストが通る
-- [ ] Amicii 側: プロフィールの `assets`、runner の `apps.json`、Studio 用の起動設定 (Amicii の別 PR)
-- [ ] 本社で Studio と odeum-runner を Excubitor から起動し、Access 付きで公開して表示を確かめる
+- [x] 未マージだった `feat/studio-game-ops` 系列 (ネイティブ全タブ・lookdev・services / tuning / git) を main に合流
+- [x] `web` プラグイン (ブラウザのページ) と `assets` プラグイン (読み取り専用の一覧)
+- [x] 公開名 (`ERGO_STUDIO_PUBLIC_HOSTS`) は Cloudflare Access のヘッダー付き要求だけ通す。listen は loopback のまま
+- [x] git の変更系は公開名から受けない
+- [x] 仕様 `spec/feature/tool/web.md`、カタログ検査 (`test_module_catalog`) と studio のテストが通る
+- [ ] (Amicii リポの作業) Amicii 側: プロフィールの `assets`、runner の `apps.json`、Studio 用の起動設定 (Amicii の別 PR)
+- [ ] (現地での確認) 本社で Studio と odeum-runner を Excubitor から起動し、Access 付きで公開して表示を確かめる
