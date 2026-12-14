@@ -67,7 +67,7 @@
 
 | キー | 既定 | 役割 |
 |---|---|---|
-| `ERGO_AUDIO_BACKEND`              | `auto` | `ergo_audio` のバックエンド。`auto` (FMOD 検出 → 無ければ dummy) / `fmod` (SDK 必須・無ければエラー) / `dummy` (no-op 強制) |
+| `ERGO_AUDIO_BACKEND`              | `auto` | `ergo_audio` のバックエンド。`auto` (FMOD 検出 → 無ければ dummy) / `fmod` (SDK 必須・無ければエラー) / `dummy` (no-op 強制) / `sonus` (LUDIARS Sonus。`ERGO_SONUS_DIR` 必須、CMake 3.24 以上、gcc / clang / MinGW / MSVC (MSVC は Windows 対応の Sonus)。[../module/audio_sonus.md](../module/audio_sonus.md)) |
 | `ERGO_PARTICLE_HAS_RENDERER`      | OFF    | `ergo_particle` の Vulkan ビルボード描画を有効化。`pictor` ターゲット + Vulkan SDK が必要 |
 | `ERGO_GPU_PARTICLE_COMPILE_SHADERS` | ON   | `ergo_gpu_particle` の GLSL compute を `glslc` で SPIR-V に bake する |
 | `ERGO_RENDER_REQUIRE_REAL`        | OFF    | `ergo_render` の実描画経路を確保できないデスクトップ構成を構成エラーにする。Android / iOS は常に必須なのでこのノブに関係なくエラー |
@@ -204,9 +204,10 @@ target_link_libraries(myapp PRIVATE Ergo::input Ergo::bind)
      `ERGO_BUILD_<名>` の行を足す
   7. `spec/domains/<ドメイン>.domain.json` の membership に `src/<名>/`・
      `include/ergo/<名>/`・`tests/<名>/` を足す (yaml の `domain` と同じドメイン)
-  8. Web ツールが要るなら `tools/ergo/src/plugins/<id>/` にプラグインとして足し、
+  8. Studio のツールが要るなら `tools/studio/plugins/<dir>/` にプラグインとして足して
+     `tools/studio/builtin_plugins.cpp` に登録し、
      [`../feature/tool/ergo.md`](../feature/tool/ergo.md) のプラグイン一覧と
-     `tools/ergo/README.md` も更新する
+     `tools/studio/README.md` も更新する
   9. `cmake -DERGO_SOURCE_DIR=. -P tests/test_module_catalog.cmake` が OK になることを確かめる
 
   `Ergo::<名>` エイリアス・C++ 標準・`/utf-8` は `cmake/ErgoTargets.cmake` が全 `ergo_*`

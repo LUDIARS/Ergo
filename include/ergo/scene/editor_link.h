@@ -1,11 +1,12 @@
 #pragma once
 
 /// EditorLink — engine-side client for the unified ergo tool's `scene_editor`
-/// plugin (tools/ergo/src/plugins/scene_editor/). Target `ergo_scene_link`.
+/// plugin (ergo_studio, tools/studio/plugins/scene_editor/). Target `ergo_scene_link`.
 ///
 /// Connects out to `ws://host:5170/scene_editor/ws` over the shared transport
 /// (`ergo_common_ws`), publishes Scene snapshots for the editor's tree and
-/// inspector, and receives the editor's field-level patches, which the host
+/// inspector, and receives the editor's field-level patches and structural edits
+/// (add / remove / duplicate an actor, save), which the host
 /// applies on its own thread with poll(). Wire protocol:
 /// spec/feature/tool/scene_editor.md.
 ///
@@ -19,7 +20,7 @@
 ///     link.poll(*scene);           // once per frame, main thread
 ///
 /// Every scene published so far is re-sent (after a `hello`) whenever the
-/// connection (re)opens, so a restarted tools/ergo sees the host's scenes
+/// connection (re)opens, so a restarted ergo_studio sees the host's scenes
 /// again without host code. After poll() applies patches it re-publishes each
 /// touched scene — also when a patch was rejected — so the editor always
 /// shows the engine's actual state.
@@ -33,6 +34,10 @@
 #include <string>
 
 namespace ergo::scene {
+
+/// Attach world-space triangles for the editor's untextured camera preview.
+/// Pass an empty list to remove the preview. Invalid input leaves the actor intact.
+bool set_editor_preview_mesh(ActorSpec& actor, const std::vector<Vec3>& world_vertices);
 
 class EditorLink {
 public:
@@ -91,10 +96,19 @@ public:
     void set_transport(SendHook hook);
 
     /// Process one incoming frame as if it had arrived from the tool (the
-    /// socket worker calls this). Only `{op:"patch", scene_id, actor_id,
-    /// field, value}` is acted on; it is queued for poll(). Returns true when
-    /// a patch was queued.
+    /// socket worker calls this). Acted on, queued for poll():
+    ///   {op:"patch", scene_id, actor_id, field, value}
+    ///   {op:"actor_add", scene_id, actor_id, actor: {name, type, parent}}
+    ///   {op:"actor_remove", scene_id, actor_id}     (its children become roots)
+    ///   {op:"actor_duplicate", scene_id, actor_id, new_id}
+    ///   {op:"save", scene_id}   writes the file set with set_scene_file() and answers
+    ///                           {op:"saved", id, ok, error}
+    /// Returns true when an edit was queued.
     bool receive(const std::string& frame);
+
+    /// The file an editor "save" writes for `scene_id` (Scene::save). Empty: saving that
+    /// scene from the editor is refused. The host decides which file; the editor never names one.
+    void set_scene_file(const std::string& scene_id, const std::string& path);
 
 private:
     struct Impl;

@@ -49,6 +49,7 @@ ctest `test_module_catalog` (`tests/test_module_catalog.cmake`) は、
 | `ERGO_BUILD_SOUND` | ON | `ergo_sound` | — | — |
 | `ERGO_BUILD_FRAME` | ON | `ergo_frame` | — | — |
 | `ERGO_BUILD_PROFILE` | ON | `ergo_profile` | — | — |
+| `ERGO_BUILD_PERF` | ON | `ergo_perf` | — | — |
 | `ERGO_BUILD_LOG` | ON | `ergo_log` | — | — |
 | `ERGO_BUILD_IO` | ON | `ergo_io` | — | — |
 | `ERGO_BUILD_AUDIO` | ON | `ergo_audio` (バックエンドは `ERGO_AUDIO_BACKEND`) | — | — |
@@ -78,20 +79,27 @@ ctest `test_module_catalog` (`tests/test_module_catalog.cmake`) は、
 | `ERGO_BUILD_PACKAGE_WATCH` | ON | `ergo_package_watch` (`ergo_pkg outdated` / `watch` もこれで有効になる) | `PACKAGE_MANAGER` | スキップ (STATUS) |
 | `ERGO_BUILD_SHURIKEN_MIGRATOR` | ON | `ergo_shuriken_migrator` と CLI (legacy。一覧に載せない理由は `module_list.md`) | `PARTICLE` + `GPU_PARTICLE` | スキップ (STATUS) |
 | `ERGO_BUILD_HTTP` | **OFF** | `ergo_http`。ON にすると `ERGO_WITH_CURL` を強制する (取得対象の libcurl を伴うため既定 OFF) | 管理対象の libcurl (`CURL::libcurl`) | 構成エラー (取得が許されない・取得できないとき) |
-| `ERGO_BUILD_STUDIO` | ON | Ergo Studio のライブラリ (`ergo_studio_net` / `_host` / `_platform` / `_plugins`) とテスト ([ergo.md](../feature/tool/ergo.md)) | — | — |
+| `ERGO_BUILD_STUDIO` | ON | Ergo Studio のライブラリ (`ergo_studio_net` / `_host` / `_platform` / `_plugins` / `_ui`) とテスト。exe `ergo_studio` (`build/studio/`) は Pictor (`ERGO_PACKAGES=pictor`) と Vulkan SDK が揃ったときだけウィンドウ付き、無ければヘッドレスで作る ([ergo.md](../feature/tool/ergo.md)) | — (ウィンドウには Pictor + Vulkan) | ウィンドウ無しの exe になる (STATUS) |
 | **付随ターゲット** | | | | |
 | `ERGO_BUILD_PARTICLE_LINK` | ON | `ergo_particle_link` (`particle` プラグインから設定を受け取る受信専用の WS フィーダー) と `test_editor_link` | `PARTICLE` | 宣言されない |
 | `ERGO_BUILD_SCENE_LINK` | ON | `ergo_scene_link` (`scene_editor` プラグインのエンジン側クライアント) と `test_scene_editor_link` | `SCENE` | 宣言されない |
 | `ERGO_BUILD_LOG_LIVE` | ON | `ergo_log_live` (`LiveSink`: `ergo_log` の行を `log` プラグインへ WS で送る) と `test_live_sink` | `LOG` | 宣言されない |
 | `ERGO_BUILD_PACKAGE_CLI` | ON | CLI `ergo_pkg` (ターゲット `ergo_pkg_cli`): `init` / `list` / `doctor` / `fetch` / `add` / `remove` / `update` / `status`。`outdated` / `watch` は `PACKAGE_WATCH`、Revisor / Concordia の読み手は `HTTP` があるときだけ | `PACKAGE_MANAGER` | スキップ (STATUS) |
 | **モジュール固有ノブ** | | | | |
-| `ERGO_AUDIO_BACKEND` | `auto` | `ergo_audio` のバックエンド: `auto` (FMOD を探し、無ければ dummy) / `fmod` (SDK 必須) / `dummy` (no-op 強制)。FMOD の場所は `FMOD_SDK_DIR` | `AUDIO` | `fmod` で SDK が無ければ構成エラー、`auto` は dummy (STATUS) |
+| `ERGO_AUDIO_BACKEND` | `auto` | `ergo_audio` のバックエンド: `auto` (FMOD を探し、無ければ dummy) / `fmod` (SDK 必須) / `dummy` (no-op 強制) / `sonus` (LUDIARS Sonus、`ERGO_SONUS_DIR` 必須。`auto` は選ばない)。FMOD の場所は `FMOD_SDK_DIR`。Sonus 版は [../module/audio_sonus.md](../module/audio_sonus.md) | `AUDIO` | `fmod` で SDK が無ければ構成エラー、`auto` は dummy (STATUS)。他の値は構成エラー |
+| `ERGO_SONUS_DIR` | (空) | Sonus のソースのチェックアウト。`add_subdirectory` で読む (同梱・取得はしない、`cmake/ErgoSonus.cmake`) | `ERGO_AUDIO_BACKEND=sonus` か `ERGO_WITH_SONUS` のときだけ使う。CMake 3.24 以上、gcc / clang / MinGW / MSVC | 空・Sonus でない・CMake が古い・MSVC (cl / clang-cl) で Windows (MSVC) 対応の無い Sonus は構成エラー |
+| `ERGO_AUDIO_WEB_PTHREAD_POOL_SIZE` | `8` | Emscripten (ブラウザ) のとき、`ergo_audio` (Sonus) が実行ファイルに付ける `-sPTHREAD_POOL_SIZE`。Sonus のスレッド (音声 + リアルタイム 2 + 通常 2 + IO) は `snd_create()` の中で作られ、ページのメインスレッドは新しい worker の起動を待てないので、`main()` の前に用意しておく。`0` = ホストが自分で付ける | Emscripten のときだけ使う (`-pthread` も付く) | 数でない値はリンクエラー |
+| `ERGO_WITH_SONUS` | OFF | `ergo_audio` が別のバックエンドでも Sonus を取り込む (Studio の `sonus` プラグインだけ欲しいとき)。Sonus を取り込んだ構成で `ERGO_BUILD_STUDIO` なら `sonus` プラグイン ([../feature/tool/sonus.md](../feature/tool/sonus.md)) とそのテストを作る | `ERGO_SONUS_DIR` | 上と同じ |
 | `ERGO_PARTICLE_HAS_RENDERER` | OFF | `ergo_particle` の Vulkan ビルボード描画 (`ERGO_PARTICLE_HAS_RENDERER=1`) | `PARTICLE`、`pictor` ターゲット + Vulkan SDK | Vulkan が無ければ STATUS (`renderer requested but Vulkan not found`)。`pictor` が無ければ何も出さずに描画なし |
 | `ERGO_GPU_PARTICLE_COMPILE_SHADERS` | ON | `ergo_gpu_particle` の compute シェーダを `glslc` で SPIR-V に bake | `GPU_PARTICLE`、`glslc` | スキップ (STATUS `glslc not found — SPIR-V bake skipped`) |
 | `ERGO_RENDER_REQUIRE_REAL` | OFF | 実描画経路 (`pictor` + Vulkan) を確保できないデスクトップ構成を構成エラーにする | `RENDER` | OFF のデスクトップは WARNING (`Vulkan-free build only`)。Android / iOS はこのノブに関係なく構成エラー |
 | **管理対象の外部ライブラリ** ([third-party-deps.md](third-party-deps.md)) | | | | |
 | `ERGO_FETCH_DEPENDENCIES` | ON | 依存を upstream から取得してよいかのマスタースイッチ (`cmake/ErgoDependencies.cmake`) | — | OFF で override も無いまま要求されると構成エラー |
 | `ERGO_WITH_CURL` | OFF | libcurl を取得してビルド (`CURL::libcurl`、`third_party/dependencies.cmake`) | `ERGO_FETCH_DEPENDENCIES` か `ERGO_SOURCE_DIR_CURL` | 構成エラー |
+| `ERGO_ODEUM_SOURCE_DIR` | (空) | Odeum の checkout。`native/` を取り込み、`play` プラグインの遠隔プレイ (映像・入力) を Odeum の `odeum_remote_play` で持つ ([play.md](../feature/tool/play.md)) | Odeum の依存 (libdatachannel・Boost・nlohmann_json・Lorica・OpenSSL 3。Odeum の CMake が取得、オフラインは `FETCHCONTENT_SOURCE_DIR_*`) | 空なら遠隔プレイなし (ビルド・実行・ログだけ) |
+| `ERGO_TELA_SOURCE_DIR` | (空) | Tela の checkout。`add_subdirectory` で取り込み、Studio の UI を Tela で描く: ブラウザの `/shell/` と、Pictor + Vulkan があれば窓の GPU 描画 (`Tela::Gpu`) ([shell.md](../feature/tool/shell.md))。Tela のヘッダーを読むターゲットだけ C++20 | 窓の GPU 描画は `ERGO_PACKAGES=pictor` と Vulkan SDK | 空なら今までの ui_kit の窓だけ (`/shell/` なし) |
+| `ERGO_PORTUS_SOURCE_DIR` | (空) | Portus の checkout の `cpp/` フォルダ。Ergo Studio の Web サーバ (ルート表・手元と遠隔の口) を Portus C++ で持つ (`cmake/ErgoStudioPortus.cmake`、[ergo.md](../feature/tool/ergo.md)) | Portus の依存 (Lorica (`CMAKE_PREFIX_PATH`)・OpenSSL 3) | 空なら Web サーバと `ergo_studio` の実行ファイルを作らない (HTTP を使わないライブラリとテストは作る)。古い `src/studio/net` のサーバへは戻らない |
+| `ERGO_STUDIO_REQUIRE_WEB` | OFF | ON: Portus (Studio の Web サーバ) が使えないときに構成エラーにする (アプリを必ず作るビルド用) | — | OFF なら Web サーバなしで構成を続ける (STATUS) |
 | `ERGO_BUILD_THIRDPARTY_SMOKE` | OFF | 疎通テスト `test_thirdparty_deps` (curl を強制 ON) | `ERGO_BUILD_TESTS` | テストを作らない (curl は ON のまま取得・ビルドする) |
 | `ERGO_CURL_USE_SSL` | ON | curl の TLS backend を有効化 (Windows は Schannel、`cmake/deps/curl.cmake`) | `ERGO_WITH_CURL` | 宣言されない |
 | `ERGO_DEPENDENCY_CACHE_DIR` | (空) | 取得ソースの共有キャッシュ dir (空 = `<build>/_deps`) | — | — |
@@ -130,7 +138,8 @@ Ergo の中では `BUILD_SHARED_LIBS` を無視し、モジュールは常に ST
 |---|---|
 | `ERGO_RENDER_HAS_VULKAN=1` | `pictor` が `PICTOR_HAS_VULKAN` を公開し、`ErgoRenderBackend.cmake` が対象 platform の実描画経路を解決したとき |
 | `ERGO_RENDER_PLATFORM_DESKTOP=1` / `ANDROID=1` / `IOS=1` | `ErgoRenderBackend.cmake` が解決した platform に対応する 1 つを定義 |
-| `ERGO_AUDIO_BACKEND_FMOD=1` / `ERGO_AUDIO_BACKEND_DUMMY=1` | `ergo_audio` が実際に選んだバックエンド |
+| `ERGO_AUDIO_BACKEND_FMOD=1` / `ERGO_AUDIO_BACKEND_DUMMY=1` / `ERGO_AUDIO_BACKEND_SONUS=1` | `ergo_audio` が実際に選んだバックエンド (`SONUS` のときだけ `ergo/audio/sonus_options.h` の関数がある) |
+| `ERGO_STUDIO_HAS_SONUS=1` | `ergo_studio` に `sonus` プラグインが入ったとき (Sonus を取り込み、`ergo_studio_ui` があるとき) |
 | `ERGO_TELA_GRAPH_HAS_TELA=1` / `ERGO_RENDER_VIZ_HAS_PICTOR=1` | `ergo_tela_graph_tela` / `ergo_render_viz_pictor` が作られたとき |
 
 CMake の必須要件: バージョン `>= 3.20` (`cmake_minimum_required`)、C++17
@@ -158,32 +167,50 @@ CMake の必須要件: バージョン `>= 3.20` (`cmake_minimum_required`)、C+
 | `ci-asan` | configure + build + test | Ninja、Debug、ASan + UBSan。test プリセットが `ASAN_OPTIONS=detect_leaks=1` / `UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1` を設定 | [ci.md](ci.md) |
 | `ci-tsan` | configure + build + test | Ninja、Debug、`clang++`、ThreadSanitizer (手元で回す) | [hardening.md](hardening.md) |
 | `fuzz-clang` | configure + build | Ninja、RelWithDebInfo、`clang++`、ASan + UBSan、`ERGO_BUILD_FUZZERS=ON` (`fuzz_<name>` を手で回す) | [hardening.md](hardening.md) |
-| `ci-packages` | configure + build (Release) + test | `ERGO_PACKAGES=pictor;tela` + `ERGO_PACKAGES_FETCH` + `ERGO_PACKAGES_STRICT`、テスト ON、audio は dummy (ネットワークが要る。統合ビルドの手元確認に使う) | [ci.md](ci.md) / [packages.md](packages.md) |
+| `ci-packages` | configure + build (Release) + test | `ERGO_PACKAGES=pictor;tela` + `ERGO_PACKAGES_FETCH` + `ERGO_PACKAGES_STRICT`、テスト ON、audio は dummy (ネットワークが要る。`packages-integration.yml` が使う) | [ci.md](ci.md) / [packages.md](packages.md) |
 
 `ci-linux-*` / `ci-asan` / `ci-tsan` / `fuzz-clang` は隠しプリセット `ci-base` (Ninja、`ERGO_BUILD_TESTS=ON`、
 `ERGO_AUDIO_BACKEND=dummy`) を継承する。
 
-## 環境変数 (tools/ergo)
+## 環境変数 (ergo_studio)
 
-`tools/ergo/` の Node サーバ (と Electron) が `process.env` から読む変数の全部。
-**秘密情報は `ANTHROPIC_API_KEY` だけ**で、シェルの環境変数として渡し、ファイルに
-書いてコミットしない。
+`ergo_studio.exe` が読む変数の全部。読むのは `tools/studio/studio_settings.cpp` と
+`tools/studio/plugins/studio/studio_config.cpp` の 2 か所だけで、プラグインは環境変数を
+自分で読まない。**秘密情報は `ERGO_ACTIO_TOKEN` / `ERGO_CURARE_TOKEN`** で、
+シェル (か Excubitor) の環境変数として渡し、ファイルに書いてコミットしない。
+`musa_melpomene` の GitHub トークンは環境変数ではなく OS の資格情報ストアに置く。
 
 | 変数 | 既定 | 読むもの | 役割 | 出典 |
 |---|---|---|---|---|
-| `PORT` | `5170` | サーバ全体 | listen ポート (Electron とヘッドレスの両方) | `tools/ergo/src/main.ts:10` / `tools/ergo/electron/main.cjs:17` |
-| `ERGO_HOST` | `127.0.0.1` | サーバ全体 (ヘッドレスのみ) | bind するアドレス。LAN に出したいときだけ `0.0.0.0` などにする。この名前は `Host` 検査でも信頼される (ブラウザからは IP アドレスかこの名前で開く)。Electron (`npm start`) は読まない | `tools/ergo/src/main.ts:11` / `tools/ergo/src/core/server.ts:341` |
-| `ERGO_PLUGIN_DIR` | (なし) | 外部プラグインの読み込み | ゲーム固有の plugin pack のディレクトリ。OS のパス区切りで複数可 ([external-plugins.md](external-plugins.md)) | `tools/ergo/src/core/external.ts:90` |
-| `ERGO_PICTOR_PROFILE_DIR` | `../../../Pictor/profiles` → `./profiles` (cwd 相対) | `render_pipeline` | `*.profile.json` の場所 ([plugin-data-roots.md](plugin-data-roots.md)) | `tools/ergo/src/plugins/render_pipeline/profile_store.ts:31` |
-| `VISUS_PROJECT_ROOTS` | `process.cwd()` | `visus` | 描画定義のプロジェクトルート。`;` 区切りで複数可 | `tools/ergo/src/plugins/visus/index.ts:48` |
-| `ERGO_VFX_BACKEND` | `cli` | `vfx-suggest` / `vfx-breed` | LLM の呼び方: `cli` (Claude CLI) / `sdk` (Anthropic SDK)。それ以外はエラー | `tools/ergo/src/plugins/vfx-suggest/generator.ts:24` / `tools/ergo/src/plugins/vfx-breed/advisor.ts:33` |
-| `ERGO_VFX_MODEL` | `haiku` (`cli`) / `claude-haiku-4-5` (`sdk`) | `vfx-suggest` / `vfx-breed` | 使うモデル | `tools/ergo/src/plugins/vfx-suggest/generator.ts:25` / `tools/ergo/src/plugins/vfx-breed/advisor.ts:34` |
-| `CLAUDE_BIN` | `claude` | `vfx-suggest` / `vfx-breed` (`cli`) | Claude CLI の実行ファイル | `tools/ergo/src/plugins/vfx-suggest/generator-cli.ts:13` / `tools/ergo/src/plugins/vfx-breed/advisor-cli.ts:11` |
-| `ANTHROPIC_API_KEY` | (なし) | `vfx-suggest` / `vfx-breed` (`sdk`) | **秘密情報**。シェルの環境変数でだけ渡す (ファイル・設定に書かない、コミットしない) | `tools/ergo/src/plugins/vfx-suggest/generator-sdk.ts:13` / `tools/ergo/src/plugins/vfx-breed/advisor-sdk.ts:10` |
+| `PORT` | `5170` | サーバ全体 | listen ポート (1..65535。それ以外は起動しない) | `tools/studio/studio_settings.cpp` |
+| `ERGO_HOST` | `127.0.0.1` | サーバ全体 | bind するアドレス。LAN に出したいときだけ `0.0.0.0` などにする。この名前は `Host` 検査でも信頼される | `tools/studio/studio_settings.cpp` |
+| `ERGO_STUDIO_PUBLIC_HOSTS` | (なし) | サーバ全体 | Cloudflare Access 経由で公開する名前 (カンマ区切り、ポートなし)。この名前の要求は `Cf-Access-Jwt-Assertion` ヘッダーがあるときだけ通す。listen は loopback のまま ([web.md](../feature/tool/web.md)) | `tools/studio/studio_settings.cpp` |
+| `ERGO_STUDIO_FFMPEG` | `ffmpeg` (PATH) | `play` | 遠隔プレイで窓を撮る ffmpeg ([play.md](../feature/tool/play.md)) | `tools/studio/plugins/play/play_plugin.cpp` |
+| `ERGO_STUDIO_STUN_URLS` | `stun:stun.cloudflare.com:3478` | `play` | STUN サーバー (カンマ区切り、`stun:` / `stuns:` だけ) | `tools/studio/plugins/play/play_plugin.cpp` |
+| `ERGO_STUDIO_TURN_KEY_ID` / `ERGO_STUDIO_TURN_KEY_API_TOKEN` | (なし) | `play` | Cloudflare TURN の鍵。両方あるときだけ TURN を使う。片方だけなら起動エラー。値はログにも API にも出さない | `tools/studio/plugins/play/play_plugin.cpp` |
+| `ERGO_PLUGIN_DIR` | (なし) | 外部プラグインの読み込み | ゲーム固有の plugin pack のディレクトリ。OS のパス区切りで複数可 ([external-plugins.md](external-plugins.md))。`studio` の台帳で有効な pack が後ろに足される | `tools/studio/studio_settings.cpp` / `tools/studio/main.cpp` |
+| `ERGO_PICTOR_PROFILE_DIR` | (なし。未設定なら API は 503) | `render_pipeline` | `*.profile.json` の場所 ([plugin-data-roots.md](plugin-data-roots.md)) | `tools/studio/studio_settings.cpp` |
+| `VISUS_PROJECT_ROOTS` | (なし。未設定なら API は 503) | `visus` | 描画定義のプロジェクトルート。`;` 区切りで複数可 | `tools/studio/studio_settings.cpp` |
+| `ERGO_UI_LAYOUT_ROOT` | (なし。未設定ならファイル API は 503) | `ui_layout` | `*.uilayout.json` を読み書きしてよいルート | `tools/studio/studio_settings.cpp` |
+| `ERGO_VFX_BACKEND` | `cli` | `vfx-suggest` / `vfx-breed` | LLM の呼び方。`cli` (Claude CLI) だけ。それ以外はヘルスが `ok:false` で生成は失敗する | `tools/studio/studio_settings.cpp` |
+| `ERGO_VFX_MODEL` | `haiku` | `vfx-suggest` / `vfx-breed` | 使うモデル | `tools/studio/studio_settings.cpp` |
+| `CLAUDE_BIN` | `claude` | `vfx-suggest` / `vfx-breed` | Claude CLI の実行ファイル | `tools/studio/studio_settings.cpp` |
+| `ERGO_STUDIO_FONT` | `<WINDIR>\Fonts\meiryo.ttc` | ウィンドウ | UI の文字に使うフォント (TrueType の glyf/loca 輪郭が要る) | `tools/studio/studio_settings.cpp` |
+| `USERPROFILE` (Windows) / `HOME` | — | `studio` / `musa_*` | ホームディレクトリ (`.ergo-studio`、`.ars/{melpomene,terpsichore,spec}` の親) | `tools/studio/studio_settings.cpp` |
+| `ERGO_STUDIO_HOME` | `<home>/.ergo-studio` | `studio` | 台帳・取得したプラグインの置き場 | `tools/studio/plugins/studio/studio_config.cpp` |
+| `LUDIARS_ROOT` | (なし) | `studio` | catalog と Revisor CLI の場所 (Excubitor が注入する) | 同上 |
+| `EXCUBITOR_URL` | catalog から | `studio` | Excubitor の URL (Excubitor が注入する) | 同上 |
+| `ERGO_ACTIO_TOKEN` | (なし = local mode) | `studio` | **秘密情報**。Actio の Cernere Bearer トークン | 同上 |
+| `ERGO_CURARE_URL` | topology の `CURARE_URL` | `studio` | 遠隔の Cu Server | 同上 |
+| `ERGO_CURARE_TOKEN` | (なし) | `studio` | **秘密情報**。Curare の Cernere Bearer トークン | 同上 |
+| `ERGO_PLUGIN_OWNERS` | `LUDIARS` | `studio` | プラグイン取得を許す GitHub owner (カンマ区切り) | 同上 |
+| `ERGO_STUDIO_TIMEOUT_MS` | `8000` | `studio` | サービス呼び出し 1 回の上限 | 同上 |
+| `ERGO_STUDIO_TEST_FONT` | (なし。未設定ならスキップ) | テスト `test_studio_shell_text` | テストで使うフォント | `tests/studio/test_studio_shell_text.cpp` |
+
+コマンドライン: `--headless` でウィンドウを開かずサーバだけ動かす。
 
 LLM が無い・失敗したときも `vfx-suggest` / `vfx-breed` 以外のプラグインは影響を受けず、
-`vfx-breed` の進化は方向指示なしで動く。テストだけ回すときは `npm ci` の前に
-`ELECTRON_SKIP_BINARY_DOWNLOAD=1` を設定する (npm の依存取得用で、サーバは読まない。手順は [ci.md](ci.md) の「tools-ergo」)。
+`vfx-breed` の進化は方向指示なしで動く。
 
 ## 環境変数 (`ergo_pkg`)
 
@@ -211,7 +238,7 @@ LLM が無い・失敗したときも `vfx-suggest` / `vfx-breed` 以外のプ�
 
 | ポート | 用途 | 上書き |
 |---|---|---|
-| `5170` | tools/ergo シェル + 全プラグイン (HTTP / WS)。エンジン側のクライアント (`ergo_bind` / `ergo_particle_link` / `ergo_scene_link` / `ergo_log_live`) も既定でここへつなぐ | `PORT` 環境変数 (クライアント側は各 `connect` の引数) |
+| `5170` | `ergo_studio` の全プラグイン (HTTP / WS)。エンジン側のクライアント (`ergo_bind` / `ergo_particle_link` / `ergo_scene_link` / `ergo_log_live`) も既定でここへつなぐ | `PORT` 環境変数 (クライアント側は各 `connect` の引数) |
 
 > 旧 `particle-editor` (5173) / `variable-editor` (5174) は廃止済みで、すべて
 > 5170 に統合 ([`../feature/tool/ergo.md`](../feature/tool/ergo.md) 「互換性」)。
@@ -222,5 +249,5 @@ LLM が無い・失敗したときも `vfx-suggest` / `vfx-breed` 以外のプ�
 - ツール起動: [run-tools-ergo.md](run-tools-ergo.md)
 - 外部プラグイン: [external-plugins.md](external-plugins.md)
 - プラグイン資産ルート: [plugin-data-roots.md](plugin-data-roots.md)
-- 検証の構成とローカルでの実行: [ci.md](ci.md)
+- CI と手元での再現: [ci.md](ci.md)
 - ブランチ + PR 運用: [branch-and-pr.md](branch-and-pr.md)

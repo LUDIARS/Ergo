@@ -3,7 +3,7 @@
 # 人間向けの一覧は module_list.md を参照。新規モジュール追加時は両方に
 # エントリを足すこと。tests/test_module_catalog.cmake (ctest
 # test_module_catalog) がこのファイルと CMakeLists.txt / include/ergo/ /
-# spec/domains/ / tools/ergo/ / README.md / module_list.md の食い違いを検出する。
+# spec/domains/ / tools/studio/ (ergo_studio のプラグイン) / README.md / module_list.md の食い違いを検出する。
 #
 # 書式の約束 (test_module_catalog が YAML パーサを使わずに読むため):
 #   - modules[] の各エントリは "  - name: " で始め、キーは 1 行 1 つ
@@ -28,7 +28,7 @@
 #                  cmake_option が null のものは別スイッチを持たない
 #                  (モジュールと一緒に、または外部ターゲットの有無で決まる)。
 #                  ERGO_BUILD_DUMMY の ergo_<名>_dummy は載せない
-#   tool_plugins:  付随する tools/ergo プラグイン id の列 (無ければ [])
+#   tool_plugins:  付随する ergo_studio (tools/studio/) プラグイン id の列 (無ければ [])
 #   status:        stable / preview / incomplete のいずれか
 #
 # schema (shared_libs[].*): name / summary / header_dir / source_dir / test_dir /
@@ -45,12 +45,12 @@ schema_version: 2
 package_manifest: ergo-packages.json
 
 excluded:
-  - name: ergo_studio
-    reason: "ゲームに組み込むモジュールではなく、開発者ツール ergo_studio.exe (Ergo Studio) の層 (net / host / platform / ui / shell)。ERGO_BUILD_STUDIO でまとめて構成する"
-    ref: spec/plan/2026-11-05-ergo-studio-native.md
   - name: ergo_shuriken_migrator
     reason: "Unity Shuriken からの一回きりの移行用。使っているタイトルのツール側へ移してから削除する予定で、それまでは legacy ドメインに置く"
     ref: spec/architecture/domains-and-ux.md §5 L1
+  - name: ergo_studio
+    reason: "ゲームに組み込むモジュールではなく、開発者ツール ergo_studio.exe (Ergo Studio) の層 (net / host / platform / ui / shell)。ERGO_BUILD_STUDIO でまとめて構成する"
+    ref: spec/feature/tool/ergo.md
 
 modules:
   - name: ergo_input
@@ -185,6 +185,19 @@ modules:
     tool_plugins: [profile]
     status: preview
 
+  - name: ergo_perf
+    summary: "フレーム統計 (移動平均・パーセンタイル・最悪値) と、フレーム予算に合わせて段ごとの品質を上げ下げする governor、PC スペックからの初期品質推定。グラフィクス API 非依存 (段の名前と ms を受け取る)"
+    category: システム
+    domain: observability
+    header_dir: include/ergo/perf/
+    source_dir: src/perf/
+    test_dir:   tests/perf/
+    spec:       spec/feature/module/perf.md
+    cmake_option: ERGO_BUILD_PERF
+    depends:    []
+    tool_plugins: []
+    status: preview
+
   - name: ergo_log
     summary: "4-level ロガー (Error/Warn/Info/Debug)、先頭にフレーム番号。出力先はシンクで差し替え、時刻源は注入可能。log プラグインへ流す LiveSink は別ターゲット ergo_log_live"
     category: システム
@@ -213,14 +226,14 @@ modules:
     status: stable
 
   - name: ergo_audio
-    summary: "ゲーム SE/BGM の SDK ファサード (FMOD Core 既定 + Dummy 自動フォールバック)。ergo_sound とは独立・横並び"
+    summary: "ゲーム SE/BGM の SDK ファサード (FMOD Core 既定 + Dummy 自動フォールバック、明示で LUDIARS Sonus)。ergo_sound とは独立・横並び"
     category: システム
     domain: audio
     header_dir: include/ergo/audio/
     source_dir: src/audio/
     test_dir:   tests/audio/
     spec:       spec/feature/module/audio.md
-    cmake_option: ERGO_BUILD_AUDIO   # backend は ERGO_AUDIO_BACKEND (auto/fmod/dummy)
+    cmake_option: ERGO_BUILD_AUDIO   # backend は ERGO_AUDIO_BACKEND (auto/fmod/dummy/sonus)。Sonus 版は spec/module/audio_sonus.md
     depends:    []
     tool_plugins: []
     status: preview
@@ -566,3 +579,9 @@ shared_libs:
     test_dir:   tests/common/
     spec:       spec/feature/module/common.md
     extra_targets: [{name: ergo_common_ws, cmake_option: null}]
+
+examples:
+  sonus_shibuya_reel:
+    source_dir: examples/sonus_shibuya_reel/
+    spec: spec/examples/sonus-shibuya-reel.md
+    targets: [ergo_example_shibuya_audio, ergo_example_shibuya_video]

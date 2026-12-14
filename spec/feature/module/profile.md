@@ -17,7 +17,7 @@ C++ に言語機能としての AOP は無いため、 RAII スコープガー�
 2. 実行する → コレクタが marker event をスレッド別に蓄積
 3. `ergo::profile::dump("trace.json")` で **Chrome Trace Event 形式**の
    タイムラインを書き出す
-4. `tools/ergo` の `profile` プラグイン (または `chrome://tracing` / Perfetto)
+4. `ergo_studio` の `profile` プラグイン (または `chrome://tracing` / Perfetto)
    でタイムラインを閲覧する
 
 `ERGO_BUILD_PROFILE=OFF` 時はマクロが空に展開され **ゼロコスト** (リリース
@@ -67,6 +67,10 @@ C++ に言語機能としての AOP は無いため、 RAII スコープガー�
 - `set_sink(MarkerSink*)` / `default_sink()` — マーカー出力先の差し替え (下記)
 - `export_chrome_trace() -> std::string` — 蓄積イベントを JSON 文字列に
 - `dump(const std::string& path)` — `export_chrome_trace()` をファイルに書く
+- `register_lane(name) -> lane` / `record_complete_on(lane, name, begin_us, dur_us)` —
+  CPU のスレッドが自分で記録しない仕事 (GPU のパスなど、 後から読み出した時間) を、
+  名前付きの lane に complete event として置く。 同じ名前は同じ lane。 `begin_us` は
+  セッションの時計 (`now_us()`) に呼び出し側が合わせる。 GPU 段の統計は `ergo_perf` (`perf.md`)
 
 各 event は記録時に `pid` (プロセス) と `tid` (スレッド) を自動付与する。
 
@@ -98,7 +102,7 @@ public:
 ## trace 形式 — Chrome Trace Event
 
 出力は **Chrome Trace Event 形式** (`{ "traceEvents": [ ... ] }`) を採用する。
-業界標準で `chrome://tracing` / Perfetto でそのまま開け、 かつ `tools/ergo`
+業界標準で `chrome://tracing` / Perfetto でそのまま開け、 かつ `ergo_studio`
 プラグインでも描ける。 独自形式は作らない。
 
 | マーカー種別 | `ph` | 主フィールド |
@@ -146,11 +150,11 @@ public:
 - ゼロコスト: `ERGO_BUILD_PROFILE=OFF` で全マクロが `((void)0)` に展開
 - ダミープラグ (no-op) をリンクのみ用に提供
 
-## タイムライン UI (`tools/ergo` プラグイン `profile`)
+## タイムライン UI (`ergo_studio` プラグイン `profile`)
 
-C++ モジュールが出す trace を可視化する Web プラグイン。 既存の
-`particle` / `rive` / `variable` と同方式で `tools/ergo/src/plugins/profile/`
-に追加する (`spec/feature/tool/ergo.md` 準拠)。
+C++ モジュールが出す trace を可視化する Studio のプラグイン。 既存の
+`particle` / `rive` / `variable` と同方式で `tools/studio/plugins/profile/`
+に置く (`spec/feature/tool/ergo.md` 準拠)。
 
 - trace JSON を読み込み (ファイルドロップ / 取得)
 - **プロセス → スレッド**でレーン分割
@@ -174,3 +178,5 @@ C++ 側 trace 形式とプラグインは同一 PR で更新する (横断変更
 - `aspect()` が callable の戻り値を素通しし、 かつ計測する
 - カスタム `MarkerSink` を `set_sink` で差すと `record_*` がそちらへ流れ、
   `set_sink(nullptr)` 復帰で内蔵コレクタへ戻る
+- `register_lane` の lane に置いた event が lane の tid・名前付きで export され、
+  `set_enabled(false)` の間は記録されない

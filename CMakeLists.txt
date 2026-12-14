@@ -41,6 +41,7 @@ option(ERGO_BUILD_ACTOR        "Build ergo_actor"        ON)
 option(ERGO_BUILD_SOUND        "Build ergo_sound"        ON)
 option(ERGO_BUILD_FRAME        "Build ergo_frame"        ON)
 option(ERGO_BUILD_PROFILE      "Build ergo_profile (performance timeline)" ON)
+option(ERGO_BUILD_PERF         "Build ergo_perf (frame statistics, quality governor, spec estimate)" ON)
 option(ERGO_BUILD_LOG          "Build ergo_log"          ON)
 option(ERGO_BUILD_IO           "Build ergo_io"           ON)
 option(ERGO_BUILD_AUDIO        "Build ergo_audio"        ON)
@@ -89,9 +90,31 @@ option(ERGO_GPU_PARTICLE_COMPILE_SHADERS "ergo_gpu_particle: bake GLSL compute s
 
 # ergo_audio backend selector. "auto" probes for FMOD via the bundled
 # FindFMOD.cmake and falls back to dummy; "dummy" forces no-op; "fmod"
-# hard-requires the SDK and errors if not found.
-set(ERGO_AUDIO_BACKEND "auto" CACHE STRING "ergo_audio backend: auto / fmod / dummy")
-set_property(CACHE ERGO_AUDIO_BACKEND PROPERTY STRINGS auto fmod dummy)
+# hard-requires the SDK and errors if not found; "sonus" uses LUDIARS Sonus
+# from ERGO_SONUS_DIR (never auto-selected; see cmake/ErgoSonus.cmake).
+set(ERGO_AUDIO_BACKEND "auto" CACHE STRING "ergo_audio backend: auto / fmod / dummy / sonus")
+set_property(CACHE ERGO_AUDIO_BACKEND PROPERTY STRINGS auto fmod dummy sonus)
+if(NOT ERGO_AUDIO_BACKEND MATCHES "^(auto|fmod|dummy|sonus)$")
+    message(FATAL_ERROR "ergo_audio: ERGO_AUDIO_BACKEND='${ERGO_AUDIO_BACKEND}' is not one of auto / fmod / dummy / sonus")
+endif()
+# Sonus (C++20 sound runtime) as a subproject: the ergo_audio backend above, and/or
+# Ergo Studio's sonus plugin. Only a build that asks for it needs Sonus, CMake 3.24
+# and gcc / clang / MinGW; every other build is unchanged.
+set(ERGO_SONUS_DIR "" CACHE PATH "Sonus source checkout taken in with add_subdirectory (never fetched or bundled)")
+option(ERGO_WITH_SONUS "Add Sonus (ERGO_SONUS_DIR) to the build even when ergo_audio uses another backend (Studio sonus plugin)" OFF)
+set(_ergo_with_sonus OFF)
+if(ERGO_AUDIO_BACKEND STREQUAL "sonus" OR ERGO_WITH_SONUS)
+    set(_ergo_with_sonus ON)
+endif()
+# The Studio's sonus plugin is built whenever Sonus is in the build with the Studio.
+set(_ergo_studio_sonus OFF)
+if(_ergo_with_sonus AND ERGO_BUILD_STUDIO)
+    set(_ergo_studio_sonus ON)
+endif()
+if(_ergo_with_sonus)
+    include(cmake/ErgoSonus.cmake)
+    ergo_sonus_add(TOOL_CORE ${_ergo_studio_sonus})
+endif()
 
 # As a subproject Ergo keeps its targets out of the host's `all`: only what the
 # host links is built. Never while ERGO_BUILD_TESTS is ON, so registered tests
@@ -300,7 +323,7 @@ if(ERGO_BUILD_PARTICLE)
         endforeach()
     endif()
 
-    # ergo_particle_link — receive-only feeder for tools/ergo's `particle`
+    # ergo_particle_link — receive-only feeder for Ergo Studio's `particle`
     # plugin over ergo_common_ws. Separate so ergo_particle stays socket-free.
     option(ERGO_BUILD_PARTICLE_LINK "Build ergo_particle_link (WS feeder for the particle plugin)" ON)
     if(ERGO_BUILD_PARTICLE_LINK)
@@ -317,7 +340,7 @@ endif()
 
 # ---------------------------------------------------------------------------
 # ergo_bind — outbound WS client publishing host vars to the unified
-# ergo tool's `variable` plugin (tools/ergo/)
+# Ergo Studio's `variable` plugin (tools/studio/plugins/variable)
 # ---------------------------------------------------------------------------
 if(ERGO_BUILD_BIND)
     add_library(ergo_bind
@@ -409,7 +432,7 @@ if(ERGO_BUILD_SCENE)
         endforeach()
     endif()
 
-    # ergo_scene_link — engine client for tools/ergo's `scene_editor` plugin
+    # ergo_scene_link — engine client for Ergo Studio's `scene_editor` plugin
     # (publish scenes, apply patches) over ergo_common_ws.
     option(ERGO_BUILD_SCENE_LINK "Build ergo_scene_link (WS client for the scene_editor plugin)" ON)
     if(ERGO_BUILD_SCENE_LINK)
@@ -568,6 +591,28 @@ if(ERGO_BUILD_PROFILE)
 endif()
 
 # ---------------------------------------------------------------------------
+# ergo_perf — frame statistics, frame-budget quality governor, spec estimate
+# ---------------------------------------------------------------------------
+if(ERGO_BUILD_PERF)
+    add_library(ergo_perf STATIC
+        src/perf/rolling_series.cpp
+        src/perf/frame_stats.cpp
+        src/perf/perf_report.cpp
+        src/perf/quality_ladder.cpp
+        src/perf/quality_governor.cpp
+        src/perf/spec_estimate.cpp)
+    target_include_directories(ergo_perf PUBLIC include)
+
+    if(ERGO_BUILD_TESTS)
+        foreach(NAME test_frame_stats test_quality_governor test_spec_estimate)
+            add_executable(${NAME} tests/perf/${NAME}.cpp)
+            target_link_libraries(${NAME} PRIVATE ergo_perf ergo_gtest_main)
+            add_test(NAME ${NAME} COMMAND ${NAME})
+        endforeach()
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
 # ergo_log — 4-level logger with frame-number prefix (injectable source)
 # ---------------------------------------------------------------------------
 if(ERGO_BUILD_LOG)
@@ -590,7 +635,7 @@ if(ERGO_BUILD_LOG)
         add_test(NAME test_log_sink COMMAND test_log_sink)
     endif()
 
-    # ergo_log_live — LiveSink streaming records to tools/ergo's `log` plugin
+    # ergo_log_live — LiveSink streaming records to Ergo Studio's `log` plugin
     # over ergo_common_ws. Separate so ergo_log stays socket-free.
     option(ERGO_BUILD_LOG_LIVE "Build ergo_log_live (LiveSink for the log plugin)" ON)
     if(ERGO_BUILD_LOG_LIVE AND TARGET ergo_common_ws)
@@ -635,7 +680,7 @@ endif()
 # ---------------------------------------------------------------------------
 if(ERGO_BUILD_AUDIO)
     set(_ERGO_AUDIO_USE_FMOD OFF)
-    if(NOT ERGO_AUDIO_BACKEND STREQUAL "dummy")
+    if(NOT ERGO_AUDIO_BACKEND STREQUAL "dummy" AND NOT ERGO_AUDIO_BACKEND STREQUAL "sonus")
         if(ERGO_AUDIO_BACKEND STREQUAL "fmod")
             find_package(FMOD REQUIRED)
         else()
@@ -646,7 +691,48 @@ if(ERGO_BUILD_AUDIO)
         endif()
     endif()
 
-    if(_ERGO_AUDIO_USE_FMOD)
+    if(ERGO_AUDIO_BACKEND STREQUAL "sonus")
+        # Sonus' C API only (Sonus::sonus): ergo_audio stays C++17 and its public
+        # header names no Sonus type (spec/module/audio_sonus.md).
+        add_library(ergo_audio
+            src/audio/audio_engine_sonus.cpp
+            src/audio/sonus/log_text.cpp
+            src/audio/sonus/result_text.cpp
+            src/audio/sonus/sonus_options.cpp
+            src/audio/sonus/sound_buffers.cpp
+            src/audio/sonus/web_audio.cpp
+            src/audio/wav_pcm.cpp
+        )
+        target_link_libraries(ergo_audio PUBLIC Threads::Threads PRIVATE Sonus::sonus)
+        target_compile_definitions(ergo_audio PUBLIC ERGO_AUDIO_BACKEND_SONUS=1)
+        if(ERGO_SONUS_WEB_AUDIO_INCLUDE)
+            # Only snd/platform/web_audio.hpp is read from it (C++17 clean, no Sonus types escape).
+            target_include_directories(ergo_audio PRIVATE "${ERGO_SONUS_WEB_AUDIO_INCLUDE}")
+            target_compile_definitions(ergo_audio PRIVATE ERGO_AUDIO_SONUS_WEB_AUDIO=1)
+        endif()
+        if(EMSCRIPTEN)
+            # Browser: Sonus' threads are pthreads made inside snd_create() on the page's main
+            # thread, which cannot wait for a new worker to start; a pool started before main()
+            # avoids that. Sonus' default threads: audio + 2 realtime + 2 normal workers + IO.
+            # The worklet flags (-sAUDIO_WORKLET / -sWASM_WORKERS) come from Sonus' platform target.
+            set(ERGO_AUDIO_WEB_PTHREAD_POOL_SIZE 8 CACHE STRING
+                "Emscripten: -sPTHREAD_POOL_SIZE that ergo_audio (Sonus) gives the executable; 0 = the host sets it")
+            target_link_options(ergo_audio INTERFACE "-pthread")
+            if(ERGO_AUDIO_WEB_PTHREAD_POOL_SIZE GREATER 0)
+                target_link_options(ergo_audio INTERFACE "SHELL:-sPTHREAD_POOL_SIZE=${ERGO_AUDIO_WEB_PTHREAD_POOL_SIZE}")
+            endif()
+        endif()
+        if(ERGO_SONUS_LIVELINK AND NOT EMSCRIPTEN)
+            target_compile_definitions(ergo_audio PRIVATE ERGO_AUDIO_SONUS_LIVELINK=1)
+        endif()
+        if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(ergo_audio PRIVATE -Wall -Wextra)
+        endif()
+        # Sonus is static and its OS libraries (ALSA / WASAPI / Core Audio) are system
+        # ones: nothing to stage next to the executable.
+        set_property(TARGET ergo_audio PROPERTY ERGO_AUDIO_BACKEND sonus)
+        message(STATUS "ergo_audio: backend = Sonus (${ERGO_SONUS_DIR})")
+    elseif(_ERGO_AUDIO_USE_FMOD)
         add_library(ergo_audio src/audio/audio_engine_fmod.cpp)
         target_link_libraries(ergo_audio PUBLIC FMOD::FMOD Threads::Threads)
         target_compile_definitions(ergo_audio PUBLIC ERGO_AUDIO_BACKEND_FMOD=1)
@@ -677,6 +763,24 @@ if(ERGO_BUILD_AUDIO)
         add_executable(test_ergo_audio tests/audio/test_ergo_audio.cpp)
         target_link_libraries(test_ergo_audio PRIVATE ergo_audio ergo_gtest_main)
         add_test(NAME test_ergo_audio COMMAND test_ergo_audio)
+        if(ERGO_AUDIO_BACKEND STREQUAL "sonus")
+            # The Sonus backend itself: WAV decoding, volume / pitch, buffer release, the live
+            # link. Hermetic (generated WAV, Sonus' manual output device: no sound card).
+            add_executable(test_ergo_audio_sonus tests/audio/test_ergo_audio_sonus.cpp)
+            target_include_directories(test_ergo_audio_sonus PRIVATE src/audio)
+            target_link_libraries(test_ergo_audio_sonus PRIVATE ergo_audio ergo_gtest_main)
+            # Fixtures made by other tools (tests/audio/fixtures/figmentum: a Figmentum sound).
+            target_compile_definitions(test_ergo_audio_sonus PRIVATE
+                ERGO_AUDIO_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/audio/fixtures")
+            if(ERGO_SONUS_LIVELINK)
+                target_compile_definitions(test_ergo_audio_sonus PRIVATE ERGO_AUDIO_SONUS_TEST_LIVELINK=1)
+            endif()
+            if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+                target_compile_options(test_ergo_audio_sonus PRIVATE -Wall -Wextra)
+            endif()
+            add_test(NAME test_ergo_audio_sonus COMMAND test_ergo_audio_sonus)
+            set_tests_properties(test_ergo_audio_sonus PROPERTIES TIMEOUT 300)
+        endif()
         # ergo_audio_stage_runtime() called from a host's scope against a fake
         # FMOD SDK (configures + builds a small host project).
         add_test(NAME test_audio_stage_runtime
@@ -701,6 +805,7 @@ endif()
 # ergo_audio's target properties: a function sees its caller's variables, and
 # the caller is the host, not Ergo's directory.
 #   Dummy backend          -> nothing to stage, returns quietly
+#   Sonus backend          -> nothing to stage (static; ALSA / WASAPI / Core Audio are system libraries)
 #   FMOD + runtime found   -> POST_BUILD copy next to TARGET
 #   FMOD + runtime missing -> WARNING (never silent on the FMOD backend)
 #
@@ -718,7 +823,8 @@ function(ergo_audio_stage_runtime TARGET)
             "(ERGO_BUILD_AUDIO=OFF). Set ERGO_BUILD_AUDIO=ON or drop the call.")
     endif()
     get_target_property(_backend ergo_audio ERGO_AUDIO_BACKEND)
-    if(_backend STREQUAL "dummy")
+    if(_backend STREQUAL "dummy" OR _backend STREQUAL "sonus")
+        # Sonus: static libraries + system audio libraries, nothing to stage.
         return()
     endif()
     get_target_property(_runtime ergo_audio ERGO_RUNTIME_FILES)
@@ -1050,8 +1156,11 @@ endif()
 
 # ---------------------------------------------------------------------------
 # Ergo Studio (native) — spec/plan/2026-11-05-ergo-studio-native.md
-#   ergo_studio_net  : loopback HTTP/1.1 + WebSocket server (no GPU)
-#   ergo_studio_host : plugin host on top of ergo_studio_net (no GPU)
+#   ergo_studio_net     : the HTTP / WebSocket contract types (and the old loopback server, still used by
+#                         the terpsichore plugin's own command server until stage 5)
+#   ergo_studio_ingress : the entrance check of the two gates and the loopback-only operations (no sockets)
+#   ergo_studio_host    : plugin host on top of the contract (no GPU)
+#   ergo_studio_web     : the Studio's web server on Portus C++ (cmake/ErgoStudioPortus.cmake)
 # ---------------------------------------------------------------------------
 if(ERGO_BUILD_STUDIO)
     add_library(ergo_studio_net STATIC
@@ -1082,9 +1191,30 @@ if(ERGO_BUILD_STUDIO)
         add_test(NAME test_studio_net COMMAND test_studio_net)
     endif()
 
+    # ergo_studio_ingress : which requests each gate lets in, and what the remote gate refuses
+    # (spec/feature/tool/ergo.md "口と入口") — no sockets, no Portus
+    add_library(ergo_studio_ingress STATIC
+        src/studio/ingress/entrance.cpp
+        src/studio/ingress/remote_scope.cpp
+    )
+    target_include_directories(ergo_studio_ingress PUBLIC include)
+    target_link_libraries(ergo_studio_ingress PUBLIC ergo_studio_net)
+    if(MSVC)
+        target_compile_options(ergo_studio_ingress PRIVATE /utf-8)
+    endif()
+    if(ERGO_BUILD_TESTS)
+        add_executable(test_studio_ingress tests/studio/test_studio_ingress.cpp)
+        target_link_libraries(test_studio_ingress PRIVATE ergo_studio_ingress ergo_gtest_main)
+        if(MSVC)
+            target_compile_options(test_studio_ingress PRIVATE /utf-8)
+        endif()
+        add_test(NAME test_studio_ingress COMMAND test_studio_ingress)
+    endif()
+
     # ergo_studio_host : plugin contract, loading, health, request routing (no GPU)
     add_library(ergo_studio_host STATIC
         src/studio/host/abi_plugin.cpp
+        src/studio/host/data_table.cpp
         src/studio/host/dynamic_library.cpp
         src/studio/host/external_loader.cpp
         src/studio/host/health_report.cpp
@@ -1094,7 +1224,7 @@ if(ERGO_BUILD_STUDIO)
         src/studio/host/usage_hint.cpp
     )
     target_include_directories(ergo_studio_host PUBLIC include)
-    target_link_libraries(ergo_studio_host PUBLIC ergo_studio_net ergo_common)
+    target_link_libraries(ergo_studio_host PUBLIC ergo_studio_net ergo_common ${CMAKE_DL_LIBS})
     ergo_hardening_mark_network(ergo_studio_host)
     if(MSVC)
         target_compile_options(ergo_studio_host PRIVATE /utf-8)
@@ -1126,14 +1256,103 @@ if(ERGO_BUILD_STUDIO)
             ENVIRONMENT "ERGO_TEST_ECHO_PACK=$<TARGET_FILE:ergo_studio_echo_pack>")
     endif()
 
-    # ergo_studio_ui : the Studio window's UI as ui_kit trees (tabs, overview, views) — no GPU
+    # ergo_studio_project : the launcher's model — recent projects (recent_projects.json), the open project,
+    # project style detection, the /api/launcher/* routes and the remote dev server's lifecycle (no GPU,
+    # no sockets; spec/plan/2026-11-23-studio-launcher-and-devserver.md, A / B)
+    add_library(ergo_studio_project STATIC
+        src/studio/project/dev_server.cpp
+        src/studio/project/domain.cpp
+        src/studio/project/intake.cpp
+        src/studio/project/launcher.cpp
+        src/studio/project/launcher_routes.cpp
+        src/studio/project/open_project.cpp
+        src/studio/project/project_catalog.cpp
+        src/studio/project/project_plugins.cpp
+        src/studio/project/project_style.cpp
+        src/studio/project/recent_projects.cpp
+    )
+    target_include_directories(ergo_studio_project PUBLIC include)
+    target_link_libraries(ergo_studio_project PUBLIC ergo_studio_net ergo_common)
+    if(MSVC)
+        target_compile_options(ergo_studio_project PRIVATE /utf-8)
+    endif()
+    if(ERGO_BUILD_TESTS)
+        add_executable(test_studio_project tests/studio/test_studio_project.cpp)
+        target_link_libraries(test_studio_project PRIVATE ergo_studio_project ergo_gtest_main)
+        if(MSVC)
+            target_compile_options(test_studio_project PRIVATE /utf-8)
+        endif()
+        add_test(NAME test_studio_project COMMAND test_studio_project)
+        # Domains and the open project's plugin set (spec/feature/tool/domains.md).
+        add_executable(test_studio_domains tests/studio/test_studio_domains.cpp)
+        target_link_libraries(test_studio_domains PRIVATE ergo_studio_project ergo_studio_host ergo_gtest_main)
+        target_compile_definitions(test_studio_domains PRIVATE
+            ERGO_STUDIO_DOMAINS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tools/studio/domains")
+        if(MSVC)
+            target_compile_options(test_studio_domains PRIVATE /utf-8)
+        endif()
+        add_test(NAME test_studio_domains COMMAND test_studio_domains)
+    endif()
+
+    # ergo_studio_web : the Studio's web server on Portus C++ — two gates (local / remote), the route
+    # table, body limits, the masked access log (spec/feature/tool/ergo.md "Web サーバ"). Portus stays
+    # PRIVATE: the public headers speak the net:: contract only.
+    include(cmake/ErgoStudioPortus.cmake)
+    ergo_studio_add_portus()
+    if(ERGO_STUDIO_HAS_PORTUS)
+        find_path(ERGO_LORICA_INCLUDE_DIR lorica/input_budget.hpp HINTS "${PROJECT_SOURCE_DIR}/../Lorica/include" REQUIRED)
+        get_target_property(_ergo_portus_dir portus SOURCE_DIR)
+        add_library(ergo_studio_registry STATIC
+            src/studio/registry/canonical.cpp
+            src/studio/registry/fetch.cpp
+            src/studio/registry/portus_transport.cpp
+            src/studio/registry/signature.cpp
+            src/studio/registry/trust.cpp)
+        target_include_directories(ergo_studio_registry PUBLIC include PRIVATE
+            "${ERGO_LORICA_INCLUDE_DIR}" "${_ergo_portus_dir}/src/net")
+        target_link_libraries(ergo_studio_registry PUBLIC portus::portus)
+        if(MSVC)
+            target_compile_options(ergo_studio_registry PRIVATE /utf-8)
+        endif()
+        add_library(ergo_studio_web STATIC
+            src/studio/web/connection.cpp
+            src/studio/web/head_request.cpp
+            src/studio/web/listener.cpp
+            src/studio/web/log_bridge.cpp
+            src/studio/web/request_pipeline.cpp
+            src/studio/web/route_table.cpp
+            src/studio/web/web_server.cpp
+            src/studio/web/wire.cpp
+            src/studio/web/ws_session.cpp
+        )
+        target_include_directories(ergo_studio_web PUBLIC include)
+        target_link_libraries(ergo_studio_web PUBLIC ergo_studio_ingress ergo_studio_project ergo_studio_net ergo_common
+                                              PRIVATE portus::portus)
+        if(MSVC)
+            target_compile_options(ergo_studio_web PRIVATE /utf-8)
+        endif()
+        if(ERGO_BUILD_TESTS)
+            add_executable(test_studio_web_server tests/studio/test_studio_web_server.cpp)
+            target_link_libraries(test_studio_web_server PRIVATE ergo_studio_web portus::portus ergo_common_ws ergo_gtest_main)
+            if(MSVC)
+                target_compile_options(test_studio_web_server PRIVATE /utf-8)
+            endif()
+            add_test(NAME test_studio_web_server COMMAND test_studio_web_server)
+        endif()
+    endif()
+
+    # ergo_studio_ui : the Studio's UI as ViewNode trees (tabs, overview, views) and their ui_kit
+    # drawing (the built-in window of a build without Tela) — no GPU
     if(TARGET ergo_ui_kit)
         add_library(ergo_studio_ui STATIC
+            src/studio/ui/launcher_view.cpp
             src/studio/ui/studio_app.cpp
+            src/studio/ui/studio_pages.cpp
+            src/studio/ui/ui_kit_emitter.cpp
             src/studio/ui/view_builder.cpp
         )
         target_include_directories(ergo_studio_ui PUBLIC include)
-        target_link_libraries(ergo_studio_ui PUBLIC ergo_studio_host ergo_ui_kit)
+        target_link_libraries(ergo_studio_ui PUBLIC ergo_studio_host ergo_studio_project ergo_ui_kit)
         if(MSVC)
             target_compile_options(ergo_studio_ui PRIVATE /utf-8)
         endif()
@@ -1147,17 +1366,45 @@ if(ERGO_BUILD_STUDIO)
         endif()
     endif()
 
+    # ergo_studio_tela : the Studio's UI as one Tela declaration, a tela::Runtime per screen and the
+    # browser shell (GET /shell/, WS /shell/ws) — no GPU (spec/feature/tool/shell.md).
+    # ERGO_TELA_SOURCE_DIR = a Tela checkout (cmake/ErgoStudioTela.cmake); empty = no Tela.
+    include(cmake/ErgoStudioTela.cmake)
+    ergo_studio_add_tela()
+    if(TARGET ergo_studio_ui AND TARGET Tela::Web AND ERGO_STUDIO_TELA_WEB_JS)
+        add_library(ergo_studio_tela STATIC
+            src/studio/tela/browser_screens.cpp
+            src/studio/tela/screen_hub.cpp
+            src/studio/tela/shell_routes.cpp
+            src/studio/tela/studio_declaration.cpp
+            src/studio/tela/tela_emitter.cpp
+        )
+        target_include_directories(ergo_studio_tela PUBLIC include)
+        target_link_libraries(ergo_studio_tela PUBLIC ergo_studio_ui ergo_studio_net Tela::Web)
+        target_compile_features(ergo_studio_tela PUBLIC cxx_std_20)
+        include(cmake/ErgoEmbedText.cmake)
+        ergo_embed_text(ergo_studio_tela ergo_shell_index_html src/studio/tela/page/index.html)
+        ergo_embed_text(ergo_studio_tela ergo_shell_js src/studio/tela/page/shell.js)
+        ergo_embed_text(ergo_studio_tela ergo_tela_js "${ERGO_STUDIO_TELA_WEB_JS}")
+        if(MSVC)
+            target_compile_options(ergo_studio_tela PRIVATE /utf-8)
+        endif()
+    endif()
+
     # ergo_studio_platform : outgoing HTTP(S), OS credential storage, processes, clipboard. Windows uses the OS
     # (WinHTTP, Credential Manager, ...). Elsewhere HTTP(S) is libcurl when the managed curl is built
     # (-DERGO_WITH_CURL=ON; TLS from its backend, OpenSSL on Linux) and an explicit "not available in this build"
     # error otherwise; the credential store, process runner and clipboard report "unsupported" (no other path).
     if(WIN32)
         add_library(ergo_studio_platform STATIC
+            src/studio/platform/line_splitter.cpp
             src/studio/platform/process_quote.cpp
             src/studio/platform/sha256.cpp
             src/studio/platform/url_encode.cpp
             src/studio/platform/win_clipboard.cpp
+            src/studio/platform/win_command.cpp
             src/studio/platform/win_credential_store.cpp
+            src/studio/platform/win_live_process.cpp
             src/studio/platform/win_process_runner.cpp
             src/studio/platform/winhttp_client.cpp
         )
@@ -1165,6 +1412,7 @@ if(ERGO_BUILD_STUDIO)
     else()
         add_library(ergo_studio_platform STATIC
             src/studio/platform/http_request_check.cpp
+            src/studio/platform/line_splitter.cpp
             src/studio/platform/process_quote.cpp
             src/studio/platform/sha256.cpp
             src/studio/platform/unsupported_platform.cpp
@@ -1204,7 +1452,9 @@ if(ERGO_BUILD_STUDIO)
         tools/studio/plugins/common/json_pretty.cpp
         tools/studio/plugins/common/json_util.cpp
         tools/studio/plugins/common/latest_blob_plugin.cpp
+        tools/studio/plugins/common/launcher_profiles.cpp
         tools/studio/plugins/common/mutation_guard.cpp
+        tools/studio/plugins/common/profile_source.cpp
         tools/studio/plugins/common/safe_path.cpp
         tools/studio/plugins/lesson/demo_apply.cpp
         tools/studio/plugins/lesson/lesson_client.cpp
@@ -1244,8 +1494,10 @@ if(ERGO_BUILD_STUDIO)
         tools/studio/plugins/render_pipeline/render_pipeline_plugin.cpp
         tools/studio/plugins/rive/rive_plugin.cpp
         tools/studio/plugins/scene_editor/parse_scene.cpp
+        tools/studio/plugins/scene_editor/praeforma_scene_source.cpp
         tools/studio/plugins/scene_editor/scene_editor_plugin.cpp
         tools/studio/plugins/scene_editor/scene_info.cpp
+        tools/studio/plugins/sonus/sonus_config.cpp
         tools/studio/plugins/studio/actio_client.cpp
         tools/studio/plugins/studio/breviarium_client.cpp
         tools/studio/plugins/studio/concordia_client.cpp
@@ -1268,6 +1520,26 @@ if(ERGO_BUILD_STUDIO)
         tools/studio/plugins/studio/studio_routes_sources.cpp
         tools/studio/plugins/studio/studio_routes_tasks.cpp
         tools/studio/plugins/ui_layout/ui_layout_plugin.cpp
+        tools/studio/plugins/common/workspace_profiles.cpp
+        tools/studio/plugins/assets/asset_catalog.cpp
+        tools/studio/plugins/assets/assets_plugin.cpp
+        tools/studio/plugins/web/web_plugin.cpp
+        tools/studio/plugins/sfx_lab/sfx_lab_plugin.cpp
+        tools/studio/plugins/play/play_message.cpp
+        tools/studio/plugins/play/play_plugin.cpp
+        tools/studio/plugins/play/play_target.cpp
+        tools/studio/plugins/play/target_log.cpp
+        tools/studio/plugins/play/target_runner.cpp
+        tools/studio/plugins/git/git_ops.cpp
+        tools/studio/plugins/git/git_plugin.cpp
+        tools/studio/plugins/services/services_plugin.cpp
+        tools/studio/plugins/tables/table_store.cpp
+        tools/studio/plugins/tables/tables_plugin.cpp
+        tools/studio/plugins/tuning/tuning_plugin.cpp
+        tools/studio/plugins/tuning/tuning_store.cpp
+        tools/studio/plugins/lookdev/lookdev_plugin.cpp
+        tools/studio/plugins/lookdev/lookdev_post.cpp
+        tools/studio/plugins/lookdev/lookdev_store.cpp
         tools/studio/plugins/variable/variable_plugin.cpp
         tools/studio/plugins/variable/variable_registry.cpp
         tools/studio/plugins/visus/visus_plugin.cpp
@@ -1288,7 +1560,74 @@ if(ERGO_BUILD_STUDIO)
     target_include_directories(ergo_studio_plugins PUBLIC tools/studio)
     include(cmake/ErgoEmbedText.cmake)
     ergo_embed_text(ergo_studio_plugins ergo_vfx_catalog_json tools/studio/plugins/vfx_suggest/catalog.json)
-    target_link_libraries(ergo_studio_plugins PUBLIC ergo_studio_host ergo_studio_platform)
+    # The web page (spec/feature/tool/web.md) ships inside the executable.
+    ergo_embed_text(ergo_studio_plugins ergo_web_index_html tools/studio/plugins/web/page/index.html)
+    ergo_embed_text(ergo_studio_plugins ergo_web_scene_js tools/studio/plugins/web/page/scene.js)
+    ergo_embed_text(ergo_studio_plugins ergo_web_app_js tools/studio/plugins/web/page/app.js)
+    ergo_embed_text(ergo_studio_plugins ergo_web_style_css tools/studio/plugins/web/page/style.css)
+    # The procedural sound effect lab (spec/feature/tool/sfx_lab.md) ships inside the executable too.
+    ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_index_html tools/studio/plugins/sfx_lab/page/index.html)
+    ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_dsp_js tools/studio/plugins/sfx_lab/page/dsp.js)
+    ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_app_js tools/studio/plugins/sfx_lab/page/app.js)
+    ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_lab_css tools/studio/plugins/sfx_lab/page/lab.css)
+    target_link_libraries(ergo_studio_plugins PUBLIC ergo_studio_host ergo_studio_platform ergo_studio_project)
+    if(TARGET ergo_studio_registry)
+        target_sources(ergo_studio_plugins PRIVATE
+            tools/studio/plugins/studio/plugin_registry.cpp
+            tools/studio/plugins/studio/studio_routes_registry.cpp)
+        target_link_libraries(ergo_studio_plugins PUBLIC ergo_studio_registry)
+        target_compile_definitions(ergo_studio_plugins PUBLIC ERGO_STUDIO_HAS_REGISTRY=1)
+        if(EXISTS "${PROJECT_SOURCE_DIR}/trust/root.pem")
+            ergo_embed_text(ergo_studio_plugins ergo_plugin_registry_root "${PROJECT_SOURCE_DIR}/trust/root.pem")
+            target_compile_definitions(ergo_studio_plugins PRIVATE ERGO_STUDIO_HAS_REGISTRY_ROOT=1)
+        endif()
+        if(ERGO_BUILD_TESTS)
+            add_executable(test_studio_registry tests/studio/test_registry.cpp)
+            target_include_directories(test_studio_registry PRIVATE src/studio/registry)
+            target_link_libraries(test_studio_registry PRIVATE ergo_studio_plugins ergo_studio_ingress ergo_gtest_main)
+            find_program(ERGO_STUDIO_REGISTRY_NODE node)
+            if(ERGO_STUDIO_REGISTRY_NODE)
+                add_test(NAME studio_registry COMMAND "${ERGO_STUDIO_REGISTRY_NODE}"
+                    "${PROJECT_SOURCE_DIR}/tests/studio/verify_plugin_registry.mjs" $<TARGET_FILE:test_studio_registry>)
+                set_tests_properties(studio_registry PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+            else()
+                add_test(NAME studio_registry COMMAND test_studio_registry)
+            endif()
+        endif()
+    endif()
+    # Remote play (spec/feature/tool/play.md) is Odeum's odeum_remote_play (Odeum
+    # spec/feature/remote-play-library.md). ERGO_ODEUM_SOURCE_DIR = an Odeum checkout builds it here
+    # (its dependencies come from Odeum's own CMake; pass FETCHCONTENT_SOURCE_DIR_* for an offline build).
+    # Without it the play plugin still builds, runs and logs games, and refuses video and input.
+    set(ERGO_ODEUM_SOURCE_DIR "" CACHE PATH "Odeum checkout for remote play in the play plugin (empty = no remote play)")
+    if(ERGO_ODEUM_SOURCE_DIR)
+        set(ODEUM_BUILD_RELAY OFF CACHE BOOL "" FORCE)
+        set(ODEUM_BUILD_LESSON OFF CACHE BOOL "" FORCE)
+        set(ODEUM_BUILD_RUNNER OFF CACHE BOOL "" FORCE)
+        set(ODEUM_BUILD_REMOTE_PLAY ON CACHE BOOL "" FORCE)
+        set(_ergo_build_testing ${BUILD_TESTING})
+        set(BUILD_TESTING OFF)   # Odeum's own tests run in Odeum
+        add_subdirectory(${ERGO_ODEUM_SOURCE_DIR}/native ${CMAKE_BINARY_DIR}/_odeum EXCLUDE_FROM_ALL)
+        set(BUILD_TESTING ${_ergo_build_testing})
+        target_sources(ergo_studio_plugins PRIVATE tools/studio/plugins/play/remote_play_odeum.cpp)
+        target_link_libraries(ergo_studio_plugins PRIVATE Odeum::remote_play)
+        message(STATUS "ergo_studio_plugins: remote play from Odeum (${ERGO_ODEUM_SOURCE_DIR})")
+    else()
+        target_sources(ergo_studio_plugins PRIVATE tools/studio/plugins/play/remote_play_unavailable.cpp)
+    endif()
+    if(TARGET pictor AND TARGET Lorica::boundary)
+        target_sources(ergo_studio_plugins PRIVATE
+            tools/studio/plugins/asset_import/asset_catalog.cpp
+            tools/studio/plugins/asset_import/asset_import_plugin.cpp
+            tools/studio/plugins/asset_import/capture_request.cpp
+            tools/studio/plugins/asset_import/import_assets.cpp
+            tools/studio/plugins/asset_import/model_analysis.cpp
+            tools/studio/plugins/asset_import/static_model_source.cpp
+            tools/studio/plugins/asset_import/preview_mesh.cpp
+            tools/studio/plugins/asset_import/source_family.cpp)
+        target_link_libraries(ergo_studio_plugins PRIVATE pictor Lorica::boundary)
+        target_compile_definitions(ergo_studio_plugins PUBLIC ERGO_STUDIO_HAS_ASSET_IMPORT=1)
+    endif()
     ergo_hardening_mark_network(ergo_studio_plugins)
     if(MSVC)
         target_compile_options(ergo_studio_plugins PRIVATE /utf-8)
@@ -1309,22 +1648,77 @@ if(ERGO_BUILD_STUDIO)
             tests/studio/test_studio_studio_api.cpp
             tests/studio/test_studio_log.cpp
             tests/studio/test_studio_scene_editor.cpp
+            tests/studio/test_studio_game_ops.cpp
+            tests/studio/test_studio_web.cpp
+            tests/studio/test_studio_sfx_lab.cpp
+            tests/studio/test_studio_play.cpp
+            tests/studio/test_studio_profile_source.cpp
+            tests/studio/test_studio_tables.cpp
         )
         target_link_libraries(test_studio_plugins PRIVATE ergo_studio_plugins ergo_gtest_main)
         if(MSVC)
             target_compile_options(test_studio_plugins PRIVATE /utf-8)
         endif()
         add_test(NAME test_studio_plugins COMMAND test_studio_plugins)
+        if(TARGET pictor AND TARGET Lorica::boundary)
+            add_executable(test_studio_asset_import tests/studio/test_studio_asset_import.cpp)
+            target_link_libraries(test_studio_asset_import PRIVATE ergo_studio_plugins ergo_studio_ingress
+                ergo_gtest_main pictor)
+            add_test(NAME test_studio_asset_import COMMAND test_studio_asset_import)
+        endif()
     endif()
 
-    # ergo_studio_views : the built-in plugins' tabs (ui_kit trees over a plugin's in-process API; no GPU)
+    # ergo_studio_views : native tabs drawn from each plugin's own HTTP API (no GPU)
     if(TARGET ergo_studio_ui)
         add_library(ergo_studio_views STATIC
+            tools/studio/views/api_view.cpp
+            tools/studio/views/asset_import_view.cpp
+            tools/studio/views/assets_view.cpp
+            tools/studio/views/explorer_view.cpp
+            tools/studio/views/git_view.cpp
+            tools/studio/views/services_view.cpp
+            tools/studio/views/tuning_view.cpp
+            tools/studio/views/json_render.cpp
             tools/studio/views/lesson_view.cpp
+            tools/studio/views/log_view.cpp
+            tools/studio/views/lookdev_view.cpp
+            tools/studio/views/musa_views.cpp
+            tools/studio/views/play_view.cpp
+            tools/studio/views/plugin_api.cpp
+            tools/studio/views/render_pipeline_view.cpp
+            tools/studio/views/scene_editor_view.cpp
+            tools/studio/views/studio_view.cpp
+            tools/studio/views/tables_view.cpp
+            tools/studio/views/thaleia_view.cpp
+            tools/studio/views/vfx_suggest_view.cpp
+            tools/studio/views/view_registry.cpp
         )
-        target_link_libraries(ergo_studio_views PUBLIC ergo_studio_plugins ergo_studio_ui)
+        target_include_directories(ergo_studio_views PUBLIC tools/studio)
+        target_link_libraries(ergo_studio_views PUBLIC ergo_studio_ui ergo_studio_host ergo_studio_plugins)
+        if(TARGET ergo_studio_registry)
+            target_sources(ergo_studio_views PRIVATE tools/studio/views/studio_plugins_view.cpp)
+        endif()
         if(MSVC)
             target_compile_options(ergo_studio_views PRIVATE /utf-8)
+        endif()
+        if(ERGO_BUILD_TESTS)
+            add_executable(test_studio_views tests/studio/test_studio_views.cpp)
+            target_link_libraries(test_studio_views PRIVATE ergo_studio_views ergo_studio_plugins ergo_gtest_main)
+            if(MSVC)
+                target_compile_options(test_studio_views PRIVATE /utf-8)
+            endif()
+            add_test(NAME test_studio_views COMMAND test_studio_views)
+            # The Tela declaration over the real views: document shape, tabs, two screens, /shell/ws.
+            if(TARGET ergo_studio_tela)
+                add_executable(test_studio_tela tests/studio/test_studio_tela.cpp
+                    tests/studio/test_scene_preview_raster.cpp tools/studio/scene_preview_raster.cpp)
+                target_include_directories(test_studio_tela PRIVATE tools/studio)
+                target_link_libraries(test_studio_tela PRIVATE ergo_studio_tela ergo_studio_views ergo_studio_plugins ergo_gtest_main)
+                if(MSVC)
+                    target_compile_options(test_studio_tela PRIVATE /utf-8)
+                endif()
+                add_test(NAME test_studio_tela COMMAND test_studio_tela)
+            endif()
         endif()
     endif()
 
@@ -1365,6 +1759,59 @@ if(ERGO_BUILD_STUDIO)
                 target_compile_options(test_studio_lesson_game PRIVATE /utf-8)
             endif()
             add_test(NAME test_studio_lesson_game COMMAND test_studio_lesson_game)
+        endif()
+    endif()
+
+    # "sonus" plugin (spec/feature/tool/sonus.md): only in builds with Sonus (cmake/ErgoSonus.cmake).
+    #   ergo_studio_sonus_link : the one C++20 file (snd::tool::Session, Sonus::tool_core PRIVATE)
+    #   ergo_studio_sonus      : plugin / routes / JSON (C++17; cxx_std_20 does not travel past the link target)
+    #   ergo_studio_sonus_view : the tab (ui_kit, C++17)
+    if(_ergo_studio_sonus)
+        add_library(ergo_studio_sonus_link STATIC
+            tools/studio/plugins/sonus/sonus_link.cpp
+            tools/studio/plugins/sonus/sonus_shown.cpp
+        )
+        target_include_directories(ergo_studio_sonus_link PUBLIC tools/studio)
+        target_link_libraries(ergo_studio_sonus_link PRIVATE Sonus::tool_core)
+        add_library(ergo_studio_sonus STATIC
+            tools/studio/plugins/sonus/recording_path.cpp
+            tools/studio/plugins/sonus/sonus_plugin.cpp
+            tools/studio/plugins/sonus/sonus_routes.cpp
+            tools/studio/plugins/sonus/sonus_shown_json.cpp
+        )
+        target_link_libraries(ergo_studio_sonus PUBLIC ergo_studio_plugins ergo_studio_sonus_link)
+        set(_ergo_studio_sonus_targets ergo_studio_sonus_link ergo_studio_sonus)
+        if(TARGET ergo_studio_ui)
+            add_library(ergo_studio_sonus_view STATIC tools/studio/views/sonus_view.cpp)
+            target_link_libraries(ergo_studio_sonus_view PUBLIC ergo_studio_sonus ergo_studio_ui)
+            list(APPEND _ergo_studio_sonus_targets ergo_studio_sonus_view)
+        endif()
+        foreach(_t IN LISTS _ergo_studio_sonus_targets)
+            if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+                target_compile_options(${_t} PRIVATE -Wall -Wextra)
+            endif()
+        endforeach()
+
+        if(ERGO_BUILD_TESTS AND NOT ERGO_SONUS_LIVELINK)
+            message(WARNING "ergo: test_studio_sonus is not registered: the Sonus game needs its live link (SND_LIVELINK=ON)")
+        elseif(ERGO_BUILD_TESTS)
+            # A Sonus game in the same process (C API, silent device, live link on a loopback
+            # port) and the plugin connected to it. The test itself builds the game's bank with
+            # the tool's project model, so it is C++20 (Sonus::tool_core).
+            add_executable(test_studio_sonus
+                tests/studio/test_studio_sonus.cpp
+                tests/studio/sonus_test_game.cpp
+            )
+            target_link_libraries(test_studio_sonus PRIVATE ergo_studio_sonus Sonus::sonus Sonus::tool_core ergo_gtest_main)
+            if(TARGET ergo_studio_sonus_view)
+                target_sources(test_studio_sonus PRIVATE tests/studio/test_studio_sonus_view.cpp)
+                target_link_libraries(test_studio_sonus PRIVATE ergo_studio_sonus_view)
+            endif()
+            if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+                target_compile_options(test_studio_sonus PRIVATE -Wall -Wextra)
+            endif()
+            add_test(NAME test_studio_sonus COMMAND test_studio_sonus)
+            set_tests_properties(test_studio_sonus PROPERTIES TIMEOUT 600)
         endif()
     endif()
 endif()
@@ -1890,6 +2337,7 @@ if(ERGO_BUILD_PACKAGE_CLI AND TARGET ergo_package_manager)
         tools/package_cli/cli_args.cpp
         tools/package_cli/file_io.cpp
         tools/package_cli/process.cpp
+        tools/package_cli/windows_command_line.cpp
         tools/package_cli/host_context.cpp
         tools/package_cli/upm_host.cpp
         tools/package_cli/cmd_init.cpp
@@ -1904,6 +2352,13 @@ if(ERGO_BUILD_PACKAGE_CLI AND TARGET ergo_package_manager)
         tools/package_cli/status_inputs.cpp
         tools/package_cli/cmd_status.cpp
     )
+    # 子プロセスはシェルを通さず argv のまま起動する (Windows: CreateProcessW、 POSIX: posix_spawnp)。
+    if(WIN32)
+        set(ERGO_PKG_CLI_LAUNCH_SOURCE tools/package_cli/process_launch_win.cpp)
+    else()
+        set(ERGO_PKG_CLI_LAUNCH_SOURCE tools/package_cli/process_launch_posix.cpp)
+    endif()
+    target_sources(ergo_pkg_cli PRIVATE ${ERGO_PKG_CLI_LAUNCH_SOURCE})
     set_target_properties(ergo_pkg_cli PROPERTIES OUTPUT_NAME ergo_pkg)
     target_link_libraries(ergo_pkg_cli PRIVATE ergo_package_manager)
     # 既定の Ergo / cmake はこのビルドのもの (--ergo / --cmake で上書き)。 バイナリにだけ入り、 リポには書かない。
@@ -1911,6 +2366,21 @@ if(ERGO_BUILD_PACKAGE_CLI AND TARGET ergo_package_manager)
         ERGO_PKG_CLI_DEFAULT_ERGO_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
         ERGO_PKG_CLI_DEFAULT_CMAKE="${CMAKE_COMMAND}")
     if(ERGO_BUILD_TESTS)
+        # 引数がシェル解釈されずに 1 個ずつ届くこと・終了コード・出力のつなぎ方 (process.cpp)。
+        add_executable(test_package_cli_echo_args tests/packages/package_cli_echo_args.cpp)
+        add_executable(test_package_cli_process
+            tests/packages/test_package_cli_process.cpp
+            tools/package_cli/process.cpp
+            tools/package_cli/windows_command_line.cpp
+            ${ERGO_PKG_CLI_LAUNCH_SOURCE})
+        target_include_directories(test_package_cli_process PRIVATE tools/package_cli)
+        add_dependencies(test_package_cli_process test_package_cli_echo_args)
+        if(MSVC)
+            target_compile_options(test_package_cli_process PRIVATE /utf-8)
+            target_compile_options(test_package_cli_echo_args PRIVATE /utf-8)
+        endif()
+        add_test(NAME test_package_cli_process
+            COMMAND test_package_cli_process $<TARGET_FILE:test_package_cli_echo_args>)
         find_package(Git QUIET)
         if(GIT_EXECUTABLE)
             add_test(NAME test_package_cli
@@ -2067,7 +2537,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 else()
     set(_ergo_examples_default OFF)
 endif()
-option(ERGO_BUILD_EXAMPLES "Build headless composition examples" ${_ergo_examples_default})
+option(ERGO_BUILD_EXAMPLES "Build composition examples" ${_ergo_examples_default})
 if(ERGO_BUILD_EXAMPLES)
     add_subdirectory(examples)
 endif()
@@ -2205,7 +2675,10 @@ endif()
 # Placed after ergo_render. Without the real render path the executable still
 # builds as a headless server (no window) and says so at configure time.
 # ---------------------------------------------------------------------------
-if(ERGO_BUILD_STUDIO AND TARGET ergo_studio_plugins AND TARGET ergo_studio_views)
+if(ERGO_BUILD_STUDIO AND TARGET ergo_studio_plugins AND TARGET ergo_studio_views AND NOT TARGET ergo_studio_web)
+    message(STATUS "ergo_studio: not built — its web server needs Portus C++ (-DERGO_PORTUS_SOURCE_DIR=<Portus>/cpp)")
+endif()
+if(ERGO_BUILD_STUDIO AND TARGET ergo_studio_plugins AND TARGET ergo_studio_views AND TARGET ergo_studio_web)
     set(ERGO_STUDIO_OUT "${CMAKE_BINARY_DIR}/studio")
     set(_ergo_studio_shell OFF)
     if(TARGET pictor AND TARGET ergo_render AND TARGET glfw AND ERGO_RENDER_BACKEND_ENABLED)
@@ -2253,6 +2726,26 @@ if(ERGO_BUILD_STUDIO AND TARGET ergo_studio_plugins AND TARGET ergo_studio_views
             list(APPEND _ergo_studio_spv "${_out}")
         endforeach()
         add_custom_target(ergo_studio_shaders DEPENDS ${_ergo_studio_spv})
+
+        # ergo_studio_tela_window : the window on Tela's GPU backend (replaces the ui_kit drawing
+        # when Tela is there; the same shaders).
+        if(TARGET ergo_studio_tela AND TARGET Tela::Gpu)
+            add_library(ergo_studio_tela_window STATIC
+                src/studio/tela/glfw_tela_input.cpp
+                src/studio/tela/tela_layer.cpp
+                src/studio/tela/tela_window.cpp
+            )
+            target_include_directories(ergo_studio_tela_window PUBLIC include)
+            target_link_libraries(ergo_studio_tela_window PUBLIC ergo_studio_tela ergo_render pictor glfw Tela::Gpu)
+            if(WIN32)
+                target_sources(ergo_studio_tela_window PRIVATE src/studio/tela/game_window_preview.cpp)
+                target_link_libraries(ergo_studio_tela_window PRIVATE dwmapi)
+            endif()
+            target_compile_definitions(ergo_studio_tela_window PRIVATE NOMINMAX)
+            if(MSVC)
+                target_compile_options(ergo_studio_tela_window PRIVATE /utf-8)
+            endif()
+        endif()
     else()
         message(STATUS "ergo_studio: no real render path (pictor / ergo_render / glfw) — building the headless server only")
     endif()
@@ -2264,16 +2757,61 @@ if(ERGO_BUILD_STUDIO AND TARGET ergo_studio_plugins AND TARGET ergo_studio_views
         tools/studio/studio_settings.cpp
     )
     target_include_directories(ergo_studio PRIVATE tools/studio)
-    target_link_libraries(ergo_studio PRIVATE ergo_studio_views ergo_studio_plugins ergo_studio_host ergo_studio_net)
+    target_link_libraries(ergo_studio PRIVATE ergo_studio_views ergo_studio_plugins ergo_studio_host ergo_studio_net
+                                              ergo_studio_ingress ergo_studio_web)
+    if(TARGET ergo_studio_sonus_view)
+        target_link_libraries(ergo_studio PRIVATE ergo_studio_sonus_view)
+        target_compile_definitions(ergo_studio PRIVATE ERGO_STUDIO_HAS_SONUS=1)
+    endif()
     ergo_hardening_mark_network(ergo_studio)
     if(_ergo_studio_shell)
-        target_link_libraries(ergo_studio PRIVATE ergo_studio_shell)
+        target_link_libraries(ergo_studio PRIVATE ergo_studio_shell ergo_studio_views)
         target_compile_definitions(ergo_studio PRIVATE ERGO_STUDIO_HAS_SHELL=1)
         add_dependencies(ergo_studio ergo_studio_shaders)
+    endif()
+    if(TARGET ergo_studio_tela)
+        target_sources(ergo_studio PRIVATE tools/studio/native_pf_scenes.cpp tools/studio/native_scene_workspace.cpp tools/studio/scene_preview_raster.cpp)
+        target_link_libraries(ergo_studio PRIVATE ergo_studio_tela)
+        target_compile_definitions(ergo_studio PRIVATE ERGO_STUDIO_HAS_TELA=1)
+    endif()
+    if(TARGET ergo_studio_tela_window)
+        target_link_libraries(ergo_studio PRIVATE ergo_studio_tela_window)
+        target_compile_definitions(ergo_studio PRIVATE ERGO_STUDIO_HAS_TELA_WINDOW=1)
+        if(TARGET Lorica::boundary)
+            add_library(ergo_studio_asset_preview STATIC
+                tools/studio/plugins/asset_import/preview_gpu.cpp
+                tools/studio/plugins/asset_import/preview_surface.cpp
+                tools/studio/plugins/asset_import/preview_window.cpp
+                src/custos/png_writer.cpp)
+            target_include_directories(ergo_studio_asset_preview PRIVATE include src/custos)
+            target_compile_definitions(ergo_studio_asset_preview PRIVATE NOMINMAX)
+            target_link_libraries(ergo_studio_asset_preview PRIVATE pictor glfw Lorica::boundary ergo_studio_plugins)
+            if(MSVC)
+                target_compile_options(ergo_studio_asset_preview PRIVATE /utf-8)
+            endif()
+            target_link_libraries(ergo_studio PRIVATE ergo_studio_asset_preview)
+            target_compile_definitions(ergo_studio PRIVATE ERGO_STUDIO_HAS_ASSET_PREVIEW=1)
+            set(_asset_preview_spv)
+            foreach(_stage vert frag)
+                set(_in "${CMAKE_CURRENT_SOURCE_DIR}/tools/studio/plugins/asset_import/asset_preview.${_stage}")
+                set(_out "${ERGO_STUDIO_OUT}/shaders/asset_preview.${_stage}.spv")
+                add_custom_command(OUTPUT "${_out}"
+                    COMMAND ${CMAKE_COMMAND} -E make_directory "${ERGO_STUDIO_OUT}/shaders"
+                    COMMAND "${ERGO_GLSLC}" "${_in}" -o "${_out}"
+                    DEPENDS "${_in}" VERBATIM)
+                list(APPEND _asset_preview_spv "${_out}")
+            endforeach()
+            add_custom_target(ergo_studio_asset_preview_shaders DEPENDS ${_asset_preview_spv})
+            add_dependencies(ergo_studio ergo_studio_asset_preview_shaders)
+        endif()
     endif()
     if(MSVC)
         target_compile_options(ergo_studio PRIVATE /utf-8)
     endif()
+    # The shipped domains (spec/feature/tool/domains.md): <exe dir>/domains/*.json.
+    add_custom_command(TARGET ergo_studio POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/tools/studio/domains"
+                "${ERGO_STUDIO_OUT}/domains")
     # SDK for external packs (built at install time against plugin_abi.h, design J6).
     add_custom_command(TARGET ergo_studio POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "${ERGO_STUDIO_OUT}/sdk/include/ergo/studio"
@@ -2286,7 +2824,7 @@ if(ERGO_BUILD_STUDIO AND TARGET ergo_studio_plugins AND TARGET ergo_studio_views
             tools/studio/studio_settings.cpp
         )
         target_include_directories(test_studio_settings PRIVATE tools/studio)
-        target_link_libraries(test_studio_settings PRIVATE ergo_studio_plugins ergo_gtest_main)
+        target_link_libraries(test_studio_settings PRIVATE ergo_studio_plugins ergo_studio_ingress ergo_gtest_main)
         if(MSVC)
             target_compile_options(test_studio_settings PRIVATE /utf-8)
         endif()

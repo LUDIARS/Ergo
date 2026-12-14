@@ -20,6 +20,11 @@
 namespace ergo::scene::detail {
 
 struct Patch {
+    /// "patch" (a field edit) or a structural edit: "actor_add" (actor_id = the new id,
+    /// value_json = {name, type, parent}), "actor_remove", "actor_duplicate" (new_id),
+    /// "save" (no actor).
+    std::string op = "patch";
+    std::string new_id;
     std::string scene_id;
     std::string actor_id;
     std::string field;

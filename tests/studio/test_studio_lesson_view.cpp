@@ -1,6 +1,8 @@
 #include "fake_http.h"
 #include "views/lesson_view.h"
 
+#include "ergo/studio/ui/ui_kit_emitter.h"
+
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -39,6 +41,7 @@ public:
 struct Built {
     std::vector<std::string>      texts;
     std::vector<ui::ClickBinding> clicks;
+    std::vector<ui::FieldBinding> fields;
 
     bool has(const std::string& text) const {
         for (const auto& t : texts) {
@@ -61,12 +64,17 @@ void collect(const ergo::ui_kit::Node& n, std::vector<std::string>& out) {
 
 Built build(views::LessonView& view) {
     Built                   out;
-    ergo::ui_kit::Node      root;
+    ui::ViewNode            tree;
     ui::FixedAdvanceMeasure measure;
     ui::Theme               theme;
-    ui::ViewBuilder         b(root, "Root", measure, theme, out.clicks);
+    ui::ViewBuilder         b(tree, measure, theme);
     view.build(b);
+    ergo::ui_kit::Node root;
+    ui::Bindings       bindings;
+    ui::emit_ui_kit(tree, root, "Root", measure, theme, bindings);
     collect(root, out.texts);
+    out.clicks = bindings.clicks;
+    out.fields = bindings.fields;
     return out;
 }
 
@@ -108,7 +116,7 @@ TEST(StudioLessonView, UnlinkedShowsTheButtonsAndWhyAPasteWasRejected) {
     Built b = build(f.view);
     EXPECT_TRUE(b.has("授業"));
     EXPECT_TRUE(b.has("未接続"));
-    ASSERT_EQ(b.clicks.size(), 2u);   // 貼り付けてつなぐ / 切る
+    ASSERT_EQ(b.clicks.size(), 4u);   // 貼り付けてつなぐ / 切る / 接続文字列の欄 / つなぐ
     EXPECT_TRUE(b.has("貼り付けてつなぐ"));
     EXPECT_TRUE(b.has("切る"));
 
@@ -130,6 +138,23 @@ TEST(StudioLessonView, UnlinkedShowsTheButtonsAndWhyAPasteWasRejected) {
     EXPECT_FALSE(b.mentions("SECRETC0D"));   // the pasted text is never shown
     EXPECT_FALSE(b.mentions("lesson.example.org"));
     EXPECT_TRUE(f.http->seen.empty());
+}
+
+TEST(StudioLessonView, TheTypedStringConnectsAndIsNotKept) {
+    Fixture f;
+    Built b = build(f.view);
+    ASSERT_EQ(b.fields.size(), 1u);
+    EXPECT_TRUE(b.has("つなぐ"));
+    *b.fields[0].value = "https://lesson.example.org/v1/tool#SECRETC0D";   // pasted into the field
+    b = build(f.view);
+    EXPECT_FALSE(b.mentions("SECRETC0D"));   // the field shows dots
+    const uint64_t rev = f.view.view_revision();
+    b.clicks[3].fn();   // つなぐ
+    EXPECT_GT(f.view.view_revision(), rev);
+    EXPECT_TRUE(b.fields[0].value->empty());   // emptied once used
+    b = build(f.view);
+    EXPECT_TRUE(b.mentions("コードは 10 文字"));   // the same check as a paste
+    EXPECT_FALSE(b.mentions("SECRETC0D"));
 }
 
 TEST(StudioLessonView, AStudentSeesTheAssignmentWithoutAnySecret) {

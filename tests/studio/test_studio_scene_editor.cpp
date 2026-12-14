@@ -45,6 +45,24 @@ TEST(StudioSceneParse, FillsDefaultsAndKeepsFreeFormAsJsonText) {
     EXPECT_FALSE(parse_scene("x", "{oops", "g").has_value());
 }
 
+TEST(StudioSceneParse, RelaysCameraPoseAndClipPlanesToBothEditors) {
+    const auto scene = parse_scene("station", R"({"camera":{"mode":"fly","position":[2,3,4],
+        "front":[1,0,0],"yaw":0.75,"pitch":-0.25,"z_near":0.5,"z_far":150}})", "game");
+    ASSERT_TRUE(scene);
+    const auto wire = to_json_value(*scene);
+    const auto* camera = wire.find("camera");
+    ASSERT_NE(camera, nullptr);
+    for (const char* field : {"position", "front", "yaw", "pitch", "z_near", "z_far"}) {
+        ASSERT_NE(camera->find(field), nullptr);
+    }
+    EXPECT_DOUBLE_EQ(camera->find("position")->a->at(2).n, 4);
+    EXPECT_DOUBLE_EQ(camera->find("front")->a->at(0).n, 1);
+    EXPECT_DOUBLE_EQ(camera->find("yaw")->n, 0.75);
+    EXPECT_DOUBLE_EQ(camera->find("pitch")->n, -0.25);
+    EXPECT_DOUBLE_EQ(camera->find("z_near")->n, 0.5);
+    EXPECT_DOUBLE_EQ(camera->find("z_far")->n, 150);
+}
+
 TEST(StudioSceneEditor, RelaysScenesAndPatches) {
     SceneEditorPlugin p(quiet());
     Client engine = open(p, 1);
@@ -78,4 +96,53 @@ TEST(StudioSceneEditor, IgnoresScenesBeforeHello) {
     c.h.on_text(R"({"op":"scene","id":"main","json":"{}"})");
     EXPECT_TRUE(p.scenes().empty());
     EXPECT_EQ(p.handle(req("GET"), "/api/scenes").body, "[]");
+}
+
+TEST(StudioSceneEditor, PfReadsAreScopedToTheOpenProfile) {
+    ProfileSet set;
+    set.profiles.emplace_back();
+    set.profiles.front().praeforma_project = "game-a";
+    auto plugin = make_scene_editor_plugin({}, std::make_shared<FixedProfiles>(std::move(set)), quiet());
+    net::HttpRequest req;
+    req.method = "GET";
+    EXPECT_EQ(plugin->http()->handle(req, "/api/praeforma/game-b/specs/spec1").status, 404);
+    EXPECT_EQ(plugin->http()->handle(req, "/api/praeforma/game-a/specs/../game-b").status, 400);
+    req.method = "POST";
+    EXPECT_EQ(plugin->http()->handle(req, "/api/praeforma").status, 405);
+}
+
+TEST(StudioSceneEditor, RelaysStructuralEditsAndSaveAnswers) {
+    SceneEditorPlugin p(quiet());
+    Client engine = open(p, 1);
+    Client other  = open(p, 3);
+    Client ui     = open(p, 2);
+    engine.h.on_text(R"({"op":"hello","role":"engine","app":"game"})");
+    other.h.on_text(R"({"op":"hello","role":"engine","app":"else"})");
+    ui.h.on_text(R"({"op":"hello","role":"ui"})");
+    engine.h.on_text(R"({"op":"scene","id":"main","json":"{\"actors\":[{\"id\":\"p\"}]}"})");
+
+    ui.h.on_text(R"({"op":"actor_add","scene_id":"main","actor_id":"box","actor":{"name":"Box","parent":"p"}})");
+    JsonValue f = engine.conn->last("actor_add");
+    EXPECT_EQ(field(f, "scene_id")->as_string(), "main");
+    EXPECT_EQ(field(f, "actor_id")->as_string(), "box");
+    EXPECT_EQ(field(*field(f, "actor"), "parent")->as_string(), "p");
+    ui.h.on_text(R"({"op":"actor_duplicate","scene_id":"main","actor_id":"p","new_id":"p_copy"})");
+    EXPECT_EQ(field(engine.conn->last("actor_duplicate"), "new_id")->as_string(), "p_copy");
+    ui.h.on_text(R"({"op":"actor_remove","scene_id":"main","actor_id":"p"})");
+    EXPECT_EQ(field(engine.conn->last("actor_remove"), "actor_id")->as_string(), "p");
+    EXPECT_TRUE(p.save("main"));
+    EXPECT_EQ(field(engine.conn->last("save"), "scene_id")->as_string(), "main");
+    EXPECT_FALSE(p.save("nope"));
+    EXPECT_FALSE(p.add_actor("main", "", "", "", ""));
+    EXPECT_FALSE(p.duplicate_actor("main", "p", ""));
+
+    // Only the scene's owner answers a save; the answer reaches the editors.
+    EXPECT_FALSE(p.last_save("main").has_value());
+    other.h.on_text(R"({"op":"saved","id":"main","ok":true,"error":""})");
+    EXPECT_FALSE(p.last_save("main").has_value());
+    engine.h.on_text(R"({"op":"saved","id":"main","ok":false,"error":"disk full"})");
+    ASSERT_TRUE(p.last_save("main").has_value());
+    EXPECT_FALSE(p.last_save("main")->ok);
+    EXPECT_EQ(p.last_save("main")->error, "disk full");
+    EXPECT_EQ(field(ui.conn->last("saved"), "error")->as_string(), "disk full");
 }

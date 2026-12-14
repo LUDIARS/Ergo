@@ -1,0 +1,48 @@
+{
+  "id": "cglive",
+  "title": "CG ライブ",
+  "extends": [
+    "base"
+  ],
+  "plugins": [
+    "lookdev",
+    "render_pipeline",
+    "pictor_perf",
+    "visus",
+    "rive",
+    "play",
+    "tuning",
+    "profile"
+  ],
+  "intake": [
+    {
+      "id": "studio-profile",
+      "title": "Studio プロフィール",
+      "any_of": [
+        "tools/studio_pack/{slug}.studio.json",
+        "tools/studio_pack"
+      ],
+      "make": "template",
+      "files": [
+        {
+          "path": "tools/studio_pack/{slug}.studio.json",
+          "text": "{\n  \"name\": \"{name}\",\n  \"root\": \"../..\",\n  \"style\": \"{style}\",\n  \"domain\": \"cglive\",\n  \"services\": [],\n  \"tuning\": {},\n  \"git\": [\n    \".\"\n  ],\n  \"tables\": {},\n  \"assets\": [],\n  \"play\": []\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "asset-spec",
+      "title": "アセット生成の仕様",
+      "any_of": [
+        "spec/assets"
+      ],
+      "make": "template",
+      "files": [
+        {
+          "path": "spec/assets/README.md",
+          "text": "# {name} のアセット生成の仕様\n\nモデル・エフェクトの生成の仕様をここに置く (生成は Figmentum、管理は Clio)。\n"
+        }
+      ]
+    }
+  ]
+}

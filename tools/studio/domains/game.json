@@ -1,0 +1,144 @@
+{
+  "id": "game",
+  "title": "ゲーム開発",
+  "extends": [
+    "base"
+  ],
+  "plugins": [
+    "assets",
+    "asset_import",
+    "play",
+    "tuning",
+    "particle",
+    "vfx-suggest",
+    "vfx-breed",
+    "sfx_lab",
+    "scene_editor",
+    "services",
+    "git",
+    "ui_layout",
+    "profile"
+  ],
+  "intake": [
+    {
+      "id": "studio-profile",
+      "title": "Studio プロフィール",
+      "any_of": [
+        "tools/studio_pack/{slug}.studio.json",
+        "tools/studio_pack"
+      ],
+      "make": "template",
+      "files": [
+        {
+          "path": "tools/studio_pack/{slug}.studio.json",
+          "text": "{\n  \"name\": \"{name}\",\n  \"root\": \"../..\",\n  \"style\": \"{style}\",\n  \"domain\": \"game\",\n  \"services\": [],\n  \"tuning\": {},\n  \"git\": [\n    \".\"\n  ],\n  \"tables\": {},\n  \"assets\": [],\n  \"play\": []\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "excubitor-catalog",
+      "title": "Excubitor の catalog",
+      "any_of": [
+        "excubitor.catalog.yaml"
+      ],
+      "make": "template",
+      "files": [
+        {
+          "path": "excubitor.catalog.yaml",
+          "text": "# Excubitor catalog fragment (per-repo) -- {name}\n# サービスの起動・ビルド手順はプロジェクトが書く (Studio は呼ぶだけ)。\nservices: []\n"
+        }
+      ]
+    },
+    {
+      "id": "excubitor-bootstrap",
+      "title": "Excubitor の bootstrap",
+      "any_of": [
+        "excubitor.bootstrap.json"
+      ],
+      "make": "template",
+      "files": [
+        {
+          "path": "excubitor.bootstrap.json",
+          "text": "{\n  \"version\": 1,\n  \"steps\": []\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "praesidium",
+      "title": "審査の設定 (Praesidium)",
+      "any_of": [
+        "praesidium.json"
+      ],
+      "make": "template",
+      "files": [
+        {
+          "path": "praesidium.json",
+          "text": "{\n  \"version\": 1,\n  \"native\": []\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "augur",
+      "title": "審査の設定 (Augur の契約)",
+      "any_of": [
+        "augur.contracts.json"
+      ],
+      "make": "template",
+      "files": [
+        {
+          "path": "augur.contracts.json",
+          "text": "{\n  \"version\": 1,\n  \"contracts\": []\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "asset-spec",
+      "title": "アセット生成の仕様",
+      "any_of": [
+        "spec/assets"
+      ],
+      "make": "template",
+      "files": [
+        {
+          "path": "spec/assets/README.md",
+          "text": "# {name} のアセット生成の仕様\n\nモデル・エフェクトの生成の仕様をここに置く (生成は Figmentum、管理は Clio)。\n"
+        }
+      ]
+    },
+    {
+      "id": "remote-play",
+      "title": "遠隔操作の口 (画面・音声・キー・状態)",
+      "any_of": [],
+      "make": "ai",
+      "how": "unity: パッケージの追加手順、cpp-ludiars: Odeum odeum_remote_play の組み込み。Cc 経由で AI に依頼する"
+    },
+    {
+      "id": "revisor",
+      "title": "Revisor への登録",
+      "any_of": [],
+      "make": "external",
+      "how": "Revisor の ludiars-repo-bootstrap 手順"
+    },
+    {
+      "id": "ingenium-play-data",
+      "title": "試遊 AI のデータ (Ingenium)",
+      "any_of": [],
+      "make": "ai",
+      "how": "Ingenium data/games/<game>/ に Cc → Astra で作る"
+    },
+    {
+      "id": "commentarii",
+      "title": "攻略本・プレイデータセット (Commentarii)",
+      "any_of": [],
+      "make": "ai",
+      "how": "Commentarii に Cc 経由で依頼する"
+    },
+    {
+      "id": "cc-registration",
+      "title": "Cc / Conflux / CDGD への登録",
+      "any_of": [],
+      "make": "external",
+      "how": "Concordia の Cc API"
+    }
+  ]
+}

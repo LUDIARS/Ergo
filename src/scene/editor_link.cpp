@@ -6,6 +6,7 @@
 #include "patch_queue.h"
 
 #include <algorithm>
+#include <cmath>
 #include <mutex>
 #include <utility>
 #include <vector>
@@ -30,6 +31,13 @@ std::string scene_frame(const Scene& scene) {
     m.set("op",   jsonm::JsonValue::make_string("scene"));
     m.set("id",   jsonm::JsonValue::make_string(scene.id()));
     m.set("json", jsonm::JsonValue::make_string(scene.to_json()));
+    float view[16], projection[16];
+    scene.camera().view_matrix(view);
+    scene.camera().projection_matrix(1.0f, projection);
+    auto matrices = jsonm::JsonValue::make_array();
+    for (const float value : view) matrices.push(jsonm::JsonValue::make_number(value));
+    for (const float value : projection) matrices.push(jsonm::JsonValue::make_number(value));
+    m.set("cameraMatrices", std::move(matrices));
     return jsonm::serialize(m);
 }
 
@@ -40,12 +48,44 @@ std::string remove_frame(const std::string& scene_id) {
     return jsonm::serialize(m);
 }
 
+std::string saved_frame(const std::string& scene_id, bool ok, const std::string& error) {
+    auto m = jsonm::JsonValue::make_object();
+    m.set("op",    jsonm::JsonValue::make_string("saved"));
+    m.set("id",    jsonm::JsonValue::make_string(scene_id));
+    m.set("ok",    jsonm::JsonValue::make_bool(ok));
+    m.set("error", jsonm::JsonValue::make_string(error));
+    return jsonm::serialize(m);
+}
+
 std::string string_field(const jsonm::JsonValue& obj, const char* key) {
     const jsonm::JsonValue* v = obj.find(key);
     return v ? v->as_string() : std::string();
 }
 
 } // namespace
+
+bool set_editor_preview_mesh(ActorSpec& actor, const std::vector<Vec3>& vertices) {
+    if (vertices.size() % 3 != 0 || vertices.size() > 300000) return false;
+    auto coords = jsonm::JsonValue::make_array();
+    for (const Vec3& point : vertices) {
+        for (float value : {point.x, point.y, point.z}) {
+            if (!std::isfinite(value)) return false;
+            coords.push(jsonm::JsonValue::make_number(value));
+        }
+    }
+    auto& components = actor.components;
+    const auto found = std::find_if(components.begin(), components.end(), [](const ComponentSpec& c) {
+        return c.type == "EditorPreviewMesh";
+    });
+    if (vertices.empty()) {
+        if (found != components.end()) components.erase(found);
+    } else {
+        ComponentSpec mesh{"EditorPreviewMesh", {{"worldTriangles", jsonm::serialize(coords)}}};
+        if (found == components.end()) components.push_back(std::move(mesh));
+        else *found = std::move(mesh);
+    }
+    return true;
+}
 
 // ===========================================================================
 // Impl — owns the transport and the published-scene cache. Inbound patches
@@ -59,6 +99,8 @@ struct EditorLink::Impl {
     // Scene id -> its latest `scene` frame, in publish order.
     std::vector<std::pair<std::string, std::string>> published;
     SendHook           hook;
+    // Scene id -> the file a "save" from the editor writes (set_scene_file).
+    std::vector<std::pair<std::string, std::string>> files;
 
     detail::PatchQueue patches;
 
@@ -105,18 +147,32 @@ struct EditorLink::Impl {
     bool on_text(const std::string& text) {
         jsonm::JsonValue msg;
         if (!jsonm::parse(text, msg) || !msg.is_object()) return false;
-        if (string_field(msg, "op") != "patch") return false;
         detail::Patch p;
+        p.op       = string_field(msg, "op");
         p.scene_id = string_field(msg, "scene_id");
         p.actor_id = string_field(msg, "actor_id");
-        p.field    = string_field(msg, "field");
-        const jsonm::JsonValue* value = msg.find("value");
-        if (p.scene_id.empty() || p.actor_id.empty() || p.field.empty() || !value) return false;
-        p.value_json = jsonm::serialize(*value);
-        // The relay only forwards patches for scenes this engine published;
+        if (p.scene_id.empty()) return false;
+        if (p.op == "patch") {
+            p.field = string_field(msg, "field");
+            const jsonm::JsonValue* value = msg.find("value");
+            if (p.actor_id.empty() || p.field.empty() || !value) return false;
+            p.value_json = jsonm::serialize(*value);
+        } else if (p.op == "actor_add") {
+            const jsonm::JsonValue* actor = msg.find("actor");
+            if (p.actor_id.empty() || !actor || !actor->is_object()) return false;
+            p.value_json = jsonm::serialize(*actor);
+        } else if (p.op == "actor_remove") {
+            if (p.actor_id.empty()) return false;
+        } else if (p.op == "actor_duplicate") {
+            p.new_id = string_field(msg, "new_id");
+            if (p.actor_id.empty() || p.new_id.empty()) return false;
+        } else if (p.op != "save") {
+            return false;
+        }
+        // The relay only forwards edits for scenes this engine published;
         // anything else is stale (unpublished meanwhile) and never polled.
-        // Check and enqueue under the lock unpublish() erases under, so a
-        // patch is either refused here or queued before unpublish()'s
+        // Check and enqueue under the lock unpublish() erases under, so an
+        // edit is either refused here or queued before unpublish()'s
         // discard() runs -- never queued after it.
         std::lock_guard<std::mutex> lk(mtx);
         if (find_locked(p.scene_id) == published.end()) return false;
@@ -124,11 +180,45 @@ struct EditorLink::Impl {
         return true;
     }
 
+    std::string file_of(const std::string& scene_id) {
+        std::lock_guard<std::mutex> lk(mtx);
+        for (const auto& [id, path] : files)
+            if (id == scene_id) return path;
+        return {};
+    }
+
+    // One queued edit on the host thread. Saves report back with a `saved` frame.
+    bool apply_one(Scene& scene, const detail::Patch& p, std::vector<std::string>& saved) {
+        if (p.op == "patch") return scene.apply_patch(p.actor_id, p.field, p.value_json);
+        if (p.op == "actor_add") {
+            jsonm::JsonValue spec;
+            if (!jsonm::parse(p.value_json, spec) || !spec.is_object()) return false;
+            ActorSpec actor;
+            actor.id = p.actor_id;
+            actor.name = string_field(spec, "name");
+            const std::string type = string_field(spec, "type");
+            if (!type.empty()) actor.type = type;
+            actor.parent = string_field(spec, "parent");
+            if (!actor.parent.empty() && scene.find_actor(actor.parent) == nullptr) return false;
+            return scene.add_actor(std::move(actor));
+        }
+        if (p.op == "actor_remove") return scene.remove_actor(p.actor_id);
+        if (p.op == "actor_duplicate") return scene.duplicate_actor(p.actor_id, p.new_id);
+        // save
+        const std::string path = file_of(scene.id());
+        std::string error;
+        if (path.empty()) error = "no file is set for this scene (EditorLink::set_scene_file)";
+        else if (!scene.save(path)) error = "could not write " + path;
+        saved.push_back(saved_frame(scene.id(), error.empty(), error));
+        return error.empty();
+    }
+
     // Host thread. `resolve` maps a scene id to the scene to patch (or null).
     template <class Resolve>
     std::size_t apply(Resolve&& resolve, bool keep_unresolved) {
         std::vector<detail::Patch> keep;
         std::vector<Scene*>        touched;
+        std::vector<std::string>   saved;
         std::size_t                applied = 0;
         for (detail::Patch& p : patches.drain()) {
             Scene* scene = resolve(p.scene_id);
@@ -136,7 +226,7 @@ struct EditorLink::Impl {
                 if (keep_unresolved && is_published(p.scene_id)) keep.push_back(std::move(p));
                 continue;
             }
-            if (scene->apply_patch(p.actor_id, p.field, p.value_json)) ++applied;
+            if (apply_one(*scene, p, saved)) ++applied;
             if (std::find(touched.begin(), touched.end(), scene) == touched.end()) {
                 touched.push_back(scene);
             }
@@ -146,6 +236,10 @@ struct EditorLink::Impl {
         // editor already shows the edited value and must snap back.
         for (Scene* scene : touched) {
             if (is_published(scene->id())) publish(*scene);
+        }
+        if (!saved.empty()) {
+            std::lock_guard<std::mutex> lk(mtx);
+            for (const auto& frame : saved) send_locked(frame);
         }
         return applied;
     }
@@ -230,5 +324,13 @@ void EditorLink::set_transport(SendHook hook) {
 }
 
 bool EditorLink::receive(const std::string& frame) { return impl_->on_text(frame); }
+
+void EditorLink::set_scene_file(const std::string& scene_id, const std::string& path) {
+    std::lock_guard<std::mutex> lk(impl_->mtx);
+    auto& files = impl_->files;
+    files.erase(std::remove_if(files.begin(), files.end(), [&](const auto& e) { return e.first == scene_id; }),
+                files.end());
+    if (!path.empty()) files.emplace_back(scene_id, path);
+}
 
 } // namespace ergo::scene

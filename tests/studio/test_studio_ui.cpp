@@ -1,10 +1,13 @@
 #include "ergo/studio/host/plugin_host.h"
+#include "ergo/studio/project/project_plugins.h"
 #include "ergo/studio/ui/studio_app.h"
 #include "ergo/studio/ui/view_builder.h"
 
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <filesystem>
+#include <fstream>
 
 using namespace ergo::studio;
 using namespace ergo::studio::ui;
@@ -135,4 +138,172 @@ TEST(StudioUi, ClickSurvivesARebuildBetweenPressAndRelease) {
     app.frame({x, y, false}, 0.5f);   // the release frame is also a refresh frame
     app.frame({x, y, false}, 0.016f);
     EXPECT_EQ(app.active_tab(), 2u);
+}
+
+// ---- the launcher (spec/plan/2026-11-23-studio-launcher-and-devserver.md, A / B) ----
+
+namespace {
+
+namespace fs = std::filesystem;
+
+/// A launcher over one profile file in a fresh folder (any existing file is a profile).
+struct LauncherFixture {
+    LauncherFixture() {
+        static std::atomic<int> n{0};
+        dir = fs::temp_directory_path() / ("ergo-ui-launcher-" + std::to_string(++n));
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+        fs::create_directories(dir);
+        std::ofstream(dir / "game.json") << "{}";
+        project::LauncherDeps deps;
+        deps.probe = [](const fs::path& source, std::string&) -> std::optional<project::ProjectRef> {
+            return project::ProjectRef{source.u8string(), "game", "D:/game", "cpp-ludiars", "game"};
+        };
+        deps.discover = [d = dir] {
+            return std::vector<project::ProjectRef>{{(d / "game.json").u8string(), "game", "D:/game", "cpp-ludiars", "game"}};
+        };
+        deps.now = [] { return std::string("2026-11-23T10:00:00Z"); };
+        launcher = std::make_unique<project::Launcher>(project::ProjectCatalog(dir / "recent_projects.json"), open,
+                                                       std::move(deps));
+    }
+    fs::path                           dir;
+    project::OpenProject               open;
+    std::unique_ptr<project::Launcher> launcher;
+};
+
+/// A dev server that records start / stop and opens the project the way the real one does.
+class FakeDevServer final : public project::IDevServerControl {
+public:
+    explicit FakeDevServer(project::Launcher& l) : launcher_(l) {}
+    bool start(const std::string& source, std::string& err) override {
+        if (!launcher_.open(source, err)) return false;
+        running_ = true;
+        ++revision_;
+        return true;
+    }
+    void stop() override {
+        running_ = false;
+        launcher_.close();
+        ++revision_;
+    }
+    project::DevServerStatus status() const override {
+        project::DevServerStatus s;
+        s.running = running_;
+        if (running_) {
+            if (const auto c = launcher_.project().current()) s.source = c->source;
+            s.local_url = "http://127.0.0.1:5170/";
+        }
+        return s;
+    }
+    uint64_t revision() const override { return revision_; }
+
+private:
+    project::Launcher& launcher_;
+    bool               running_  = false;
+    uint64_t           revision_ = 0;
+};
+
+void click_text(StudioApp& app, const std::string& text) {
+    const auto* t = find_text(app.draw_list(), text);
+    ASSERT_NE(t, nullptr);
+    click_at(app, t->rect.x + t->rect.w / 2, t->rect.y + t->rect.h / 2);
+}
+
+} // namespace
+
+TEST(StudioUiLauncher, StartsOnTheLauncherAloneWithoutTabs) {
+    Fixture f;
+    LauncherFixture l;
+    FakeDevServer dev(*l.launcher);
+    StudioApp app(*f.host, f.measure, Theme{}, {}, l.launcher.get(), &dev);
+    app.set_viewport(1000, 700);
+    app.frame({}, 0.016f);
+    EXPECT_TRUE(app.showing_launcher());
+    EXPECT_NE(find_text(app.draw_list(), "game"), nullptr);
+    EXPECT_NE(find_text(app.draw_list(), "リモート開発サーバ起動"), nullptr);
+    EXPECT_EQ(find_text(app.draw_list(), "開く"), nullptr);   // the window serves projects, it does not open tabs
+    EXPECT_EQ(find_text(app.draw_list(), "Counter"), nullptr);   // no tab list
+    EXPECT_EQ(find_text(app.draw_list(), "Plain"), nullptr);
+}
+
+TEST(StudioUiLauncher, StartingTheServerKeepsTheLauncherAndStopCloses) {
+    Fixture f;
+    LauncherFixture l;
+    FakeDevServer dev(*l.launcher);
+    StudioApp app(*f.host, f.measure, Theme{}, {}, l.launcher.get(), &dev);
+    app.set_viewport(1000, 700);
+    app.frame({}, 0.016f);
+    click_text(app, "リモート開発サーバ起動");
+    app.frame({}, 0.016f);
+    ASSERT_TRUE(l.open.current().has_value());
+    EXPECT_TRUE(app.showing_launcher());   // the tabs are on the web side
+    EXPECT_EQ(find_text(app.draw_list(), "Counter"), nullptr);
+    EXPECT_NE(find_text(app.draw_list(), "手元: http://127.0.0.1:5170/"), nullptr);
+    EXPECT_NE(find_text(app.draw_list(), "停止"), nullptr);
+
+    click_text(app, "停止");
+    app.frame({}, 0.016f);
+    EXPECT_FALSE(l.open.current().has_value());
+    EXPECT_NE(find_text(app.draw_list(), "リモート開発サーバ起動"), nullptr);
+}
+
+TEST(StudioUiLauncher, OpeningFromElsewhereKeepsTheWindowOnTheLauncher) {
+    Fixture f;
+    LauncherFixture l;
+    FakeDevServer dev(*l.launcher);
+    StudioApp app(*f.host, f.measure, Theme{}, {}, l.launcher.get(), &dev);
+    app.frame({}, 0.016f);
+    std::string err;
+    ASSERT_TRUE(l.launcher->open((l.dir / "game.json").u8string(), err));   // e.g. POST /api/launcher/open
+    app.frame({}, 0.016f);
+    EXPECT_TRUE(app.showing_launcher());
+    EXPECT_EQ(find_text(app.draw_list(), "Counter"), nullptr);
+}
+
+TEST(StudioUiLauncher, TheIntakeShowsTheChecksAndWritesTheMissingFiles) {
+    Fixture f;
+    static std::atomic<int> n{0};
+    const fs::path dir = fs::temp_directory_path() / ("ergo-ui-intake-" + std::to_string(++n));
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir / "root");
+    std::ofstream(dir / "root" / "have.txt") << "x";
+    std::ofstream(dir / "game.json") << "{}";
+    const std::string root = (dir / "root").u8string();
+    project::LauncherDeps deps;
+    deps.probe = [root](const fs::path& source, std::string&) -> std::optional<project::ProjectRef> {
+        return project::ProjectRef{source.u8string(), "game", root, "cpp-ludiars", "game"};
+    };
+    deps.discover = [dir, root] {
+        return std::vector<project::ProjectRef>{{(dir / "game.json").u8string(), "game", root, "cpp-ludiars", "game"}};
+    };
+    deps.now = [] { return std::string("2026-12-13T10:00:00Z"); };
+    project::OpenProject open;
+    project::Launcher launcher(project::ProjectCatalog(dir / "recent_projects.json"), open, std::move(deps));
+    project::ProjectPlugins plugins(open, [] {
+        project::DomainSet set;
+        std::string err;
+        set.domains.push_back(*project::parse_domain(R"({"id":"game","intake":[
+          {"id":"have","title":"Have","any_of":["have.txt"],"make":"template","files":[{"path":"have.txt","text":"y"}]},
+          {"id":"make","title":"Make","any_of":["made.json"],"make":"template","files":[{"path":"made.json","text":"{}"}]},
+          {"id":"ai","title":"Remote","make":"ai","how":"Cc"}]})", "game.json", err));
+        return set;
+    }, {});
+    launcher.set_plugins(&plugins);
+    StudioApp app(*f.host, f.measure, Theme{}, {}, &launcher, nullptr);
+    app.set_viewport(1200, 900);
+    app.frame({}, 0.016f);
+    click_text(app, "インテーク");
+    app.frame({}, 0.016f);
+    EXPECT_NE(find_text(app.draw_list(), "Have"), nullptr);
+    EXPECT_NE(find_text(app.draw_list(), "ある"), nullptr);
+    EXPECT_NE(find_text(app.draw_list(), "作れる"), nullptr);
+    EXPECT_NE(find_text(app.draw_list(), "他のサービス"), nullptr);
+    click_text(app, "足りない分を作る");
+    app.frame({}, 0.016f);
+    EXPECT_TRUE(fs::exists(dir / "root" / "made.json"));
+    std::ifstream keep(dir / "root" / "have.txt");
+    std::string text((std::istreambuf_iterator<char>(keep)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(text, "x");   // an existing file stays as it is
+    EXPECT_EQ(find_text(app.draw_list(), "作れる"), nullptr);
 }

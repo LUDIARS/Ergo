@@ -2,8 +2,8 @@
 
 ## 概要
 
-Ergo 統合開発者ツール (`tools/ergo`) の組み込みプラグインの 1 つ。
-エンジン (ホストアプリ) が publish した `ergo_scene` のシーンをブラウザに
+Ergo 統合開発者ツール (`ergo_studio`、 `tools/studio`) の組み込みプラグインの 1 つ。
+エンジン (ホストアプリ) が publish した `ergo_scene` のシーンを Studio のタブに
 シーンツリーとして表示し、 選んだアクターのフィールドをインスペクタで編集
 する。 編集はフィールド単位の `patch` として **シーンを publish した
 エンジンにだけ**中継され、 エンジンが適用して publish し直した結果が UI に
@@ -16,21 +16,20 @@ Ergo 統合開発者ツール (`tools/ergo`) の組み込みプラグインの 1
 
 ## 設置場所
 
-- 実装: `tools/ergo/src/plugins/scene_editor/`
-  - `index.ts` — plugin definition (Hono routes + WS 中継)
-  - `protocol.ts` — wire protocol の型
-  - `parse_scene.ts` — エンジンの `Scene::to_json()` → UI 用 `SceneInfo` 変換 (純関数)
-  - `ui/index.html` / `ui/styles.css` / `ui/app.js` — UI 本体 (ES module)
-  - `ui/rotation.js` — オイラー角 (度) ↔ クォータニオン変換
-- 登録: `tools/ergo/src/core/registry.ts` の `PLUGIN_FACTORIES`
-- テスト: `tools/ergo/tests/plugins/scene_editor/`
-  (`parse_scene` / `relay` / `rotation`)
+- 実装: `tools/studio/plugins/scene_editor/`
+  - `scene_editor_plugin.{h,cpp}` — プラグイン本体 (HTTP ルート + WS 中継)。
+    タブ用の in-process API (`scenes()` / `patch()` / `revision()`) も持つ
+  - `scene_info.{h,cpp}` — wire protocol の型 (`SceneInfo`)
+  - `parse_scene.{h,cpp}` — エンジンの `Scene::to_json()` → UI 用 `SceneInfo` 変換 (純関数)
+- 登録: `tools/studio/builtin_plugins.cpp`
+- テスト: `tests/studio/test_studio_scene_editor.cpp` (ctest)
+- 旧 `tools/ergo/src/plugins/scene_editor/` (TypeScript + ブラウザ UI) は 2026-11-06 に削除
 
 ## URL
 
 | URL | 役割 |
 |---|---|
-| `http://localhost:5170/scene_editor/` | UI |
+| (Studio の `scene_editor` タブ) | UI |
 | `http://localhost:5170/scene_editor/api/scenes` | 現在保持しているシーン (`SceneInfo[]`) |
 | `http://localhost:5170/scene_editor/api/health` | プラグインヘルス (`scenes` / `clients`) |
 | `ws://localhost:5170/scene_editor/ws` | エンジン / UI 共通の WS 入口 |
@@ -69,6 +68,23 @@ Ergo 統合開発者ツール (`tools/ergo`) の組み込みプラグインの 1
   "field": "transform.pos", "value": [1, 2, 3] }
 ```
 
+構造の編集 (所有エンジンへ中継。エンジンが適用して publish し直す):
+
+```json
+{ "op": "actor_add", "scene_id": "stage_01", "actor_id": "lamp",
+  "actor": { "name": "Lamp", "type": "Actor", "parent": "crate" } }
+{ "op": "actor_remove", "scene_id": "stage_01", "actor_id": "lamp" }
+{ "op": "actor_duplicate", "scene_id": "stage_01", "actor_id": "crate", "new_id": "crate_copy" }
+{ "op": "save", "scene_id": "stage_01" }
+```
+
+- `actor_add`: id が使われている・親がシーンに無いときは拒否 (publish し直すだけ)
+- `actor_remove`: 子はルートに移る
+- `actor_duplicate`: そのアクター自身のフィールドだけを複製し (子は複製しない)、元の直後に置く。
+  名前に " copy" を付ける
+- `save`: エンジンがホストの決めたファイル (`EditorLink::set_scene_file`) に書く。エディタは
+  パスを送らない
+
 ### サーバ → UI
 
 ```json
@@ -84,7 +100,12 @@ Ergo 統合開発者ツール (`tools/ergo`) の組み込みプラグインの 1
 { "op": "scene_removed", "id": "stage_01" }
 ```
 
-`SceneInfo` は `protocol.ts` の型。 アクターごとに `id` / `name` / `type` /
+```json
+{ "op": "saved", "id": "stage_01", "ok": false, "error": "..." }
+```
+(保存の結果。エンジンから届いたものを中継する。シーンの所有エンジン以外からの `saved` は捨てる)
+
+`SceneInfo` は `scene_info.h` の型。 アクターごとに `id` / `name` / `type` /
 `parent` (ルートは `""`) / `transform` (`pos` / `rot` = `[x, y, z, w]` /
 `scale`) / `visual` / `instanceOf` / `overrides` / `vars` / `components` を
 持つ。 `vars[].value`・`overrides[].value`・`components[].props` の値は
@@ -92,8 +113,8 @@ Ergo 統合開発者ツール (`tools/ergo`) の組み込みプラグインの 1
 
 ### サーバ → エンジン
 
-UI の `patch` を、 `scene_id` のシーンを publish したエンジン接続にだけ
-そのまま転送する。 該当シーンが無ければ捨てる。
+UI の `patch` と構造の編集を、 `scene_id` のシーンを publish したエンジン接続にだけ
+転送する。 該当シーンが無ければ捨てる。
 
 ## フィールドパス
 
@@ -116,11 +137,19 @@ UI の `patch` を、 `scene_id` のシーンを publish したエンジン接�
   表せない数値 (`1e400` など) も拒否され、 エンジンが変更前のシーンを
   publish し直す
 
+## タブ (`tools/studio/views/scene_editor_view.cpp`)
+
+- シーンの一覧 (エンジン名とアクター数)、選んだシーンのアクターの木 (子は字下げ)。
+- 選んだアクターの 名前 / 親 / 位置 / 拡大 の欄と「反映」(4 つのパッチ。位置と拡大は数を 3 つ)。
+  欄は選び直したときだけ埋め直すので、編集中にエンジンが publish し直しても上書きされない。
+- 「追加」(新しい id と名前、選んでいるアクターの子にする。使われている id はその場で断る)、
+  「複製」(`<id>_copy`、`_copy2`… の空いている id)、「削除」、シーンの「保存」(手元の画面だけ) と結果。
+
 ## ライフサイクル
 
 1. エンジンが接続して `hello` (role `engine`) を送り、 続けて publish 済みの
    全シーンを `scene` で送る。 `ergo_scene_link` は **接続が確立するたびに**
-   これを自動で行うので、 `tools/ergo` を再起動してもホスト側の作業は不要
+   これを自動で行うので、 `ergo_studio` を再起動してもホスト側の作業は不要
 2. UI が接続して `hello` (role `ui`) を送ると、 保持中の全シーンを `scenes`
    で受け取る。 以後 `scene_update` / `scene_removed` を受け取る
 3. UI の `patch` は所有エンジンへ転送される。 `ergo_scene_link` はそれを
@@ -132,10 +161,31 @@ UI の `patch` を、 `scene_id` のシーンを publish したエンジン接�
 
 ## 既知の制限
 
-- アクターの追加・削除・複製、 ギズモ、 3D ビューポート、 UI からの保存は
-  未対応 (シーンツリー + インスペクタのみ)
-- カメラとポストプロセスは表示も編集もしない
-- `scene_update` を受けるたびにインスペクタを描き直すため、 編集中の
-  入力欄は別のエンジン更新で上書きされることがある
+- ギズモは未対応 (位置・拡大は数の欄で入れる)。回転は Studio のタブでは編集しない
+  (`transform.rot` のパッチ自体は受け付ける)
+- シーンカメラからの映像を表示する。カメラとポストプロセスの編集は未対応
 - 同じシーン id を 2 つのエンジンが publish すると、 後から送った方が所有者
   になる
+
+### シーンカメラの軽量表示（Web）
+
+ホストは編集用メッシュの頂点を親階層まで適用したワールド座標に変換し、三頂点一組で `set_editor_preview_mesh(actor, vertices)` に渡す。形状やカメラを編集したときは `EditorLink::publish(scene)` で再配信する。空の頂点列はその Actor のプレビューを削除する。ホストはゲームモデルから編集用の詳細度を選ぶ。Web 側の描画上限は一シーン当たり三十万頂点。
+
+既存のシーンスナップショットに `cameraMatrices`（列優先のビュー行列とアスペクト比 1 の射影行列）を添える。Studio は既存の同一オリジンのシーン配信から受け取る。`/web/` のゲーム画面でシーンを選ぶと、WebGL 2 が深度テスト付きで形状を描画する。ライトの強さを動かすと GPU の均一変数だけを書き換える。ゲーム時間を進めず、シーンを再配信する必要もない。実シェーダの結果はホストの描画経路で別に確認する。
+
+### Praeforma とシーンビューの同期
+
+Pf がシーン名、シーンの説明、関連仕様の正本を持つ。ゲームは編集用形状、カメラ、実行状態を配信する。Web 版とネイティブ版は同じ Studio API から Pf のシーン一覧と仕様を読み込む。ゲームが未接続でも、Pf のシーンを選び、仕様の版、本文、受け入れ条件を確認できる。
+
+開くゲームの Studio プロフィールに対象プロジェクトの `praeformaProjectId` を指定する。ゲームが配信するシーン ID が Pf の layout ID と異なる場合だけ、次のように対応を宣言する。
+
+```json
+{
+  "praeformaProjectId": "<Pf project ID>",
+  "praeformaScenes": {
+    "sample-game": { "lobby": "<Pf layout ID>" }
+  }
+}
+```
+
+Studio は Excubitor の topology で Praeforma の接続先を解決し、選択中のプロジェクトの `scene-map` と `specs/{id}` を GET する。資格情報の転送や Pf への書き込みは行わない。シーンビューを開いている間は約 30 秒ごとに更新し、手動更新もできる。プロジェクト未設定、Pf の通信エラー、シーンが空、ゲーム未接続はそれぞれ画面に表示する。

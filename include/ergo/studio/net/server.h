@@ -60,6 +60,8 @@ struct ServerConfig {
     /// browser, a few engine links per plugin) stay far below; more are
     /// answered 503 and closed.
     std::size_t max_connections = 64;
+    /// Names answered through Cloudflare Access (request_guard.h); empty = loopback names only.
+    std::vector<std::string> public_hosts = {};
 };
 
 using LogFn = std::function<void(const std::string& level, const std::string& msg)>;

@@ -12,7 +12,7 @@ load/save、 フィールド単位のパッチ適用、 カメラ行列、 複�
 と `ergo_actor` / `ergo_bind` への結線は **ホスト側の責務で、 現時点では
 未実装 (将来)**。 `ergo_scene` はそれらに依存しない。
 
-ライブ編集は `tools/ergo` の `scene_editor` プラグイン
+ライブ編集は `ergo_studio` の `scene_editor` プラグイン
 ([`spec/feature/tool/scene_editor.md`](../tool/scene_editor.md)) で行う。
 エンジン側のクライアントは別ターゲット `ergo_scene_link`
 (`include/ergo/scene/editor_link.h`) で、 シーンを publish し、 エディタから
@@ -136,6 +136,11 @@ float[16] を返す。 入力からカメラを動かす `update` は持たな�
   スレッド)。 `poll(SceneGraph&)` / `poll(Scene&)` がホストのスレッドで
   `apply_patch` を適用し、 **触れたシーンを毎回 publish し直す** (パッチが
   拒否された場合も。 UI 側の値がエンジンの実際の値に戻る)
+- 構造の編集も同じキューで受ける: `actor_add` (`add_actor`。親は同じシーンにあること)、
+  `actor_remove` (`remove_actor`。子はルートに移る)、`actor_duplicate` (`duplicate_actor`:
+  自分のフィールドだけを `new_id` で直後に複製し、名前に " copy" を付ける)、`save`
+- `set_scene_file(id, path)` — エディタの「保存」で書くファイル (`Scene::save`)。ホストが決め、
+  エディタはパスを指定しない。未設定のシーンの保存は断り、結果を `{op:"saved", id, ok, error}` で返す
 - `set_transport(hook)` / `receive(frame)` でソケットを差し替えられる
   (テスト用、 または独自トランスポートを持つホスト用)
 

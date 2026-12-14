@@ -8,6 +8,8 @@
 #include "ergo/scene/scene.h"
 
 #include <atomic>
+#include <cstdio>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <thread>
@@ -290,4 +292,75 @@ TEST(SceneEditorLink, ConnectRefusedWhileTransportInstalled) {
     EXPECT_FALSE(link.connect("", 5170));
     EXPECT_FALSE(link.connect("127.0.0.1", 0));
     link.disconnect();
+}
+
+// ---- structural edits (add / remove / duplicate / save) ----
+
+TEST(SceneEditorLink, StructuralEditsAreAppliedOnPollAndRepublished) {
+    EditorLink link;
+    Wire w;
+    auto s = make_scene("a");
+    link.publish(*s);
+    link.set_transport(w.hook());
+    w.frames.clear();
+    EXPECT_TRUE(link.receive(R"({"op":"actor_add","scene_id":"a","actor_id":"box","actor":{"name":"Box","parent":"crate"}})"));
+    EXPECT_TRUE(link.receive(R"({"op":"actor_duplicate","scene_id":"a","actor_id":"crate","new_id":"crate_copy"})"));
+    EXPECT_TRUE(link.receive(R"({"op":"actor_remove","scene_id":"a","actor_id":"lamp"})"));
+    // Refused while queuing: a missing id, a missing actor spec, an unknown op.
+    EXPECT_FALSE(link.receive(R"({"op":"actor_add","scene_id":"a","actor":{}})"));
+    EXPECT_FALSE(link.receive(R"({"op":"actor_add","scene_id":"a","actor_id":"x"})"));
+    EXPECT_FALSE(link.receive(R"({"op":"actor_duplicate","scene_id":"a","actor_id":"crate"})"));
+    EXPECT_FALSE(link.receive(R"({"op":"rename_scene","scene_id":"a"})"));
+    EXPECT_EQ(link.poll(*s), 3u);
+
+    ASSERT_NE(s->find_actor("box"), nullptr);
+    EXPECT_EQ(s->find_actor("box")->name, "Box");
+    EXPECT_EQ(s->find_actor("box")->parent, "crate");
+    ASSERT_NE(s->find_actor("crate_copy"), nullptr);
+    EXPECT_EQ(s->find_actor("crate_copy")->name, "Crate copy");
+    EXPECT_FLOAT_EQ(s->find_actor("crate_copy")->transform.position.y, 2.0f);
+    EXPECT_EQ(s->find_actor("lamp"), nullptr);
+    ASSERT_EQ(w.frames.size(), 1u);   // one re-publish for the touched scene
+    EXPECT_EQ(Wire::op(w.at(0)), "scene");
+    EXPECT_NE(Wire::scene_of(w.at(0))->find_actor("box"), nullptr);
+
+    // Rejected on poll: an id that is taken, a parent that is not in the scene.
+    w.frames.clear();
+    link.receive(R"({"op":"actor_add","scene_id":"a","actor_id":"box","actor":{}})");
+    link.receive(R"({"op":"actor_add","scene_id":"a","actor_id":"y","actor":{"parent":"nobody"}})");
+    link.receive(R"({"op":"actor_duplicate","scene_id":"a","actor_id":"crate","new_id":"box"})");
+    EXPECT_EQ(link.poll(*s), 0u);
+    EXPECT_EQ(s->find_actor("y"), nullptr);
+    EXPECT_EQ(w.frames.size(), 1u);   // still re-published, so the editor snaps back
+}
+
+TEST(SceneEditorLink, SaveWritesTheFileTheHostSetAndAnswers) {
+    EditorLink link;
+    Wire w;
+    auto s = make_scene("a");
+    link.publish(*s);
+    link.set_transport(w.hook());
+
+    w.frames.clear();
+    EXPECT_TRUE(link.receive(R"({"op":"save","scene_id":"a"})"));
+    EXPECT_EQ(link.poll(*s), 0u);   // no file: refused
+    ASSERT_EQ(w.frames.size(), 2u);
+    EXPECT_EQ(Wire::op(w.at(1)), "saved");
+    EXPECT_EQ(Wire::str(w.at(1), "id"), "a");
+    EXPECT_FALSE(w.at(1).find("ok")->as_bool());
+    EXPECT_NE(Wire::str(w.at(1), "error").find("set_scene_file"), std::string::npos);
+
+    const std::string path = (std::filesystem::temp_directory_path() / "ergo_editor_link_save.json").string();
+    std::remove(path.c_str());
+    link.set_scene_file("a", path);
+    link.receive(R"({"op":"actor_add","scene_id":"a","actor_id":"box","actor":{}})");
+    link.receive(R"({"op":"save","scene_id":"a"})");
+    w.frames.clear();
+    EXPECT_EQ(link.poll(*s), 2u);
+    ASSERT_EQ(w.frames.size(), 2u);
+    EXPECT_TRUE(w.at(1).find("ok")->as_bool());
+    auto saved = Scene::load_file(path);
+    ASSERT_NE(saved, nullptr);
+    EXPECT_NE(saved->find_actor("box"), nullptr);   // saved after the add, in arrival order
+    std::remove(path.c_str());
 }
