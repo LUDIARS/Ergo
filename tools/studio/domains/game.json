@@ -2,6 +2,6 @@
   "id": "game",
   "title": "ゲーム開発",
   "extends": ["base"],
-  "plugins": ["assets", "asset_import", "play", "tuning", "particle", "vfx-suggest", "vfx-breed", "scene_editor",
+  "plugins": ["assets", "asset_import", "play", "tuning", "particle", "vfx-suggest", "vfx-breed", "sfx_lab", "scene_editor",
               "services", "git", "ui_layout", "profile"]
 }
