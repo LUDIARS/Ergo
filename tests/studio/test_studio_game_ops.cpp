@@ -37,18 +37,24 @@ ProfileEnvFn env_with(const std::string& name, const std::string& value) {
 } // namespace
 
 TEST(GameOpsProfiles, ReadsServicesTuningAndGitRelativeToTheRoot) {
+    // An absolute folder on this platform ("D:/..." is relative outside Windows).
+#ifdef _WIN32
+    const std::string base = "D:/LUDIARS";
+#else
+    const std::string base = "/srv/LUDIARS";
+#endif
     std::string err;
     const auto p = parse_workspace_profile(
         R"({"name":"amicii","root":"${LUDIARS_ROOT}/Amicii","services":["amicii-server"],
             "tuning":{"amicii-server":"games/september/balance/versions"},"git":["."]})",
-        "C:/packs/amicii.studio.json", env_with("LUDIARS_ROOT", "D:/LUDIARS"), err);
+        base + "/packs/amicii.studio.json", env_with("LUDIARS_ROOT", base), err);
     ASSERT_TRUE(p.has_value());
     EXPECT_EQ(p->name, "amicii");
-    EXPECT_EQ(p->root, fs::path("D:/LUDIARS/Amicii").lexically_normal());
+    EXPECT_EQ(p->root, fs::path(base + "/Amicii").lexically_normal());
     ASSERT_EQ(p->services.size(), 1u);
-    EXPECT_EQ(p->tuning.at("amicii-server"), fs::path("D:/LUDIARS/Amicii/games/september/balance/versions").lexically_normal());
+    EXPECT_EQ(p->tuning.at("amicii-server"), fs::path(base + "/Amicii/games/september/balance/versions").lexically_normal());
     ASSERT_EQ(p->git.size(), 1u);
-    EXPECT_EQ(p->git[0], fs::path("D:/LUDIARS/Amicii").lexically_normal());
+    EXPECT_EQ(p->git[0], fs::path(base + "/Amicii").lexically_normal());
 }
 
 TEST(GameOpsProfiles, AnUnsetVariableMakesTheProfileUnusable) {
