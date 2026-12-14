@@ -130,7 +130,10 @@ void StudioApp::rebuild() {
         active_ = game_scene_tab(host_);
         rebuild_launcher(root);
     }
-    else rebuild_tabs(root);
+    else {
+        active_ = shown_tab(host_, active_);   // the open project's set may have dropped this tab
+        rebuild_tabs(root);
+    }
     bind_handlers(std::move(doc));
 }
 

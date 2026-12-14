@@ -3,7 +3,7 @@
 /// (spec/feature/tool/ergo.md "Web サーバ"). Only what is written here
 /// arrives; anything else is answered 404 before any handler runs:
 ///   the Studio's own routes, one row each (a Portus route table:
-///     GET /api/health, /api/plugins, /api/launcher/projects,
+///     GET /api/health, /api/plugins, /api/launcher/projects, /api/launcher/domains,
 ///     POST /api/launcher/open|close|add|remove,
 ///     GET /shell, /shell/index.html, /shell/tela.js, /shell/shell.js), and
 ///   the subtree /<id> and /<id>/... of every mounted plugin (its own table).

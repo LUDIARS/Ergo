@@ -122,6 +122,7 @@ void StudioDeclaration::rebuild() {
         active_ = ui::game_scene_tab(host_);
         select_scene_on_open_ = false;
     }
+    active_ = ui::shown_tab(host_, active_);   // the open project's set may have dropped this tab
 
     ui::ViewNode tabs;
     {

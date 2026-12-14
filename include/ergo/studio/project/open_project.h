@@ -8,6 +8,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace ergo::studio::project {
 
@@ -16,7 +17,8 @@ struct ProjectRef {
     std::string name;
     std::string root;
     std::string style;    ///< project_style.h name ("" = unknown)
-    std::string domain;   ///< the profile's "domain" (free text: lesson, game, cglive, industrial, ...; "" = none)
+    std::string domain;   ///< the profile's "domain" (domain.h: lesson, game, cglive, ...; "" = none)
+    std::vector<std::string> plugins;   ///< the profile's "plugins" ids, added to the domain's set
 };
 
 class OpenProject {

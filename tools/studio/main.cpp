@@ -16,6 +16,7 @@
 #include "ergo/studio/host/plugin_host.h"
 #include "ergo/studio/net/server.h"
 #include "ergo/studio/project/dev_server.h"
+#include "ergo/studio/project/project_plugins.h"
 #include "ergo/studio/project/launcher.h"
 #include "ergo/studio/project/launcher_routes.h"
 #include "ergo/studio/web/web_server.h"
@@ -177,6 +178,15 @@ int main(int argc, char** argv) {
         return 1;
     }
     host::PluginHost plugins(std::move(loaded), &log_line);
+    // The open project's domain picks the plugins it uses (spec/feature/tool/domains.md); the domain
+    // files are read again on each open.
+    std::vector<std::string> loaded_ids;
+    for (auto* p : plugins.plugins()) loaded_ids.push_back(p->info().id);
+    const auto domain_folders = project::studio_domain_folders(exe_dir(), home, pack_dirs);
+    const auto project_plugins = std::make_shared<project::ProjectPlugins>(
+        open_project, [domain_folders] { return project::load_domains(domain_folders); }, loaded_ids);
+    for (const auto& e : project_plugins->domains().errors) log_line("warn", "[ergo] domain " + e);
+    plugins.set_selection(project_plugins);
     views::ViewRegistry views(&plugins);   // native tabs; outlives every screen
 
     // The remote dev server: started from the launcher (or at once, see below). The server is made
@@ -209,7 +219,7 @@ int main(int argc, char** argv) {
     net::IHttpHandler& http_handler = plugins;
     net::IWsAcceptor&  ws_acceptor  = plugins;
 #endif
-    project::LauncherRoutes launcher_routes(launcher, http_handler);   // /api/launcher/*
+    project::LauncherRoutes launcher_routes(launcher, http_handler, project_plugins.get());   // /api/launcher/*
 
     std::vector<std::string> plugin_ids;
     for (auto* p : plugins.plugins()) plugin_ids.push_back(p->info().id);

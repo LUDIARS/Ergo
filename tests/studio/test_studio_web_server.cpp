@@ -125,8 +125,8 @@ web::WebServerConfig loopback_config() {
 
 TEST(StudioWebRoutes, OnlyTheTableReachesAHandler) {
     Pipeline p;
-    for (const char* path : {"/api/health", "/api/plugins", "/api/launcher/projects", "/shell/", "/shell/tela.js",
-                             "/variable/api/vars", "/assets"}) {
+    for (const char* path : {"/api/health", "/api/plugins", "/api/launcher/projects", "/api/launcher/domains",
+                             "/shell/", "/shell/tela.js", "/variable/api/vars", "/assets"}) {
         auto r = request("GET", path, "127.0.0.1:5170");
         EXPECT_EQ(p.pipeline.answer(r).status, 200);
     }
@@ -136,7 +136,7 @@ TEST(StudioWebRoutes, OnlyTheTableReachesAHandler) {
         auto r = request(method, path, "127.0.0.1:5170");
         EXPECT_EQ(p.pipeline.answer(r).status, 404);
     }
-    EXPECT_EQ(p.http.calls.load(), 7);
+    EXPECT_EQ(p.http.calls.load(), 8);
 }
 
 TEST(StudioWebRoutes, TheRemoteGateRefusesLoopbackOnlyOperations) {

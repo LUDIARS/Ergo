@@ -1242,10 +1242,12 @@ if(ERGO_BUILD_STUDIO)
     # no sockets; spec/plan/2026-11-23-studio-launcher-and-devserver.md, A / B)
     add_library(ergo_studio_project STATIC
         src/studio/project/dev_server.cpp
+        src/studio/project/domain.cpp
         src/studio/project/launcher.cpp
         src/studio/project/launcher_routes.cpp
         src/studio/project/open_project.cpp
         src/studio/project/project_catalog.cpp
+        src/studio/project/project_plugins.cpp
         src/studio/project/project_style.cpp
         src/studio/project/recent_projects.cpp
     )
@@ -1261,6 +1263,15 @@ if(ERGO_BUILD_STUDIO)
             target_compile_options(test_studio_project PRIVATE /utf-8)
         endif()
         add_test(NAME test_studio_project COMMAND test_studio_project)
+        # Domains and the open project's plugin set (spec/feature/tool/domains.md).
+        add_executable(test_studio_domains tests/studio/test_studio_domains.cpp)
+        target_link_libraries(test_studio_domains PRIVATE ergo_studio_project ergo_studio_host ergo_gtest_main)
+        target_compile_definitions(test_studio_domains PRIVATE
+            ERGO_STUDIO_DOMAINS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tools/studio/domains")
+        if(MSVC)
+            target_compile_options(test_studio_domains PRIVATE /utf-8)
+        endif()
+        add_test(NAME test_studio_domains COMMAND test_studio_domains)
     endif()
 
     # ergo_studio_web : the Studio's web server on Portus C++ — two gates (local / remote), the route
@@ -2760,6 +2771,10 @@ if(ERGO_BUILD_STUDIO AND TARGET ergo_studio_plugins AND TARGET ergo_studio_views
     if(MSVC)
         target_compile_options(ergo_studio PRIVATE /utf-8)
     endif()
+    # The shipped domains (spec/feature/tool/domains.md): <exe dir>/domains/*.json.
+    add_custom_command(TARGET ergo_studio POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/tools/studio/domains"
+                "${ERGO_STUDIO_OUT}/domains")
     # SDK for external packs (built at install time against plugin_abi.h, design J6).
     add_custom_command(TARGET ergo_studio POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "${ERGO_STUDIO_OUT}/sdk/include/ergo/studio"

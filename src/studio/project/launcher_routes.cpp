@@ -25,7 +25,8 @@ net::HttpResponse ok() { return net::HttpResponse::json(200, "{\"ok\":true}"); }
 
 } // namespace
 
-LauncherRoutes::LauncherRoutes(Launcher& launcher, net::IHttpHandler& next) : launcher_(launcher), next_(next) {}
+LauncherRoutes::LauncherRoutes(Launcher& launcher, net::IHttpHandler& next, const ProjectPlugins* plugins)
+    : launcher_(launcher), next_(next), plugins_(plugins) {}
 
 net::HttpResponse LauncherRoutes::handle(const net::HttpRequest& req) {
     if (req.path.rfind(kPrefix, 0) != 0) return next_.handle(req);
@@ -33,6 +34,11 @@ net::HttpResponse LauncherRoutes::handle(const net::HttpRequest& req) {
     if (what == "projects") {
         if (req.method != "GET") return fail(405, "method not allowed");
         return list();
+    }
+    if (what == "domains") {
+        if (req.method != "GET") return fail(405, "method not allowed");
+        if (plugins_ == nullptr) return fail(404, "not found");
+        return domains();
     }
     if (what != "open" && what != "close" && what != "add" && what != "remove") return fail(404, "not found");
     if (req.method != "POST") return fail(405, "method not allowed");
@@ -63,12 +69,37 @@ net::HttpResponse LauncherRoutes::list() const {
         open.set("root", str(current->root));
         open.set("style", str(current->style));
         open.set("domain", str(current->domain));
+        if (plugins_ != nullptr) open.set("plugins", plan_json(plugins_->plan()));
         out.set("open", std::move(open));
     } else {
         out.set("open", jsonm::JsonValue::make_null());
     }
     out.set("projects", std::move(rows));
     out.set("notice", str(launcher_.notice()));
+    return net::HttpResponse::json(200, jsonm::serialize(out));
+}
+
+net::HttpResponse LauncherRoutes::domains() const {
+    const DomainSet set = plugins_->domains();
+    jsonm::JsonValue list = jsonm::JsonValue::make_array();
+    for (const DomainDefinition& d : set.domains) {
+        jsonm::JsonValue item = jsonm::JsonValue::make_object();
+        item.set("id", str(d.id));
+        item.set("title", str(d.title));
+        jsonm::JsonValue extends = jsonm::JsonValue::make_array();
+        for (const auto& e : d.extends) extends.push(str(e));
+        item.set("extends", std::move(extends));
+        jsonm::JsonValue ids = jsonm::JsonValue::make_array();
+        for (const auto& p : d.plugins) ids.push(str(p));
+        item.set("plugins", std::move(ids));
+        item.set("source", str(d.source.u8string()));
+        list.push(std::move(item));
+    }
+    jsonm::JsonValue errors = jsonm::JsonValue::make_array();
+    for (const auto& e : set.errors) errors.push(str(e));
+    jsonm::JsonValue out = jsonm::JsonValue::make_object();
+    out.set("domains", std::move(list));
+    out.set("errors", std::move(errors));
     return net::HttpResponse::json(200, jsonm::serialize(out));
 }
 
