@@ -22,6 +22,9 @@ struct LauncherInput {
     std::string error;      ///< the last failed operation ("" = none)
     std::string selected_source;
     bool reduced_motion{};
+    std::string intake_source;   ///< the row whose intake is shown ("" = none)
+    bool        intake_preview{};   ///< show the files the intake would write
+    std::string intake_result;   ///< what the last "足りない分を作る" did
 };
 
 /// Who looks at the launcher.
@@ -33,7 +36,10 @@ struct LauncherScreen {
     project::IDevServerControl* devserver = nullptr;
 };
 
-/// The project list: one panel per row, then "add by path" (local screens).
+/// The project list: one panel per row, then "add by path" (local screens). With the launcher's
+/// plugin set (Launcher::plugins) a row shows "インテーク": the checks of its domain
+/// (spec/feature/tool/intake.md) as ある / 作れる / 足りない, and on a local screen
+/// "足りない分を作る" writes the deterministic files.
 /// `changed` runs after every operation (the caller rebuilds).
 void build_launcher(ViewBuilder& b, project::Launcher& launcher, LauncherInput& input, const LauncherScreen& screen,
                     const std::function<void()>& changed);

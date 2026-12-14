@@ -64,6 +64,36 @@ TEST(GameOpsProfiles, AnUnsetVariableMakesTheProfileUnusable) {
     EXPECT_NE(err.find("NOPE"), std::string::npos);
 }
 
+TEST(GameOpsProfiles, ReadsThePluginsAddedToTheDomain) {
+    std::string err;
+    const auto p = parse_workspace_profile(
+        R"({"domain":"game","plugins":["particle",{"id":"ludiars/acstage","source":"LUDIARS/AdventureCube:studio_pack@main"},
+            "particle"]})",
+        "a.json", env_with("X", "1"), err);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_EQ(p->domain, "game");
+    ASSERT_EQ(p->plugins.size(), 2u);   // a repeated id is read once
+    EXPECT_EQ(p->plugins[0].id, "particle");
+    EXPECT_EQ(p->plugins[0].source, "");
+    EXPECT_EQ(p->plugins[1].id, "ludiars/acstage");
+    EXPECT_EQ(p->plugins[1].source, "LUDIARS/AdventureCube:studio_pack@main");
+
+    EXPECT_FALSE(parse_workspace_profile(R"({"plugins":"particle"})", "a.json", env_with("X", "1"), err).has_value());
+    EXPECT_FALSE(parse_workspace_profile(R"({"plugins":[{"source":"a"}]})", "a.json", env_with("X", "1"), err).has_value());
+    EXPECT_FALSE(parse_workspace_profile(R"({"plugins":[{"id":"a","source":1}]})", "a.json", env_with("X", "1"), err)
+                     .has_value());
+}
+
+TEST(GameOpsProfiles, ReadsTheDataTableFiles) {
+    std::string err;
+    const auto p = parse_workspace_profile(R"({"root":"/r","tables":{"particle.effects":"data/fx.jsonl"}})", "/r/a.json",
+                                           env_with("X", "1"), err);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_TRUE(p->tables.at("particle.effects") == (fs::path("/r") / "data/fx.jsonl").lexically_normal());
+    EXPECT_FALSE(parse_workspace_profile(R"({"tables":["x"]})", "a.json", env_with("X", "1"), err).has_value());
+    EXPECT_FALSE(parse_workspace_profile(R"({"tables":{"a":""}})", "a.json", env_with("X", "1"), err).has_value());
+}
+
 TEST(GameOpsProfiles, LoadsFromHomeAndPluginFolders) {
     const fs::path home = fresh_dir("home"), packs = fresh_dir("packs");
     fs::create_directories(home / "profiles");

@@ -1197,6 +1197,7 @@ if(ERGO_BUILD_STUDIO)
     # ergo_studio_host : plugin contract, loading, health, request routing (no GPU)
     add_library(ergo_studio_host STATIC
         src/studio/host/abi_plugin.cpp
+        src/studio/host/data_table.cpp
         src/studio/host/dynamic_library.cpp
         src/studio/host/external_loader.cpp
         src/studio/host/health_report.cpp
@@ -1242,10 +1243,13 @@ if(ERGO_BUILD_STUDIO)
     # no sockets; spec/plan/2026-11-23-studio-launcher-and-devserver.md, A / B)
     add_library(ergo_studio_project STATIC
         src/studio/project/dev_server.cpp
+        src/studio/project/domain.cpp
+        src/studio/project/intake.cpp
         src/studio/project/launcher.cpp
         src/studio/project/launcher_routes.cpp
         src/studio/project/open_project.cpp
         src/studio/project/project_catalog.cpp
+        src/studio/project/project_plugins.cpp
         src/studio/project/project_style.cpp
         src/studio/project/recent_projects.cpp
     )
@@ -1261,6 +1265,15 @@ if(ERGO_BUILD_STUDIO)
             target_compile_options(test_studio_project PRIVATE /utf-8)
         endif()
         add_test(NAME test_studio_project COMMAND test_studio_project)
+        # Domains and the open project's plugin set (spec/feature/tool/domains.md).
+        add_executable(test_studio_domains tests/studio/test_studio_domains.cpp)
+        target_link_libraries(test_studio_domains PRIVATE ergo_studio_project ergo_studio_host ergo_gtest_main)
+        target_compile_definitions(test_studio_domains PRIVATE
+            ERGO_STUDIO_DOMAINS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tools/studio/domains")
+        if(MSVC)
+            target_compile_options(test_studio_domains PRIVATE /utf-8)
+        endif()
+        add_test(NAME test_studio_domains COMMAND test_studio_domains)
     endif()
 
     # ergo_studio_web : the Studio's web server on Portus C++ — two gates (local / remote), the route
@@ -1492,6 +1505,7 @@ if(ERGO_BUILD_STUDIO)
         tools/studio/plugins/assets/asset_catalog.cpp
         tools/studio/plugins/assets/assets_plugin.cpp
         tools/studio/plugins/web/web_plugin.cpp
+        tools/studio/plugins/sfx_lab/sfx_lab_plugin.cpp
         tools/studio/plugins/play/play_message.cpp
         tools/studio/plugins/play/play_plugin.cpp
         tools/studio/plugins/play/play_target.cpp
@@ -1500,6 +1514,8 @@ if(ERGO_BUILD_STUDIO)
         tools/studio/plugins/git/git_ops.cpp
         tools/studio/plugins/git/git_plugin.cpp
         tools/studio/plugins/services/services_plugin.cpp
+        tools/studio/plugins/tables/table_store.cpp
+        tools/studio/plugins/tables/tables_plugin.cpp
         tools/studio/plugins/tuning/tuning_plugin.cpp
         tools/studio/plugins/tuning/tuning_store.cpp
         tools/studio/plugins/lookdev/lookdev_plugin.cpp
@@ -1530,6 +1546,11 @@ if(ERGO_BUILD_STUDIO)
     ergo_embed_text(ergo_studio_plugins ergo_web_scene_js tools/studio/plugins/web/page/scene.js)
     ergo_embed_text(ergo_studio_plugins ergo_web_app_js tools/studio/plugins/web/page/app.js)
     ergo_embed_text(ergo_studio_plugins ergo_web_style_css tools/studio/plugins/web/page/style.css)
+    # The procedural sound effect lab (spec/feature/tool/sfx_lab.md) ships inside the executable too.
+    ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_index_html tools/studio/plugins/sfx_lab/page/index.html)
+    ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_dsp_js tools/studio/plugins/sfx_lab/page/dsp.js)
+    ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_app_js tools/studio/plugins/sfx_lab/page/app.js)
+    ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_lab_css tools/studio/plugins/sfx_lab/page/lab.css)
     target_link_libraries(ergo_studio_plugins PUBLIC ergo_studio_host ergo_studio_platform ergo_studio_project)
     if(TARGET ergo_studio_registry)
         target_sources(ergo_studio_plugins PRIVATE
@@ -1609,8 +1630,10 @@ if(ERGO_BUILD_STUDIO)
             tests/studio/test_studio_scene_editor.cpp
             tests/studio/test_studio_game_ops.cpp
             tests/studio/test_studio_web.cpp
+            tests/studio/test_studio_sfx_lab.cpp
             tests/studio/test_studio_play.cpp
             tests/studio/test_studio_profile_source.cpp
+            tests/studio/test_studio_tables.cpp
         )
         target_link_libraries(test_studio_plugins PRIVATE ergo_studio_plugins ergo_gtest_main)
         if(MSVC)
@@ -1643,6 +1666,7 @@ if(ERGO_BUILD_STUDIO)
             tools/studio/views/play_view.cpp
             tools/studio/views/plugin_api.cpp
             tools/studio/views/studio_view.cpp
+            tools/studio/views/tables_view.cpp
             tools/studio/views/thaleia_view.cpp
             tools/studio/views/vfx_suggest_view.cpp
             tools/studio/views/view_registry.cpp
@@ -2753,6 +2777,10 @@ if(ERGO_BUILD_STUDIO AND TARGET ergo_studio_plugins AND TARGET ergo_studio_views
     if(MSVC)
         target_compile_options(ergo_studio PRIVATE /utf-8)
     endif()
+    # The shipped domains (spec/feature/tool/domains.md): <exe dir>/domains/*.json.
+    add_custom_command(TARGET ergo_studio POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/tools/studio/domains"
+                "${ERGO_STUDIO_OUT}/domains")
     # SDK for external packs (built at install time against plugin_abi.h, design J6).
     add_custom_command(TARGET ergo_studio POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "${ERGO_STUDIO_OUT}/sdk/include/ergo/studio"

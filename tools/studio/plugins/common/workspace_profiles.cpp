@@ -124,6 +124,36 @@ std::optional<WorkspaceProfile> parse_workspace_profile(const std::string& text,
         }
         p.domain = domain->as_string();
     }
+    if (const JsonValue* list = field(*json, "plugins"); list != nullptr) {
+        if (!list->is_array()) {
+            err = "\"plugins\" must be an array";
+            return std::nullopt;
+        }
+        for (const auto& item : *list->a) {
+            ProfilePlugin entry;
+            if (item.is_string()) {
+                entry.id = item.as_string();
+            } else if (item.is_object()) {
+                const JsonValue* id     = field(item, "id");
+                const JsonValue* source = field(item, "source");
+                if (id != nullptr && id->is_string()) entry.id = id->as_string();
+                if (source != nullptr) {
+                    if (!source->is_string()) {
+                        err = "\"plugins\" entries' \"source\" must be a string";
+                        return std::nullopt;
+                    }
+                    entry.source = source->as_string();
+                }
+            }
+            if (entry.id.empty()) {
+                err = "\"plugins\" entries need an id (a string, or an object with \"id\")";
+                return std::nullopt;
+            }
+            const bool repeated = std::any_of(p.plugins.begin(), p.plugins.end(),
+                                              [&](const ProfilePlugin& x) { return x.id == entry.id; });
+            if (!repeated) p.plugins.push_back(std::move(entry));
+        }
+    }
     if (const JsonValue* list = field(*json, "services"); list != nullptr && list->is_array()) {
         for (const auto& item : *list->a) {
             if (item.is_string()) p.services.push_back(item.as_string());
@@ -135,6 +165,21 @@ std::optional<WorkspaceProfile> parse_workspace_profile(const std::string& text,
             const auto d = resolve(p.root, dir.as_string(), env, err);
             if (!d) return std::nullopt;
             p.tuning[app] = *d;
+        }
+    }
+    if (const JsonValue* map = field(*json, "tables"); map != nullptr) {
+        if (!map->is_object()) {
+            err = "\"tables\" must be an object (table id -> file)";
+            return std::nullopt;
+        }
+        for (const auto& [id, file] : *map->o) {
+            if (!file.is_string() || file.as_string().empty()) {
+                err = "\"tables\" entries must be nonempty file paths";
+                return std::nullopt;
+            }
+            const auto f = resolve(p.root, file.as_string(), env, err);
+            if (!f) return std::nullopt;
+            p.tables[id] = *f;
         }
     }
     if (const JsonValue* list = field(*json, "git"); list != nullptr && list->is_array()) {

@@ -52,9 +52,11 @@ Ergo ファミリーのプラグインで調整したデータアセット (エ�
 
 - 段 1 (ランチャー): 様式に加えて用途 (`domain`) をプロフィールから読んで表示 (判定・候補提示は後段でよい)。
 - 次段: 用途の定義ファイルとプラグインの組の適用 (開発サーバに載せるプラグインを用途で決める)。
+  → 実装済み (2026-12-13、[domains.md](../feature/tool/domains.md))。
 - その次: `IPluginDataTable` とテーブルの調整画面。tuning の版を一般化。particle / lookdev から対応。
+  → 実装済み (2026-12-13、[data-tables.md](../feature/tool/data-tables.md))。形式は JSON Lines に決めた。
 
 ## 未確定
 
 - 「Ergo ファミリー」の範囲 (Ergo 内蔵プラグインに加え、Pictor・Figmentum・Lapilli など外部ライブラリのプラグインを含めるか)。
-- データテーブルのテキスト形式 (JSON Lines / CSV)。
+- ~~データテーブルのテキスト形式 (JSON Lines / CSV)。~~ → JSON Lines (2026-12-13)。

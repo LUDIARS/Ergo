@@ -9,9 +9,11 @@
 
 #include <memory>
 #include <mutex>
+#include <vector>
 
 namespace ergo::studio::plugins::variable {
 class VariablePlugin;
+struct BoundVar;
 }
 
 namespace ergo::studio::app {
@@ -22,6 +24,8 @@ class GameVariableBridge final : public plugins::lesson::IGameVariables {
 public:
     std::optional<plugins::lesson::GameVariable> find(const std::string& name) const override;
     bool request_set(const std::string& name, const plugins::JsonValue& value) override;
+    /// Every variable the connected games bind now (empty without the plugin).
+    std::vector<plugins::variable::BoundVar> vars() const;
 
     /// `plugin` must stay alive until detach().
     void attach(plugins::variable::VariablePlugin* plugin);

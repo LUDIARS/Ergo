@@ -14,6 +14,8 @@ Image / Shape / NineSlice) を `uidoc.json` から読み込み、 毎フレー�
 
 レイアウトは auto-layout (横 / 縦、 gap・padding・主軸 / 交差軸の整列、 Fixed / Hug / Fill)
 と、 親が auto-layout でないときのピン留め (constraints) の 2 通り。
+Fill の軸も内容の大きさを自然な大きさとして測り、 Hug の親はそれを数える。 Hug の親の中の Fill の子は
+自然な大きさのまま置く (広げる余白が無いため。 以前は 0 につぶれ、 子の押下も届かなかった)。
 
 `ergo_ui` (SVG ラスタ + 9-slice の部品) と `ergo_ui_layout` (データ駆動のレイアウト +
 バインド) とは層が違う。 `ergo_ui_layout` はプリミティブの描画に本モジュールを使う側
