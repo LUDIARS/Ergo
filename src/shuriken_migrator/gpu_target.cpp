@@ -311,7 +311,7 @@ std::string EmitterDescriptorToJson(const ergo::gpu_particle::EmitterDescriptor&
     append_minmax(os, "rotation_over_lifetime", d.rotation_over_lifetime, f);
 
     // Over-life curves: 空 (キー無し) は「モジュール無効」を意味するので出力を
-    // 省略する。 消費側 (KS VfxCatalog::register_from_json / ks_export.ts) は
+    // 省略する。 消費側 (PrivateGame VfxCatalog::register_from_json / vfx_suggest の ks_export.cpp) は
     // キー欠落 = 効果なしとして扱う契約。
     if (!d.velocity_over_lifetime_x.empty() || !d.velocity_over_lifetime_y.empty() ||
         !d.velocity_over_lifetime_z.empty()) {
@@ -383,14 +383,10 @@ std::string EmitterDescriptorToJson(const ergo::gpu_particle::EmitterDescriptor&
 }
 
 std::string MigrateFileToGpuJson(const std::string& path, MigrationReport& report) {
-    std::ifstream f(path);
-    if (!f) {
-        report.Warn("file open failed: " + path);
-        return {};
-    }
-    std::stringstream ss; ss << f.rdbuf();
+    std::string yaml;
+    if (!ReadPrefabText(path, yaml, report)) return {};
     std::vector<ShurikenSource> systems;
-    if (!ParsePrefabYaml(ss.str(), systems, report)) return {};
+    if (!ParsePrefabYaml(yaml, systems, report)) return {};
 
     std::ostringstream out;
     out << "[";
@@ -405,14 +401,10 @@ std::string MigrateFileToGpuJson(const std::string& path, MigrationReport& repor
 }
 
 std::string MigrateFileToGpuTreeJson(const std::string& path, MigrationReport& report) {
-    std::ifstream f(path);
-    if (!f) {
-        report.Warn("file open failed: " + path);
-        return {};
-    }
-    std::stringstream ss; ss << f.rdbuf();
+    std::string yaml;
+    if (!ReadPrefabText(path, yaml, report)) return {};
     ShurikenNode root;
-    if (!ParsePrefabTree(ss.str(), root, report)) return {};
+    if (!ParsePrefabTree(yaml, root, report)) return {};
 
     std::vector<GpuEmitterNode> nodes;
     ConvertTreeToGpuEmitters(root, nodes, report);

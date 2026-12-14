@@ -4,9 +4,11 @@
 ///
 /// Default backend: **FMOD Core** (auto-detected at CMake configure time
 /// via `FMOD_SDK_DIR`). When FMOD is unavailable the build falls back
-/// transparently to **miniaudio** (fetched from a pinned upstream), and
-/// finally to a **Dummy** backend that just logs what would have played
-/// — hosts don't need any #ifdefs.
+/// transparently to a **Dummy** backend that just logs what would have
+/// played — hosts don't need any #ifdefs. **Sonus** is used only when the
+/// build selects it explicitly (`ERGO_AUDIO_BACKEND=sonus`), and so is
+/// **miniaudio** (`ERGO_AUDIO_BACKEND=miniaudio`, fetched, no SDK); the contract
+/// below is the same for every backend.
 ///
 /// Only one-shot playback is exposed right now. Streams / 3D / DSP
 /// chains / FMOD Studio events are intentionally left for later
@@ -25,9 +27,11 @@ constexpr SoundHandle INVALID_SOUND = 0;
 /// Which backend the linked library actually uses at runtime. Resolved
 /// at CMake configure time.
 enum class Backend : uint8_t {
-    Dummy     = 0,   ///< No real playback, logs events. Always available.
-    FMOD      = 1,   ///< FMOD Core 2.x (requires FMOD_SDK_DIR on the build).
-    MiniAudio = 2,   ///< miniaudio (fetched single-header, no SDK needed).
+    Dummy = 0,   ///< No real playback, logs events. Always available.
+    FMOD  = 1,   ///< FMOD Core 2.x (requires FMOD_SDK_DIR on the build).
+    Sonus = 2,   ///< LUDIARS Sonus (ERGO_AUDIO_BACKEND=sonus + ERGO_SONUS_DIR). WAV only;
+                 ///< settings in ergo/audio/sonus_options.h (spec/module/audio_sonus.md).
+    MiniAudio = 3,   ///< miniaudio (ERGO_AUDIO_BACKEND=miniaudio; fetched single header, no SDK).
 };
 
 class Engine {
@@ -55,8 +59,10 @@ public:
     /// `shutdown`. Returns 0 on failure.
     SoundHandle load_sound(const std::string& path);
 
-    /// メモリ上の float mono PCM からサウンドを作る (Figmentum 等の動的合成波形用)。
-    /// samples はコピーされ、呼び出し後に解放してよい。失敗/未初期化は 0。
+    /// A sound made from mono float PCM in memory (waveforms synthesized at run
+    /// time, e.g. by Figmentum). `samples` is copied: the caller may free it
+    /// after the call. Returns 0 when not initialized, on a null / empty
+    /// buffer or a sample rate <= 0, or when the backend cannot make it.
     SoundHandle load_sound_pcm(const float* samples, size_t sampleCount, int sampleRate);
 
     /// Release the underlying resource. Safe on INVALID_SOUND.

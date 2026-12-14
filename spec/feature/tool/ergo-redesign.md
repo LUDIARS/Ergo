@@ -1,8 +1,15 @@
 # Ergo Redesign — 宣言的 UI 化 + Custos 統合 設計書
 
+> **履歴注記 (2026-11-06)**: 本書が前提にしていた Node / Hono / Electron / TypeScript の
+> `tools/ergo` は削除され、 C++ ネイティブアプリ `ergo_studio` (`tools/studio/` +
+> `src/studio/` + `include/ergo/studio/`) に置き換わった。 現行の仕様は
+> [ergo.md](ergo.md)、 設計判断は `spec/plan/2026-11-05-ergo-studio-native.md`。
+> 以下の `tools/ergo/src/...` のパス・IR レンダラ・zod schema・iframe シェル等は
+> 旧構成を前提にした設計記録としてそのまま残す (書き換えない)。
+
 > **状態**: 設計フェーズ (2026-05-23 起草)。 実装は別セッション。
 > **対象**: Ergo (本リポ) + Custos (LUDIARS/Custos)。 統合後 Custos は obsolete。
-> **本書の位置付け**: 既存 `spec/tool/ergo.md` を将来上書きする予定の **新仕様書**。
+> **本書の位置付け**: 既存 `spec/feature/tool/ergo.md` を将来上書きする予定の **新仕様書**。
 > 移行完了までは並存し、 plugin 単位で旧仕様 → 新仕様へ段階移行する。
 
 ## 1. 背景と問題意識
@@ -57,7 +64,7 @@ tools/ergo (Hono :5170)
 
 ### 2.2 非ゴール
 
-- 外部 plugin pack (kzs-web / ac-web) の即時 IR 化 (移行ガイドのみ提供、 実移植は各リポ側)
+- 外部 plugin pack (game-web / ac-web) の即時 IR 化 (移行ガイドのみ提供、 実移植は各リポ側)
 - **Pictor リポへの新規モジュール追加 / 既存ファイル変更** (全 GUI 機能を Ergo 側に集約することで回避)
 - Pictor の既存描画系 (Vulkan / Visus / Material) の再設計
 - Web 標準準拠の HTML/CSS subset レンダラ実装 (= IR は HTML ではなく独自 schema)
@@ -998,7 +1005,7 @@ export function pickStrategy(app: AppConfig): InputStrategy {
 
 ## 7. ergo_custos の進化
 
-### 7.1 現状 (spec/module/custos.md)
+### 7.1 現状 (spec/feature/module/custos.md)
 
 - HTTP/1.0 only、 endpoints: `/health` `GET /screenshot` `POST /key`
 - callback 設計 (set_screenshot_provider / set_key_handler)
@@ -1023,7 +1030,7 @@ export function pickStrategy(app: AppConfig): InputStrategy {
 ### 7.4 後方互換
 
 - 既存の HTTP `/screenshot` `/key` は維持 (Phase 2 完了まで Custos が叩く可能性)
-- spec/module/custos.md を別 PR で更新 (本書とは別の PR)
+- spec/feature/module/custos.md を別 PR で更新 (本書とは別の PR)
 
 ### 7.5 WS 仕様 (RFC 6455 subset 自前実装)
 
@@ -1218,7 +1225,7 @@ client                              server
 
 ### Phase 1 — 基盤 (現セッション設計、 別セッション実装着手中)
 
-- 1.1 spec/tool/ergo-redesign.md (本書) を merge
+- 1.1 spec/feature/tool/ergo-redesign.md (本書) を merge
 - 1.2 IR schema を zod + TS 型で確定 (`tools/ergo/src/core/ir/types.ts`)
 - 1.3 React `<IRRenderer>` 雛形 + 最小 kind (panel/text/button) で動作確認
 - 1.4 `ergo_ui_native` module skeleton 作成 (IR client + 最小翻訳 + text/rect/panel primitives + flex layout を一括内蔵)
@@ -1248,7 +1255,7 @@ client                              server
 
 ### Phase 4 — 外部 plugin pack 対応
 
-- kzs-web / ac-web に **migration guide** を提供 ([[feedback_ergo_editor_plugin_pack]])
+- game-web / ac-web に **migration guide** を提供 ([[feedback_ergo_editor_plugin_pack]])
 - Vanilla HTML plugin の fallback 互換 shim を残す (即時 IR 化を強制しない)
 - 各ホストリポ側で順次 IR 化
 
@@ -1257,7 +1264,7 @@ client                              server
 #### Phase 1 (基盤)
 
 成果物:
-- `spec/tool/ergo-redesign.md` (本書) main 入り
+- `spec/feature/tool/ergo-redesign.md` (本書) main 入り
 - `tools/ergo/src/core/ir/types.ts` (IR 全 kind の zod schema)
 - `tools/ergo/src/web/IRRenderer.tsx` (React renderer 雛形)
 - `tools/ergo/src/core/ws/protocol.ts` (WS message 型)
@@ -1266,7 +1273,7 @@ client                              server
 - `tools/ergo/src/core/auth/cernere.ts` (middleware skeleton、 デフォルト bypass)
 
 Acceptance:
-- [ ] spec/tool/ergo-redesign.md が main にいる
+- [ ] spec/feature/tool/ergo-redesign.md が main にいる
 - [ ] IR の最小 kind (`panel` / `text` / `button` / `slider`) が zod で定義され、 unit test pass
 - [ ] React `<IRRenderer>` が `?ir=1` パラメータで起動した状態で、 server から push された IR ツリーを 4 種 kind で再帰描画できる
 - [ ] WS heartbeat (15s ping / 30s timeout) と reconnect (1s→30s backoff) が integration test で確認
@@ -1302,7 +1309,7 @@ Acceptance:
 - [ ] `?ir=1` で React 描画、 `?ir=0` で Vanilla 描画の **並存** 確認
 - [ ] `ergo_ui_native` でも同じ IR が描画される
 - [ ] 既存機能の機能パリティ (snapshot test、 visual regression < 5px 差)
-- [ ] 各 plugin の IR / ops 一覧を `spec/tool/ergo-redesign.md` 付録 A に追記
+- [ ] 各 plugin の IR / ops 一覧を `spec/feature/tool/ergo-redesign.md` 付録 A に追記
 
 Plugin 別の追加 acceptance:
 - 3.1 `variable`: tree + table、 actor/binding registry に live edit
@@ -1315,11 +1322,11 @@ Plugin 別の追加 acceptance:
 
 成果物:
 - `tools/ergo/docs/migration-guide-plugin-pack.md` (新設)
-- kzs-web / ac-web リポに 1 plugin だけ IR 移植したサンプル PR
+- game-web / ac-web リポに 1 plugin だけ IR 移植したサンプル PR
 
 Acceptance:
 - [ ] migration guide が plugin pack 作者の手で読める粒度 (IR generator export 方法 + 旧 Vanilla → 新 IR の対応表)
-- [ ] kzs-web / ac-web の **1 plugin だけ** が IR 化されて Pictor 内で見える
+- [ ] game-web / ac-web の **1 plugin だけ** が IR 化されて Pictor 内で見える
 - [ ] 残りの Vanilla HTML plugin は fallback shim で起動可能 (壊さない)
 - [ ] ホストリポ側の追従 PR は各 game リポで個別に発行
 
@@ -1365,6 +1372,10 @@ Acceptance:
 - input event injection が在席アプリに届くか (アプリ側のログ確認)
 
 #### 9.5.6 CI 構成 (案)
+
+> 現在の方針では GitHub Actions で Ergo のビルド・テストを走らせない (マージのゲートは Revisor の
+> ローカルレビュー、[../../setup/ci.md](../../setup/ci.md))。下の案はその前に書いたもので、採るなら
+> 同じ段をローカルの検証手順として置く。
 
 ```
 .github/workflows/ergo-redesign.yml
@@ -1412,7 +1423,7 @@ GET /api/plugins
 
 #### 9.6.4 外部 plugin pack の fallback shim
 
-- 外部 plugin pack (kzs-web / ac-web 等) が IR generator を export しない場合:
+- 外部 plugin pack (game-web / ac-web 等) が IR generator を export しない場合:
   - 起動時に `irReady: false` でロード
   - shell は iframe で legacyUrl を埋め込み
   - ergo_ui_native では描画不可 (subscribe 時に `ack { ok: false, error: 'plugin not ir-ready' }`)
@@ -1463,7 +1474,7 @@ GET /api/plugins
 | 項目 | 影響 | 緩和策 |
 |------|------|--------|
 | 既存 5 plugin の UI | Phase 3 で 1 つずつ移植、 並存期間あり | フラグ `?ir=1` で切替、 旧 UI は最後の plugin が完了するまで保持 |
-| 外部 plugin pack (kzs-web / ac-web) 破壊 | Phase 4 で migration guide | Vanilla HTML fallback shim を残す |
+| 外部 plugin pack (game-web / ac-web) 破壊 | Phase 4 で migration guide | Vanilla HTML fallback shim を残す |
 | `ergo_ui_native` primitives 自作の工数 | Phase 1.4 で primitives 確立必須 | 最初は最小セット (panel/text/button/slider) のみ、 plugin 移植と同期して拡張 |
 | **Pictor リポと衝突するリスク** | **設計上ゼロ** | Pictor リポへの変更は新規モジュール / 既存ファイル含め一切なし。 ergo_ui_native は Pictor の既存描画 API のみを呼ぶ thin wrapper として動作 |
 | ergo_custos の WS 拡張 | C++ で RFC 6455 subset 実装 | 自前実装が現実的、 fallback で uWebSockets vendoring も検討 |
@@ -1481,7 +1492,7 @@ GET /api/plugins
   - Phase 4 はホストリポ側 PR
 - **IR 拡張ポイント**: Phase 3 の各 plugin 移植で IR に新 kind 追加。 zod schema を `tools/ergo/src/core/ir/types.ts` で central に更新
 - **ergo_custos WS は ergo_custos 自体の PR で先行**。 Phase 1 と同期 (横断変更は 1 PR、 CLAUDE.md §「横断変更」)
-- **本仕様書 (`spec/tool/ergo-redesign.md`) は Phase 完了ごとに更新**。 最終 Phase で `spec/tool/ergo.md` に統合 or 置換
+- **本仕様書 (`spec/feature/tool/ergo-redesign.md`) は Phase 完了ごとに更新**。 最終 Phase で `spec/feature/tool/ergo.md` に統合 or 置換
 - **Phase 1 完了時の動作確認**: `tools/ergo` を起動し、 `?ir=1` フラグで panel/text/button が Web に表示される + Pictor アプリで `--ergo-panel=demo` を渡すと同じ panel が in-proc 描画される
 
 ## 付録 A. 既存 plugin の IR 移植サンプル

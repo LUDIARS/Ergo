@@ -3,7 +3,7 @@
 /// ergo_ui_kit — リテインドモードの UI コンポーネントフレームワーク。
 ///
 /// 「UI コンポーネントの統括は Ergo、 描画は Pictor、 Input/アニメーションは
-/// Ergo」 の役割分担 (spec/module/ui_framework.md)。 本モジュールはコンポー
+/// Ergo」 の役割分担 (spec/module/ui_kit.md)。 本モジュールはコンポー
 /// ネントツリー・レイアウト解決・(P3+) 入力/アニメを担い、 出力は GPU 非依存の
 /// 描画リスト (`DrawCmd` 配列)。 描画は Pictor `UIRenderer` が請け負う。
 ///
@@ -124,6 +124,9 @@ public:
     /// ノードパスにイベントハンドラを登録する。 イベントは起点 → 祖先へ
     /// バブリングする (Event::propagate=false で停止)。
     void on(const std::string& node_path, EventKind kind, EventHandler cb);
+    /// 登録済みハンドラをすべて外す。 ドキュメントを作り直すホストが、
+    /// ポインタ状態 (hover / 押下中のパス) を保ったまま登録し直すために使う。
+    void clear_handlers();
 
     // ── アニメーション (P4) ──
     /// ノードのプロパティを現在値から `to` へ `duration` 秒かけて補間する。

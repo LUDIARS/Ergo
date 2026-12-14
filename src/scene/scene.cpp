@@ -464,6 +464,19 @@ bool Scene::remove_actor(const std::string& id) {
     return false;
 }
 
+bool Scene::duplicate_actor(const std::string& id, const std::string& new_id) {
+    if (new_id.empty() || find_actor(new_id)) return false;
+    for (auto it = actors_.begin(); it != actors_.end(); ++it) {
+        if (it->id != id) continue;
+        ActorSpec copy = *it;
+        copy.id = new_id;
+        copy.name = (copy.name.empty() ? id : copy.name) + " copy";
+        actors_.insert(it + 1, std::move(copy));
+        return true;
+    }
+    return false;
+}
+
 void Scene::clear_actors() {
     actors_.clear();
 }
@@ -487,10 +500,21 @@ bool SceneGraph::unmount(const std::string& scene_id) {
 }
 
 bool SceneGraph::is_mounted(const std::string& scene_id) const {
+    return find_scene(scene_id) != nullptr;
+}
+
+Scene* SceneGraph::find_scene(const std::string& scene_id) {
     for (const auto& s : scenes_) {
-        if (s->id() == scene_id) return true;
+        if (s->id() == scene_id) return s.get();
     }
-    return false;
+    return nullptr;
+}
+
+const Scene* SceneGraph::find_scene(const std::string& scene_id) const {
+    for (const auto& s : scenes_) {
+        if (s->id() == scene_id) return s.get();
+    }
+    return nullptr;
 }
 
 const ActorSpec* SceneGraph::find_actor(const std::string& actor_id) const {

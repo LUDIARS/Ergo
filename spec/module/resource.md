@@ -74,7 +74,7 @@
 - [x] R6: `loader` — バイト列ロード + resolve_and_load 複合
 - [x] R7: テスト (scorer / catalog / resolver+loader、実ファイル読込を含む)
 - [x] R8: CMake 統合 (`ERGO_BUILD_RESOURCE`) + module_list.md / .yaml + README
-- [ ] R9: ローカルビルド + ctest green 確認 → PR → CI green
+- [ ] R9: ローカルビルド + ctest green 確認 → PR → Revisor のローカルレビュー通過
 
 ## テスト
 
@@ -90,5 +90,5 @@
 
 - ディレクトリ走査によるカタログ自動生成 (マニフェスト生成ツール側)
 - Curare API との直接同期 (`ergo_http` は既定 OFF。必要になったら
-  マニフェスト生成ツールを `tools/ergo` プラグインとして追加する)
+  マニフェスト生成ツールを `ergo_studio` プラグインとして追加する)
 - 型別デコード (画像 / モデル / 音) — ホスト側デコーダの責務

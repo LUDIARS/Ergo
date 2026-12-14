@@ -73,6 +73,8 @@ jm::JsonValue node_json(const Node& n) {
     s.set("top", n.stretch.has_top ? jm::JsonValue::make_number(n.stretch.top) : jm::JsonValue::make_null());
     s.set("bottom", n.stretch.has_bottom ? jm::JsonValue::make_number(n.stretch.bottom) : jm::JsonValue::make_null());
     o.set("stretch", std::move(s));
+    if (n.opacity != 1.0f) o.set("opacity", jm::JsonValue::make_number(n.opacity));
+    if (!n.visible) o.set("visible", jm::JsonValue::make_bool(n.visible));
     if (n.type == "text") {
         jm::JsonValue t = jm::JsonValue::make_object();
         t.set("font", jm::JsonValue::make_string(n.text_style.font));

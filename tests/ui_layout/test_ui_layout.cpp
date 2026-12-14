@@ -45,8 +45,12 @@ std::string sample_json() {
         "id": "hp_bar",
         "type": "vector",
         "rect": { "x": 24, "y": 56, "w": 320, "h": 28 },
+        "color": "#2ecc71",
         "vector": { "src": "data/hud/hp_bar.svg", "fit": "stretch", "extrude": 6.0 },
-        "binds": [ { "target": "self", "op": "opacity", "expr": "hp_ratio" } ]
+        "binds": [
+          { "target": "self", "op": "opacity", "expr": "hp_ratio" },
+          { "target": "self", "op": "color", "expr": "hp_low ? '#c0392b' : '#2ecc71'" }
+        ]
       },
       {
         "id": "timer",
@@ -88,6 +92,7 @@ TEST(UiLayout, UpdateBindEmitMock) {
     BindContext ctx;
     ctx.emplace("time_left", BindValue::from_number(125.0));
     ctx.emplace("hp_ratio", BindValue::from_number(0.75));
+    ctx.emplace("hp_low", BindValue::from_bool(true));
 
     doc->set_viewport(1920, 1080);
     doc->update(ctx, 0.016f);
@@ -99,6 +104,7 @@ TEST(UiLayout, UpdateBindEmitMock) {
     MockAdapter mock;
     doc->emit(mock);
     EXPECT_EQ(mock.vector, 1);
+    EXPECT_EQ(mock.last_vector_color, "#c0392b");
     EXPECT_EQ(mock.text, 1);
     EXPECT_EQ(mock.clip_push, 1);
     EXPECT_EQ(mock.clip_pop, 1);
@@ -128,6 +134,20 @@ TEST(UiLayout, VectorColorRoundTripsAndEmits) {
     doc2->emit(mock);
     EXPECT_EQ(mock.vector, 1);
     EXPECT_EQ(mock.last_vector_color, "#ff3355");
+}
+
+TEST(UiLayout, OpacityAndVisibilitySurviveSave) {
+    auto doc = Document::load_json(sample_json());
+    ASSERT_NE(doc, nullptr);
+    doc->apply_patch(R"({"id":"timer","visible":false})");
+    doc->find("timer")->opacity = 0.5f;
+    auto doc2 = Document::load_json(doc->to_json());
+    ASSERT_NE(doc2, nullptr);
+    ASSERT_NE(doc2->find("timer"), nullptr);
+    EXPECT_FALSE(doc2->find("timer")->visible);
+    EXPECT_FLOAT_EQ(doc2->find("timer")->opacity, 0.5f);
+    EXPECT_TRUE(doc2->find("hp_bar")->visible);         // defaults are not written and stay defaults
+    EXPECT_FLOAT_EQ(doc2->find("hp_bar")->opacity, 1.0f);
 }
 
 TEST(UiLayout, ScaleXIsIdempotentAcrossFrames) {

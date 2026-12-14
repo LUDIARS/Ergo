@@ -1,14 +1,25 @@
 # render_pipeline plugin — Profile Graph Editor
 
-`tools/ergo` 統合開発者ツールの組み込みプラグイン。 Pictor の **パイプラインプロファイル** (`Pictor/profiles/*.profile.json`) を単一の **NodeGraph** で表示・編集する。
+`ergo_studio` (`tools/studio`) 統合開発者ツールの組み込みプラグイン。 Pictor の **パイプラインプロファイル** (`ERGO_PICTOR_PROFILE_DIR` の `*.profile.json`) を単一の **NodeGraph** で表示・編集する。
 
 Phase 3 (`feat/render-pipeline-graph-ui`) で旧 Scanner / Timeline / Profile Editor の 3 モードを廃止して **単一のグラフエディタ画面に統合**。 Pictor 系統B 解体 (LUDIARS/Pictor PR #60 系列) で「ハードコードされた描画パス」 が消えるため、 静的 scan は不要になり、 Profile が single source of truth になった。
 
-> 設計詳細: `spec/tool/render_pipeline_system_b.md`。 Pictor 側の正本スキーマ: `Pictor/spec/pipeline-profile-config.md` と `Pictor/spec/pipeline-system-b-config.md` (Phase 3 = schema v2)。
+> 設計詳細: `spec/feature/tool/render_pipeline_system_b.md`。 Pictor 側の正本スキーマ: `Pictor/spec/pipeline-profile-config.md` と `Pictor/spec/pipeline-system-b-config.md` (Phase 3 = schema v2)。
 
 ---
 
-## UI 概要
+## ネイティブのタブ (`tools/studio/views/render_pipeline_view.cpp`)
+
+下の「UI 概要」は削除済みのブラウザ版のもの。今の Studio のタブは次だけを持つ:
+
+- プロファイルの一覧 (`ERGO_PICTOR_PROFILE_DIR`)。選んだプロファイルの pass ごとに、入力
+  (`input_textures`、書いている pass があれば `テクスチャ ← pass`)・出力 (`render_targets`)・
+  最後の GPU 時間 (`{op:"timing"}`、最も遅い pass を強調)・無効の印。
+- pass ごとのノード位置 (x / y) の欄と「位置を保存」(手元の画面だけ): `_editor.nodePositions` に
+  書いて `save` する (x と y の両方が数であること)。グラフの描画とドラッグ、pass / attachment の
+  編集はまだ無い (ViewBuilder に描画面が無い)。
+
+## UI 概要 (削除済みのブラウザ版)
 
 ```
 [Profile 選択 ▼] [保存] [再読込] ●  [✓ GPU timing]
@@ -24,7 +35,7 @@ Phase 3 (`feat/render-pipeline-graph-ui`) で旧 Scanner / Timeline / Profile Ed
 ```
 
 - **左 (AttachmentPanel)**: `attachments[]` のリスト。 + ボタンで追加、 × で削除 (参照していた pass の `render_targets` / `input_textures` から自動除去)。 kind (COLOR / DEPTH / SWAPCHAIN_COLOR) を色帯で表示。
-- **中央 (GraphView)**: 各ノード = 1 つの `RenderPass`、エッジ = "B の `input_textures` が A の `render_targets` を参照している" 関係。 vis-network の `physics:false / smooth:false` でアニメは無効、 `hierarchical` (LR) を既定。 ノードはドラッグで再配置可能 (永続化なし)。
+- **中央 (GraphView)**: 各ノード = 1 つの `RenderPass`、エッジ = "B の `input_textures` が A の `render_targets` を参照している" 関係。 vis-network の `physics:false / smooth:false` でアニメは無効、 `hierarchical` (LR) を既定。 ノードはドラッグで再配置可能。
 - **右 (InspectorPanel)**: 選択中の pass の全フィールド (pass_name / pass_type / sort_mode / filter_mask / shader_override) + `render_targets` / `input_textures` のドロップダウン編集 + `attachment_ops` グリッド (load / store / initial_layout / final_layout)。 「Auto-fill from targets」 ボタンで Pictor 側既定推論 (color=CLEAR/STORE/SHADER_READ_ONLY、 depth=CLEAR/DONT_CARE/DSV、 swapchain=CLEAR/STORE/PRESENT_SRC_KHR) を 1 クリック適用。
 
 ## 操作
@@ -50,7 +61,7 @@ WS   /render_pipeline/ws                        → 双方向 (下記)
 
 WS 経路:
 - サーバ → 全 UI クライアント: `{op:"profiles-changed", file}` (別クライアントの保存通知)
-- クライアント (KS) → サーバ → 全 UI: `{op:"timing", frame, passes:[{id, us}]}` の relay (Phase 2 §6.1 GPU timestamp)
+- クライアント (PrivateGame) → サーバ → 全 UI: `{op:"timing", frame, passes:[{id, us}]}` の relay (Phase 2 §6.1 GPU timestamp)
 
 ## timing オーバーレイ
 
@@ -59,21 +70,20 @@ WS で `{op:"timing"}` を受けると `state.timing[pass_id] = us` に格納し
 ## ファイルマップ
 
 ```
-tools/ergo/src/plugins/render_pipeline/
-├── index.ts            # plugin factory (Hono + WS)
-├── profile_schema.ts   # schema v2 (TypeScript mirror of pictor::PipelineProfileDef)
-├── profile_store.ts    # disk-backed list / load / save
-└── ui/
-    ├── index.html      # シェル DOM
-    ├── styles.css      # 3 ペイン + GraphView スタイル
-    └── app.js          # 単一 GraphView 実装
+tools/studio/plugins/render_pipeline/
+├── render_pipeline_plugin.{h,cpp}  # プラグイン本体 (HTTP + WS、 タブ用の in-process API)
+├── profile_schema.{h,cpp}          # schema v2 (pictor::PipelineProfileDef の鏡)
+├── profile_fields.{h,cpp}          # pass / attachment の項目定義
+└── profile_store.{h,cpp}           # ディスク上の list / load / save (ERGO_PICTOR_PROFILE_DIR)
 ```
 
+テストは `tests/studio/test_studio_render_pipeline.cpp`。 旧 `tools/ergo/src/plugins/render_pipeline/`
+(TypeScript + vis-network の UI) は 2026-11-06 に削除し、 グラフの表示はアプリのウィンドウのタブが担う。
 旧 `scanner/render_pipeline_scan.py` / `scanner/render_pipeline.json` は Phase 3 で撤去。 plugin 側の `/api/snapshot` / `/api/rescan` も撤去。
 
 ## schema v2 (Phase 3)
 
-`PipelineProfileDef` に `attachments: AttachmentDef[]` を追加、 `RenderPassDef` に `attachment_ops: AttachmentOpsDef[]` を追加。 v1 profile (attachments 未宣言) は読み込み時に組み込み既定の 3 件 (`scene_hdr_color` / `scene_depth` / `swapchain`) を補完して開く (Pictor 側 `default_attachments()` と同一テーブル)。 詳細フィールドは `spec/tool/render_pipeline_system_b.md` §3 を参照。
+`PipelineProfileDef` に `attachments: AttachmentDef[]` を追加、 `RenderPassDef` に `attachment_ops: AttachmentOpsDef[]` を追加。 v1 profile (attachments 未宣言) は読み込み時に組み込み既定の 3 件 (`scene_hdr_color` / `scene_depth` / `swapchain`) を補完して開く (Pictor 側 `default_attachments()` と同一テーブル)。 詳細フィールドは `spec/feature/tool/render_pipeline_system_b.md` §3 を参照。
 
 ## 既知の制限 (Phase 3 時点)
 

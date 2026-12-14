@@ -7,6 +7,15 @@
 
 using namespace ergo::audio;
 
+#if defined(ERGO_AUDIO_BACKEND_SONUS)
+#include "ergo/audio/sonus_options.h"
+namespace {
+// The Sonus backend opens the OS device unless told otherwise; these contract tests
+// must run on machines without a sound card, so they use its silent output.
+const bool kSilentOutput = ergo::audio::sonus::configure({ergo::audio::sonus::Output::Silent});
+} // namespace
+#endif
+
 namespace {
 
 /// A short mono sine burst standing in for a Figmentum-synthesised SFX.
@@ -22,8 +31,8 @@ std::vector<float> make_test_pcm(size_t frames = 4410, int rate = 44100) {
 } // namespace
 
 /// Tests run against whichever backend is linked in. Dummy is always
-/// present (final fallback) so the tests are valid on a stock build.
-/// When FMOD or miniaudio is linked, the same tests stress the real
+/// present (fallback when the FMOD SDK isn't installed) so the tests are
+/// valid on a stock build. When FMOD, Sonus or miniaudio is linked, the same tests stress the real
 /// pipeline — a missing-file load_sound will fail gracefully and
 /// return 0.
 ///
@@ -43,7 +52,14 @@ TEST(AudioEngine, BackendNameIsKnown) {
     const char* n = Engine::instance().backend_name();
     ASSERT_NE(n, nullptr);
     const std::string s = n;
-    EXPECT_TRUE(s == "Dummy" || s == "FMOD" || s == "miniaudio");
+    EXPECT_TRUE(s == "Dummy" || s == "FMOD" || s == "Sonus" || s == "miniaudio");
+#if defined(ERGO_AUDIO_BACKEND_SONUS)
+    EXPECT_TRUE(kSilentOutput);
+    EXPECT_TRUE(Engine::instance().backend() == Backend::Sonus);
+#endif
+#if defined(ERGO_AUDIO_BACKEND_MINIAUDIO)
+    EXPECT_TRUE(Engine::instance().backend() == Backend::MiniAudio);
+#endif
 }
 
 TEST(AudioEngine, InitializeAndShutdownIdempotent) {

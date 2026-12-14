@@ -1,0 +1,806 @@
+{
+  "$comment": "Anatomia のプログラムドメイン (二層判定) 用の層宣言。 glob は repo 相対のファイルパスへ完全一致で当たる (`*` = 1 階層、 `**` = 任意階層)。 Anatomia の module 単位はディレクトリなので、 モジュール 1 つにつき `<dir>/*` を 1 本だけ置き glob 同士を重ねない (ローダーが glob 文字列でソートしてから先勝ちで評価するため、 包括 glob を混ぜると個別宣言が効かなくなる)。 ゲームエンジンとしての層: 描画・UI・音は presentation、 キャラクタ/戦闘/判定などルールと状態は domain-logic、 資源読み込み・計測・ログ・言語バインド・HTTP/IO は infrastructure、 シーン組み立てとエディタ本体は application、 数学と共通型とベンチとテストは shared。 include/ と src/ は同じ役割なので同じ層へ置く (宣言と実装で層が変わるのはおかしい)。 third_party/ は外部から取り込んだコードなので infrastructure に寄せ、 自分たちの層の議論に混ぜない。 確認は `anatomia domains program --repo .` で unclassified 0 を保つこと。",
+  "layers": [
+    {
+      "glob": "benchmarks/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "contracts/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "examples/*",
+      "layer": "application"
+    },
+    {
+      "glob": "examples/compose_loop/*",
+      "layer": "application"
+    },
+    {
+      "glob": "examples/lesson_action_feel/*",
+      "layer": "application"
+    },
+    {
+      "glob": "examples/lesson_action_feel/core/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "examples/lesson_action_feel/terminal/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "examples/lesson_action_feel/windows/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "examples/lesson_action_feel/runtime/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "examples/lesson_action_feel/live_rules/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "examples/lesson_action_feel/tests/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "include/ergo/actor/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "include/ergo/audio/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "include/ergo/bind/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/blackboard/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "include/ergo/cast/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "include/ergo/character/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "include/ergo/character/checks/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "include/ergo/character/controls/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "include/ergo/character/detail/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "include/ergo/character/effects/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "include/ergo/combo_counter/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "include/ergo/common/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "include/ergo/custos/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/frame/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/gpu_particle/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "include/ergo/graph_layout/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "include/ergo/health/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "include/ergo/http/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/input/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/io/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/log/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/math/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "include/ergo/package_model/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/package_scan/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/package_manager/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/package_watch/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/package_viz/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/particle/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "include/ergo/physics2d/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "include/ergo/profile/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/render/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "include/ergo/render_viz/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/resource/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/scene/*",
+      "layer": "application"
+    },
+    {
+      "glob": "include/ergo/score/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "include/ergo/shuriken_migrator/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/sound/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "include/ergo/tela_graph/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/timing_judge/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "include/ergo/ui_kit/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "include/ergo/ui_layout/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "include/ergo/ui/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "include/ergo/vector/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "include/ergo/world_time/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "src/actor/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "src/audio/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "src/bind/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/blackboard/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "src/cast/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "src/character/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "src/combo_counter/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "src/common/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "src/custos/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/frame/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/gpu_particle/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "src/graph_layout/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "src/health/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "src/http/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/input/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/io/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/log/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/math/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "src/package_model/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/package_scan/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/package_manager/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/package_watch/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/package_viz/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/particle/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "src/physics2d/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "src/profile/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/render/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "src/render_viz/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/resource/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/scene/*",
+      "layer": "application"
+    },
+    {
+      "glob": "src/score/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "src/shuriken_migrator/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/sound/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "src/tela_graph/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/timing_judge/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "src/ui_kit/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "src/ui_layout/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "src/ui/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "src/vector/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "src/world_time/*",
+      "layer": "domain-logic"
+    },
+    {
+      "glob": "tests/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/actor/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/audio/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/audio/fixtures/stage_host/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/bind/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/blackboard/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/cast/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/character/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/combo_counter/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/common/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/custos/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/custos/contracts/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/frame/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/gpu_particle/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/hardening/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/graph_layout/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/health/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/http/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/input/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/io/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/log/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/math/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/package_model/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/package_scan/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/package_manager/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/package_watch/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/package_viz/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/packages/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/packages/contracts/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/packages/fixtures/host_consume/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/particle/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/physics2d/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/profile/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/render/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/render_viz/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/resource/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/scene/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/score/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/shuriken_migrator/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/sound/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/tela_graph/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/thirdparty/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/thirdparty/fixtures/*/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/timing_judge/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/ui_kit/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/ui_layout/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/ui/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/vector/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/world_time/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "third_party/earcut/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "third_party/gtest/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "third_party/nanosvg/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "tools/cpp-rules/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tools/cpp-rules/lib/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tools/package_cli/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/package_viz/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/render_viz/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/shuriken_migrator/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tests/unity_packages/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "unity/com.ludiars.ergo.packages/*",
+      "layer": "application"
+    },
+    {
+      "glob": "unity/com.ludiars.ergo.packages/Editor/*",
+      "layer": "application"
+    },
+    {
+      "glob": "unity/com.ludiars.ergo.packages/Editor/Core/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "unity/com.ludiars.ergo.packages/Tests/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "unity/com.ludiars.ergo.packages/Tests/Editor/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "unity/com.ludiars.ergo.packages/Tests/Editor/Fixtures/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "include/ergo/studio/*",
+      "layer": "application"
+    },
+    {
+      "glob": "include/ergo/studio/net/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/studio/host/*",
+      "layer": "application"
+    },
+    {
+      "glob": "include/ergo/studio/platform/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "include/ergo/studio/ui/*",
+      "layer": "application"
+    },
+    {
+      "glob": "include/ergo/studio/shell/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "src/studio/net/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/studio/host/*",
+      "layer": "application"
+    },
+    {
+      "glob": "src/studio/platform/*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "src/studio/ui/*",
+      "layer": "application"
+    },
+    {
+      "glob": "src/studio/shell/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "tools/studio/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/common/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tools/studio/plugins/studio/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/particle/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/lookdev/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/variable/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/rive/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/profile/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/pictor_perf/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/render_pipeline/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/visus/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/ui_layout/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/vfx_suggest/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/vfx_breed/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/scene_editor/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/log/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/musa_melpomene/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/musa_terpsichore/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/musa_thaleia/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/lesson/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/services/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/tuning/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/git/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/assets/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/web/*",
+      "layer": "application"
+    },
+    {
+      "glob": "tools/studio/plugins/web/page/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "tools/studio/views/*",
+      "layer": "presentation"
+    },
+    {
+      "glob": "tests/studio/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/studio/fixtures/*",
+      "layer": "shared"
+    }
+  ],
+  "mergeCouplingThreshold": 1
+}

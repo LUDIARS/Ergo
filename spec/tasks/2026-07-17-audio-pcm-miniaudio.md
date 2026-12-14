@@ -56,8 +56,10 @@ FMOD SDK が無い環境 (この開発機・CI) では Dummy = 無音。
    - 再生中インスタンスは active リストで管理し、`update()` で
      `ma_sound_at_end` のものを uninit + 解放 (リソース寿命規約: 確保した所有者が
      全経路で解放)。`shutdown()` で全部解放。
-5. **CMake**: バックエンド自動選択を `fmod → miniaudio → dummy` へ。
-   `ERGO_AUDIO_BACKEND` の選択肢に `miniaudio` を追加
+5. **CMake**: `ERGO_AUDIO_BACKEND` の選択肢に `miniaudio` を追加。
+   (2026-12-15 変更: main に Sonus のバックエンドが入ったため、`auto` は main のまま
+   `fmod → dummy` とし、miniaudio は Sonus と同じく明示したときだけ使う。`Backend::MiniAudio` は 3。
+   `load_sound_pcm` は Sonus 版にも足した)
    (明示指定で FetchContent 失敗なら **configure エラー** — 無言で dummy に
    落とさない。RULE_CODE §7.1)。`ERGO_AUDIO_BACKEND_MINIAUDIO=1` を定義。
    configure ログに `ergo_audio: backend = miniaudio` を出す。

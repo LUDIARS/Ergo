@@ -1,0 +1,6 @@
+{
+  "id": "lesson",
+  "title": "AI 授業",
+  "extends": ["base"],
+  "plugins": ["lesson", "play", "tuning"]
+}
