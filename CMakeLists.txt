@@ -1197,6 +1197,7 @@ if(ERGO_BUILD_STUDIO)
     # ergo_studio_host : plugin contract, loading, health, request routing (no GPU)
     add_library(ergo_studio_host STATIC
         src/studio/host/abi_plugin.cpp
+        src/studio/host/data_table.cpp
         src/studio/host/dynamic_library.cpp
         src/studio/host/external_loader.cpp
         src/studio/host/health_report.cpp
@@ -1512,6 +1513,8 @@ if(ERGO_BUILD_STUDIO)
         tools/studio/plugins/git/git_ops.cpp
         tools/studio/plugins/git/git_plugin.cpp
         tools/studio/plugins/services/services_plugin.cpp
+        tools/studio/plugins/tables/table_store.cpp
+        tools/studio/plugins/tables/tables_plugin.cpp
         tools/studio/plugins/tuning/tuning_plugin.cpp
         tools/studio/plugins/tuning/tuning_store.cpp
         tools/studio/plugins/lookdev/lookdev_plugin.cpp
@@ -1629,6 +1632,7 @@ if(ERGO_BUILD_STUDIO)
             tests/studio/test_studio_sfx_lab.cpp
             tests/studio/test_studio_play.cpp
             tests/studio/test_studio_profile_source.cpp
+            tests/studio/test_studio_tables.cpp
         )
         target_link_libraries(test_studio_plugins PRIVATE ergo_studio_plugins ergo_gtest_main)
         if(MSVC)
@@ -1661,6 +1665,7 @@ if(ERGO_BUILD_STUDIO)
             tools/studio/views/play_view.cpp
             tools/studio/views/plugin_api.cpp
             tools/studio/views/studio_view.cpp
+            tools/studio/views/tables_view.cpp
             tools/studio/views/thaleia_view.cpp
             tools/studio/views/vfx_suggest_view.cpp
             tools/studio/views/view_registry.cpp

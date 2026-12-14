@@ -38,6 +38,12 @@ std::optional<plugins::lesson::GameVariable> GameVariableBridge::find(const std:
     return std::nullopt;
 }
 
+std::vector<plugins::variable::BoundVar> GameVariableBridge::vars() const {
+    std::lock_guard<std::mutex> lk(mtx_);
+    if (!plugin_) return {};
+    return plugin_->vars();
+}
+
 bool GameVariableBridge::request_set(const std::string& name, const plugins::JsonValue& value) {
     std::lock_guard<std::mutex> lk(mtx_);
     return plugin_ && plugin_->request_set(name, value);

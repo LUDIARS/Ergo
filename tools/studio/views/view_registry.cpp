@@ -10,6 +10,7 @@
 #include "play_view.h"
 #include "services_view.h"
 #include "studio_view.h"
+#include "tables_view.h"
 #include "thaleia_view.h"
 #include "tuning_view.h"
 #include "vfx_suggest_view.h"
@@ -21,6 +22,7 @@ std::unique_ptr<host::IPluginView> make_view(host::IPlugin& plugin, const Plugin
     if (id == "studio") return std::make_unique<StudioView>(plugin);
     if (id == "log") return std::make_unique<LogView>(plugin);
     if (id == "services") return std::make_unique<ServicesView>(plugin);
+    if (id == "tables") return std::make_unique<TablesView>(plugin);
     if (id == "tuning") return std::make_unique<TuningView>(plugin, find ? find("variable") : nullptr);
     if (id == "git") return std::make_unique<GitView>(plugin);
     if (id == "assets") return std::make_unique<AssetsView>(plugin);

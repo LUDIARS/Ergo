@@ -167,6 +167,21 @@ std::optional<WorkspaceProfile> parse_workspace_profile(const std::string& text,
             p.tuning[app] = *d;
         }
     }
+    if (const JsonValue* map = field(*json, "tables"); map != nullptr) {
+        if (!map->is_object()) {
+            err = "\"tables\" must be an object (table id -> file)";
+            return std::nullopt;
+        }
+        for (const auto& [id, file] : *map->o) {
+            if (!file.is_string() || file.as_string().empty()) {
+                err = "\"tables\" entries must be nonempty file paths";
+                return std::nullopt;
+            }
+            const auto f = resolve(p.root, file.as_string(), env, err);
+            if (!f) return std::nullopt;
+            p.tables[id] = *f;
+        }
+    }
     if (const JsonValue* list = field(*json, "git"); list != nullptr && list->is_array()) {
         for (const auto& item : *list->a) {
             if (!item.is_string()) continue;

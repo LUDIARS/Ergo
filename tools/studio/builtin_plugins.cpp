@@ -23,9 +23,11 @@
 #include "plugins/scene_editor/scene_editor_plugin.h"
 #include "plugins/services/services_plugin.h"
 #include "plugins/studio/studio_plugin.h"
+#include "plugins/tables/tables_plugin.h"
 #include "plugins/tuning/tuning_plugin.h"
 #include "plugins/ui_layout/ui_layout_plugin.h"
 #include "plugins/variable/variable_plugin.h"
+#include "plugins/variable/variable_registry.h"
 #include "plugins/vfx_breed/vfx_breed_plugin.h"
 #include "plugins/vfx_suggest/vfx_suggest_plugin.h"
 #include "plugins/visus/visus_plugin.h"
@@ -41,7 +43,8 @@ namespace ergo::studio::app {
 
 std::vector<host::PluginFactory> builtin_plugins(const StudioSettings& s,
                                                  std::shared_ptr<const plugins::IProfileSource> profiles,
-                                                 [[maybe_unused]] plugins::asset_import::RequestPreview preview) {
+                                                 [[maybe_unused]] plugins::asset_import::RequestPreview preview,
+                                                 std::shared_ptr<plugins::tables::TableSources> tables) {
     namespace p = ergo::studio::plugins;
     std::vector<host::PluginFactory> f;
     // The lesson plugin reads and sets the game's variables through the variable plugin.
@@ -50,13 +53,31 @@ std::vector<host::PluginFactory> builtin_plugins(const StudioSettings& s,
         return p::studio::make_studio_plugin(s.studio, std::filesystem::u8path(s.sdk_dir), log);
     });
     f.push_back([game_variables](const host::LogFn& log) { return make_bridged_variable_plugin(game_variables, log); });
-    f.push_back([cfg = s.studio](const host::LogFn& log) { return p::lookdev::make_lookdev_plugin(cfg, log); });
+    // The look-dev table's columns are the look variables the running game publishes.
+    f.push_back([cfg = s.studio, game_variables](const host::LogFn& log) {
+        return p::lookdev::make_lookdev_plugin(cfg, log, [game_variables] {
+            std::vector<p::lookdev::LookVariable> out;
+            for (const auto& v : game_variables->vars()) out.push_back({v.name, v.kind, v.meta});
+            return out;
+        });
+    });
     // Game workspace operations (services, tuning versions, git), driven by the open project's profile.
     f.push_back([cfg = s.studio, profiles](const host::LogFn& log) {
         return p::services::make_services_plugin(cfg, profiles, log);
     });
     f.push_back([home = s.studio.home, profiles](const host::LogFn& log) {
         return p::tuning::make_tuning_plugin(home, profiles, log);
+    });
+    // Data tables of the plugins in use (spec/feature/tool/data-tables.md), compared with the game's variables.
+    if (!tables) tables = std::make_shared<p::tables::TableSources>();
+    f.push_back([home = s.studio.home, profiles, tables, game_variables](const host::LogFn& log) {
+        return p::tables::make_tables_plugin(tables, profiles, home,
+                                             [game_variables](const std::string& name) -> std::optional<host::JsonValue> {
+                                                 const auto v = game_variables->find(name);
+                                                 if (!v) return std::nullopt;
+                                                 return v->value;
+                                             },
+                                             log);
     });
     f.push_back([cfg = s.studio, profiles](const host::LogFn& log) {
         return p::git::make_git_plugin(profiles, cfg.request_timeout_ms, log);
