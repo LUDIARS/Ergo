@@ -91,11 +91,13 @@ option(ERGO_GPU_PARTICLE_COMPILE_SHADERS "ergo_gpu_particle: bake GLSL compute s
 # ergo_audio backend selector. "auto" probes for FMOD via the bundled
 # FindFMOD.cmake and falls back to dummy; "dummy" forces no-op; "fmod"
 # hard-requires the SDK and errors if not found; "sonus" uses LUDIARS Sonus
-# from ERGO_SONUS_DIR (never auto-selected; see cmake/ErgoSonus.cmake).
-set(ERGO_AUDIO_BACKEND "auto" CACHE STRING "ergo_audio backend: auto / fmod / dummy / sonus")
-set_property(CACHE ERGO_AUDIO_BACKEND PROPERTY STRINGS auto fmod dummy sonus)
-if(NOT ERGO_AUDIO_BACKEND MATCHES "^(auto|fmod|dummy|sonus)$")
-    message(FATAL_ERROR "ergo_audio: ERGO_AUDIO_BACKEND='${ERGO_AUDIO_BACKEND}' is not one of auto / fmod / dummy / sonus")
+# from ERGO_SONUS_DIR (never auto-selected; see cmake/ErgoSonus.cmake);
+# "miniaudio" fetches miniaudio (pinned, third_party/dependencies.cmake) and
+# plays through it without any SDK (never auto-selected either).
+set(ERGO_AUDIO_BACKEND "auto" CACHE STRING "ergo_audio backend: auto / fmod / dummy / sonus / miniaudio")
+set_property(CACHE ERGO_AUDIO_BACKEND PROPERTY STRINGS auto fmod dummy sonus miniaudio)
+if(NOT ERGO_AUDIO_BACKEND MATCHES "^(auto|fmod|dummy|sonus|miniaudio)$")
+    message(FATAL_ERROR "ergo_audio: ERGO_AUDIO_BACKEND='${ERGO_AUDIO_BACKEND}' is not one of auto / fmod / dummy / sonus / miniaudio")
 endif()
 # Sonus (C++20 sound runtime) as a subproject: the ergo_audio backend above, and/or
 # Ergo Studio's sonus plugin. Only a build that asks for it needs Sonus, CMake 3.24
@@ -680,7 +682,7 @@ endif()
 # ---------------------------------------------------------------------------
 if(ERGO_BUILD_AUDIO)
     set(_ERGO_AUDIO_USE_FMOD OFF)
-    if(NOT ERGO_AUDIO_BACKEND STREQUAL "dummy" AND NOT ERGO_AUDIO_BACKEND STREQUAL "sonus")
+    if(ERGO_AUDIO_BACKEND STREQUAL "auto" OR ERGO_AUDIO_BACKEND STREQUAL "fmod")
         if(ERGO_AUDIO_BACKEND STREQUAL "fmod")
             find_package(FMOD REQUIRED)
         else()
@@ -732,6 +734,15 @@ if(ERGO_BUILD_AUDIO)
         # ones: nothing to stage next to the executable.
         set_property(TARGET ergo_audio PROPERTY ERGO_AUDIO_BACKEND sonus)
         message(STATUS "ergo_audio: backend = Sonus (${ERGO_SONUS_DIR})")
+    elseif(ERGO_AUDIO_BACKEND STREQUAL "miniaudio")
+        # Only when asked for: the fetch is then mandatory (no silent downgrade to dummy).
+        include(deps/miniaudio)
+        add_library(ergo_audio src/audio/audio_engine_miniaudio.cpp)
+        target_link_libraries(ergo_audio PUBLIC Threads::Threads PRIVATE miniaudio)
+        target_compile_definitions(ergo_audio PUBLIC ERGO_AUDIO_BACKEND_MINIAUDIO=1)
+        # miniaudio is compiled into ergo_audio and loads the OS audio libraries at run time.
+        set_property(TARGET ergo_audio PROPERTY ERGO_AUDIO_BACKEND miniaudio)
+        message(STATUS "ergo_audio: backend = miniaudio")
     elseif(_ERGO_AUDIO_USE_FMOD)
         add_library(ergo_audio src/audio/audio_engine_fmod.cpp)
         target_link_libraries(ergo_audio PUBLIC FMOD::FMOD Threads::Threads)

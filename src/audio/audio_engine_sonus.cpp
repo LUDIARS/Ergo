@@ -9,6 +9,8 @@
 ///   load_sound  WAV only (wav_pcm.h), decoded into memory and handed to Sonus
 ///               as one static user buffer (sound_buffers.h). Anything else:
 ///               INVALID_SOUND + one log line (FMOD would decode OGG / MP3 ...).
+///   load_sound_pcm  the caller's mono float samples, copied into the same kind of
+///               static user buffer.
 ///   play        queued; update() starts it with its own volume and pitch
 ///               (snd_play_user_buffer_ex), without copying the samples.
 ///   update      owner thread (the one that called initialize()): makes the
@@ -26,6 +28,8 @@
 #include "sonus/result_text.h"
 #include "sonus/sound_buffers.h"
 #include "wav_pcm.h"
+
+#include <cstdint>
 
 #include "snd/sonus.h"
 
@@ -111,6 +115,8 @@ struct Engine::Impl {
     bool on_owner() const { return std::this_thread::get_id() == owner; }
     /// The buffer of `h` (owner thread). false: logged, `h` is no longer loaded.
     bool create(SoundHandle h, std::shared_ptr<const detail::PcmSound> pcm);
+    /// A new handle for `pcm` (mtx held): made now on the owner thread, else by the next update().
+    SoundHandle add(std::shared_ptr<const detail::PcmSound> pcm);
     void publish_stats();
 };
 
@@ -269,6 +275,19 @@ void Engine::update() {
     impl_->publish_stats();
 }
 
+SoundHandle Engine::Impl::add(std::shared_ptr<const detail::PcmSound> pcm) {
+    // mtx held by the caller.
+    if (!initialized) return INVALID_SOUND;   // shut down while decoding
+    const SoundHandle h = next_handle++;
+    loaded.insert(h);
+    if (!on_owner()) {
+        // Sonus records only from registered threads: the owner makes the buffer in update().
+        to_create[h] = std::move(pcm);
+        return h;
+    }
+    return create(h, std::move(pcm)) ? h : INVALID_SOUND;
+}
+
 SoundHandle Engine::load_sound(const std::string& path) {
     {
         std::lock_guard<std::mutex> lk(impl_->mtx);
@@ -281,19 +300,30 @@ SoundHandle Engine::load_sound(const std::string& path) {
     }
     auto pcm = std::make_shared<const detail::PcmSound>(std::move(decoded.pcm));
     std::lock_guard<std::mutex> lk(impl_->mtx);
-    if (!impl_->initialized) return INVALID_SOUND;   // shut down while decoding
-    const SoundHandle h = impl_->next_handle++;
-    impl_->loaded.insert(h);
-    if (!impl_->on_owner()) {
-        // Sonus records only from registered threads: the owner makes the buffer in update().
-        impl_->to_create[h] = std::move(pcm);
-        return h;
-    }
-    if (!impl_->create(h, std::move(pcm))) {
+    const SoundHandle h = impl_->add(std::move(pcm));
+    if (h == INVALID_SOUND && impl_->initialized)
         std::fprintf(stderr, "[audio:sonus] load_sound('%s') failed (see above)\n", path.c_str());
+    return h;
+}
+
+SoundHandle Engine::load_sound_pcm(const float* samples, size_t sampleCount, int sampleRate) {
+    if (!samples || sampleCount == 0 || sampleRate <= 0) return INVALID_SOUND;
+    if (sampleCount > UINT32_MAX) {
+        std::fprintf(stderr, "[audio:sonus] load_sound_pcm: %zu samples is more than one buffer holds\n", sampleCount);
         return INVALID_SOUND;
     }
-    return h;
+    {
+        std::lock_guard<std::mutex> lk(impl_->mtx);
+        if (!impl_->initialized) return INVALID_SOUND;
+    }
+    detail::PcmSound pcm;
+    pcm.channels    = 1;
+    pcm.sample_rate = static_cast<uint32_t>(sampleRate);
+    pcm.frames      = static_cast<uint32_t>(sampleCount);
+    pcm.samples.assign(samples, samples + sampleCount);
+    auto shared_pcm = std::make_shared<const detail::PcmSound>(std::move(pcm));
+    std::lock_guard<std::mutex> lk(impl_->mtx);
+    return impl_->add(std::move(shared_pcm));
 }
 
 void Engine::unload_sound(SoundHandle h) {

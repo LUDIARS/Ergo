@@ -34,6 +34,7 @@
 | `fmod` | FMOD Core (SDK 必須) | この文書 |
 | `dummy` | Dummy (no-op) | この文書 |
 | `sonus` | LUDIARS Sonus (`ERGO_SONUS_DIR` のソースを取り込む。WAV のみ。明示したときだけ) | [`../../module/audio_sonus.md`](../../module/audio_sonus.md) |
+| `miniaudio` | miniaudio (固定した版を取得、SDK 不要。明示したときだけ。取得できなければ構成エラー) | この文書 |
 
 どのバックエンドでも `Engine` の契約 (引数・戻り値・失敗のしかた) は同じ。Sonus 版に固有の設定は
 `ergo/audio/sonus_options.h` (Sonus 版でだけ定義)。
@@ -70,6 +71,11 @@
 ### 入力
 - `Engine::initialize()` — バックエンド選択 + FMOD::System_Create 相当
 - `Engine::load_sound(path)` — WAV/OGG をロードしハンドルを返す
+- `Engine::load_sound_pcm(samples, sampleCount, sampleRate)` — メモリ上の float mono PCM
+  (Figmentum などが実行時に合成した波形) から音を作る。`samples` はコピーするので呼び出し後に
+  解放してよい。未初期化・null・0 サンプル・`sampleRate <= 0`・バックエンドが作れないときは 0
+  (FMOD は `OPENMEMORY | OPENRAW` の PCMFLOAT mono、Sonus は static user buffer、miniaudio は
+  再生ごとに読み位置を分けたバッファ、Dummy はハンドルを発番してログ)
 - `Engine::play(handle, vol, pitch)` — one-shot 再生
 - `Engine::update()` — 毎フレーム呼び出し (FMOD のコールバック処理)
 - `Engine::shutdown()`

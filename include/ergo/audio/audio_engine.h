@@ -6,7 +6,8 @@
 /// via `FMOD_SDK_DIR`). When FMOD is unavailable the build falls back
 /// transparently to a **Dummy** backend that just logs what would have
 /// played — hosts don't need any #ifdefs. **Sonus** is used only when the
-/// build selects it explicitly (`ERGO_AUDIO_BACKEND=sonus`); the contract
+/// build selects it explicitly (`ERGO_AUDIO_BACKEND=sonus`), and so is
+/// **miniaudio** (`ERGO_AUDIO_BACKEND=miniaudio`, fetched, no SDK); the contract
 /// below is the same for every backend.
 ///
 /// Only one-shot playback is exposed right now. Streams / 3D / DSP
@@ -14,6 +15,7 @@
 /// iterations — this header stays small so we can commit the wiring
 /// without the rest of the game depending on an evolving API.
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -29,6 +31,7 @@ enum class Backend : uint8_t {
     FMOD  = 1,   ///< FMOD Core 2.x (requires FMOD_SDK_DIR on the build).
     Sonus = 2,   ///< LUDIARS Sonus (ERGO_AUDIO_BACKEND=sonus + ERGO_SONUS_DIR). WAV only;
                  ///< settings in ergo/audio/sonus_options.h (spec/module/audio_sonus.md).
+    MiniAudio = 3,   ///< miniaudio (ERGO_AUDIO_BACKEND=miniaudio; fetched single header, no SDK).
 };
 
 class Engine {
@@ -55,6 +58,12 @@ public:
     /// returned handle is opaque and stable until `unload_sound` or
     /// `shutdown`. Returns 0 on failure.
     SoundHandle load_sound(const std::string& path);
+
+    /// A sound made from mono float PCM in memory (waveforms synthesized at run
+    /// time, e.g. by Figmentum). `samples` is copied: the caller may free it
+    /// after the call. Returns 0 when not initialized, on a null / empty
+    /// buffer or a sample rate <= 0, or when the backend cannot make it.
+    SoundHandle load_sound_pcm(const float* samples, size_t sampleCount, int sampleRate);
 
     /// Release the underlying resource. Safe on INVALID_SOUND.
     void unload_sound(SoundHandle handle);
@@ -83,6 +92,9 @@ inline bool         initialize()                                        { return
 inline void         shutdown()                                          { Engine::instance().shutdown(); }
 inline void         update()                                            { Engine::instance().update(); }
 inline SoundHandle  load_sound(const std::string& path)                 { return Engine::instance().load_sound(path); }
+inline SoundHandle  load_sound_pcm(const float* samples, size_t sampleCount, int sampleRate) {
+    return Engine::instance().load_sound_pcm(samples, sampleCount, sampleRate);
+}
 inline void         unload_sound(SoundHandle h)                         { Engine::instance().unload_sound(h); }
 inline void         play(SoundHandle h, float vol = 1.0f, float pitch = 1.0f) {
     Engine::instance().play(h, vol, pitch);

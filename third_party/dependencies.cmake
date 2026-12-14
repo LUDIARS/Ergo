@@ -23,6 +23,16 @@ ergo_declare_dependency(
     HOMEPAGE   https://curl.se
     SUMMARY    "Client-side URL transfer library (HTTP/HTTPS/...)")
 
+# miniaudio has no ERGO_WITH_* switch: the ergo_audio backend selector owns it
+# and includes cmake/deps/miniaudio on demand (see CMakeLists.txt, ergo_audio).
+ergo_declare_dependency(
+    NAME       miniaudio
+    GIT_REPOSITORY https://github.com/mackron/miniaudio.git
+    GIT_TAG    9634bedb5b5a2ca38c1ee7108a9358a4e233f14d   # tag 0.11.25
+    LICENSE    MIT-0
+    HOMEPAGE   https://miniaud.io
+    SUMMARY    "Single-header C audio playback/capture library")
+
 # Lorica: header-only boundary checks + the build hardening functions, applied to
 # every Ergo target by cmake/ErgoHardening.cmake (not an ERGO_WITH_ switch: it is
 # acquired whenever the toolchain is one Lorica supports). LORICA_SOURCE_DIR or

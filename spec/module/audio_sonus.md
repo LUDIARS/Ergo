@@ -82,6 +82,8 @@ CMake の `ERGO_AUDIO_BACKEND` で FMOD / Dummy と差し替える。
   (デバイスが無ければ `SND_ERR_NO_DEVICE` と、`Output::Silent` で動かせることを出す)
 - `Engine::load_sound(path)` — WAV を読んでメモリに展開し、Sonus の static user buffer を 1 つ作る
   (初期化したスレッドならその場で。他のスレッドなら次の `update()` で)。失敗は `INVALID_SOUND` + 1 行のログ
+- `Engine::load_sound_pcm(samples, count, rate)` — 呼び出し側の mono float をコピーして、`load_sound` と
+  同じ static user buffer を作る (作る時機も同じ)。null・0 サンプル・`rate <= 0` は `INVALID_SOUND`
 - `Engine::play(handle, volume, pitch)` — 範囲の丸めは FMOD 版と同じ (volume 0..1、pitch は 0.01 以上)。
   再生待ちの列に積む (どのスレッドからでも)
 - `Engine::update()` — 初期化したスレッドから毎フレーム
