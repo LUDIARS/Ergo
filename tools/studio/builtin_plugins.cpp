@@ -7,6 +7,7 @@
 #include "plugins/git/git_plugin.h"
 #include "plugins/play/play_plugin.h"
 #include "plugins/web/web_plugin.h"
+#include "plugins/sfx_lab/sfx_lab_plugin.h"
 #include "lesson_variables.h"
 #include "plugins/lesson/lesson_plugin.h"
 #include "plugins/log/log_plugin.h"
@@ -70,6 +71,8 @@ std::vector<host::PluginFactory> builtin_plugins(const StudioSettings& s,
     f.push_back([cfg = p::web::WebConfig{s.public_hosts}](const host::LogFn& log) {
         return p::web::make_web_plugin(cfg, log);
     });
+    // The procedural sound effect lab: a browser page that synthesizes and plays (spec/feature/tool/sfx_lab.md).
+    f.push_back(&p::sfx_lab::make_sfx_lab_plugin);
     // Remote play: build, run and stream the profiles' games (spec/feature/tool/play.md).
     f.push_back([profiles](const host::LogFn& log) { return p::play::make_play_plugin(profiles, log); });
     f.push_back(&p::particle::make_particle_plugin);
