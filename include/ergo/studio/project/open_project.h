@@ -5,6 +5,7 @@
 /// the UI thread and plugins read.
 #include <atomic>
 #include <cstdint>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -19,6 +20,7 @@ struct ProjectRef {
     std::string style;    ///< project_style.h name ("" = unknown)
     std::string domain;   ///< the profile's "domain" (domain.h: lesson, game, cglive, ...; "" = none)
     std::vector<std::string> plugins;   ///< the profile's "plugins" ids, added to the domain's set
+    std::map<std::string, std::string> plugin_sources;   ///< id -> the profile's install source (plugin_source.h form)
 };
 
 class OpenProject {

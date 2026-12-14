@@ -1,4 +1,5 @@
 #include "ergo/studio/host/plugin_host.h"
+#include "ergo/studio/project/project_plugins.h"
 #include "ergo/studio/ui/studio_app.h"
 #include "ergo/studio/ui/view_builder.h"
 
@@ -257,4 +258,52 @@ TEST(StudioUiLauncher, OpeningFromElsewhereKeepsTheWindowOnTheLauncher) {
     app.frame({}, 0.016f);
     EXPECT_TRUE(app.showing_launcher());
     EXPECT_EQ(find_text(app.draw_list(), "Counter"), nullptr);
+}
+
+TEST(StudioUiLauncher, TheIntakeShowsTheChecksAndWritesTheMissingFiles) {
+    Fixture f;
+    static std::atomic<int> n{0};
+    const fs::path dir = fs::temp_directory_path() / ("ergo-ui-intake-" + std::to_string(++n));
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir / "root");
+    std::ofstream(dir / "root" / "have.txt") << "x";
+    std::ofstream(dir / "game.json") << "{}";
+    const std::string root = (dir / "root").u8string();
+    project::LauncherDeps deps;
+    deps.probe = [root](const fs::path& source, std::string&) -> std::optional<project::ProjectRef> {
+        return project::ProjectRef{source.u8string(), "game", root, "cpp-ludiars", "game"};
+    };
+    deps.discover = [dir, root] {
+        return std::vector<project::ProjectRef>{{(dir / "game.json").u8string(), "game", root, "cpp-ludiars", "game"}};
+    };
+    deps.now = [] { return std::string("2026-12-13T10:00:00Z"); };
+    project::OpenProject open;
+    project::Launcher launcher(project::ProjectCatalog(dir / "recent_projects.json"), open, std::move(deps));
+    project::ProjectPlugins plugins(open, [] {
+        project::DomainSet set;
+        std::string err;
+        set.domains.push_back(*project::parse_domain(R"({"id":"game","intake":[
+          {"id":"have","title":"Have","any_of":["have.txt"],"make":"template","files":[{"path":"have.txt","text":"y"}]},
+          {"id":"make","title":"Make","any_of":["made.json"],"make":"template","files":[{"path":"made.json","text":"{}"}]},
+          {"id":"ai","title":"Remote","make":"ai","how":"Cc"}]})", "game.json", err));
+        return set;
+    }, {});
+    launcher.set_plugins(&plugins);
+    StudioApp app(*f.host, f.measure, Theme{}, {}, &launcher, nullptr);
+    app.set_viewport(1200, 900);
+    app.frame({}, 0.016f);
+    click_text(app, "インテーク");
+    app.frame({}, 0.016f);
+    EXPECT_NE(find_text(app.draw_list(), "Have"), nullptr);
+    EXPECT_NE(find_text(app.draw_list(), "ある"), nullptr);
+    EXPECT_NE(find_text(app.draw_list(), "作れる"), nullptr);
+    EXPECT_NE(find_text(app.draw_list(), "他のサービス"), nullptr);
+    click_text(app, "足りない分を作る");
+    app.frame({}, 0.016f);
+    EXPECT_TRUE(fs::exists(dir / "root" / "made.json"));
+    std::ifstream keep(dir / "root" / "have.txt");
+    std::string text((std::istreambuf_iterator<char>(keep)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(text, "x");   // an existing file stays as it is
+    EXPECT_EQ(find_text(app.draw_list(), "作れる"), nullptr);
 }

@@ -1,8 +1,10 @@
 // Domains and the plugin set of the open project (spec/feature/tool/domains.md): domain files,
-// the plan worked out from a domain and a profile, the host's selection, and the launcher's API.
+// the plan worked out from a domain and a profile, the host's selection, the launcher's API,
+// and the intake built on the domains' checks (spec/feature/tool/intake.md).
 #include "ergo/studio/host/plugin_host.h"
 #include "ergo/studio/host/plugin_loader.h"
 #include "ergo/studio/project/domain.h"
+#include "ergo/studio/project/intake.h"
 #include "ergo/studio/project/launcher.h"
 #include "ergo/studio/project/launcher_routes.h"
 #include "ergo/studio/project/project_plugins.h"
@@ -15,6 +17,7 @@
 #include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 
 using namespace ergo::studio;
 using namespace ergo::studio::project;
@@ -322,4 +325,204 @@ TEST(PluginSelection, TheLauncherShowsThePlanAndTheDomains) {
 
     LauncherRoutes bare(l, next);
     EXPECT_EQ(bare.handle(get("/api/launcher/domains")).status, 404);
+}
+
+// ---- the intake ---------------------------------------------------------------------------
+
+namespace {
+
+class MemProbe final : public FileProbe {
+public:
+    explicit MemProbe(std::vector<std::string> paths) : paths_(std::move(paths)) {}
+    bool exists(const std::string& rel) const override {
+        return std::find(paths_.begin(), paths_.end(), rel) != paths_.end();
+    }
+    std::optional<std::string> read(const std::string&) const override { return std::nullopt; }
+
+private:
+    std::vector<std::string> paths_;
+};
+
+const char* kIntakeBase = R"({"id":"base","intake":[
+  {"id":"profile","title":"P","any_of":["tools/{slug}.json"],"make":"template",
+   "files":[{"path":"tools/{slug}.json","text":"{\"name\":\"{name}\",\"style\":\"{style}\"}"}]},
+  {"id":"catalog","any_of":["catalog.yaml"],"make":"template","files":[{"path":"catalog.yaml","text":"x"}]}
+]})";
+const char* kIntakeGame = R"({"id":"game","extends":["base"],"intake":[
+  {"id":"catalog","any_of":["catalog.yaml","catalog.yml"],"make":"template","files":[{"path":"catalog.yaml","text":"game"}]},
+  {"id":"unity-only","any_of":["Packages/remote"],"styles":["unity"],"make":"ai","how":"AI"},
+  {"id":"remote","any_of":["remote.cpp"],"make":"ai","how":"Cc"},
+  {"id":"revisor","make":"external","how":"Revisor"}
+]})";
+
+IntakeState state_of(const std::vector<IntakeItem>& items, const std::string& id) {
+    for (const auto& i : items)
+        if (i.check.id == id) return i.state;
+    return static_cast<IntakeState>(99);   // no item: equals no state
+}
+
+} // namespace
+
+TEST(Intake, ChecksFollowExtendsAndALaterIdReplaces) {
+    std::vector<std::string> errors;
+    const auto checks = intake_checks(set_of({kIntakeBase, kIntakeGame}), "game", errors);
+    EXPECT_TRUE(errors.empty());
+    ASSERT_EQ(checks.size(), 5u);
+    EXPECT_EQ(checks[0].id, "profile");
+    EXPECT_EQ(checks[0].domain, "base");
+    EXPECT_EQ(checks[1].id, "catalog");
+    EXPECT_EQ(checks[1].domain, "game");   // replaced in place
+    EXPECT_EQ(checks[1].any_of.size(), 2u);
+    EXPECT_TRUE(intake_checks(set_of({kIntakeBase}), "nothing", errors).empty());
+}
+
+TEST(Intake, BadChecksAreSkippedAndDescribed) {
+    jsonm::JsonValue a;
+    ASSERT_TRUE(jsonm::parse(R"([
+      {"id":"Bad id","any_of":["a"],"make":"ai"},
+      {"id":"up","any_of":["../x"],"make":"ai"},
+      {"id":"abs","any_of":["/etc/x"],"make":"ai"},
+      {"id":"kind","any_of":["a"],"make":"magic"},
+      {"id":"style","any_of":["a"],"styles":["cobol"],"make":"ai"},
+      {"id":"nofiles","any_of":["a"],"make":"template"},
+      {"id":"nolook","make":"template","files":[{"path":"a","text":""}]},
+      {"id":"ok","any_of":["a"],"make":"ai"},
+      {"id":"ok","any_of":["b"],"make":"ai"}
+    ])", a));
+    std::vector<std::string> errors;
+    const auto checks = parse_intake(a, "d", errors);
+    ASSERT_EQ(checks.size(), 1u);
+    EXPECT_EQ(checks[0].id, "ok");
+    EXPECT_EQ(checks[0].any_of[0], "a");
+    EXPECT_EQ(errors.size(), 8u);
+}
+
+TEST(Intake, InspectSortsPresentCreatableMissingAndElsewhere) {
+    std::vector<std::string> errors;
+    const auto checks = intake_checks(set_of({kIntakeBase, kIntakeGame}), "game", errors);
+    const MemProbe probe({"catalog.yml", "tools/my-game.json"});
+    const IntakeProject project{"My Game", "cpp-ludiars"};
+    auto items = inspect_intake(checks, probe, project);
+    EXPECT_EQ(state_of(items, "profile"), IntakeState::present);   // {slug} filled in
+    EXPECT_EQ(items[0].found, "tools/my-game.json");
+    EXPECT_EQ(state_of(items, "catalog"), IntakeState::present);
+    EXPECT_EQ(items[1].found, "catalog.yml");
+    EXPECT_EQ(state_of(items, "unity-only"), IntakeState::not_applicable);
+    EXPECT_EQ(state_of(items, "remote"), IntakeState::missing);
+    EXPECT_EQ(state_of(items, "revisor"), IntakeState::elsewhere);
+
+    items = inspect_intake(checks, MemProbe({}), project);
+    EXPECT_EQ(state_of(items, "profile"), IntakeState::creatable);
+    EXPECT_EQ(state_of(items, "catalog"), IntakeState::creatable);
+
+    const jsonm::JsonValue json = intake_json(items);
+    EXPECT_EQ((*json.a)[0].find("state")->as_string(), "creatable");
+    EXPECT_EQ((*json.a)[0].find("make")->as_string(), "template");
+    EXPECT_EQ((*json.a)[4].find("how")->as_string(), "Revisor");
+}
+
+TEST(Intake, FilesAreFilledInAndOnlyTheAskedOnes) {
+    std::vector<std::string> errors;
+    const auto checks = intake_checks(set_of({kIntakeBase, kIntakeGame}), "game", errors);
+    const IntakeProject project{"My Game", "unity"};
+    const MemProbe empty({});
+    const auto items = inspect_intake(checks, empty, project);
+    auto files = intake_files(items, {}, empty, project, errors);
+    ASSERT_EQ(files.size(), 2u);
+    EXPECT_EQ(files[0].path, "tools/my-game.json");
+    EXPECT_EQ(files[0].text, "{\"name\":\"My Game\",\"style\":\"unity\"}");
+    EXPECT_EQ(files[1].text, "game");
+    files = intake_files(items, {"catalog"}, empty, project, errors);
+    ASSERT_EQ(files.size(), 1u);
+    EXPECT_EQ(files[0].path, "catalog.yaml");
+    EXPECT_TRUE(intake_files(items, {"remote"}, empty, project, errors).empty());   // not a template
+    EXPECT_TRUE(errors.empty());
+}
+
+TEST(Intake, WritingNeverReplacesAFileOrLeavesTheRoot) {
+    const fs::path dir = fresh_dir("intake");
+    write(dir / "keep.txt", "mine");
+    std::vector<std::string> errors;
+    const auto written = write_intake_files(
+        dir, {{"a/b/new.json", "{}"}, {"keep.txt", "theirs"}, {"../out.txt", "x"}, {"C:/x", "x"}}, errors);
+    ASSERT_EQ(written.size(), 1u);
+    EXPECT_EQ(written[0], "a/b/new.json");
+    EXPECT_EQ(errors.size(), 3u);
+    std::ifstream keep(dir / "keep.txt");
+    std::string text((std::istreambuf_iterator<char>(keep)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(text, "mine");
+    EXPECT_FALSE(fs::exists(dir.parent_path() / "out.txt"));
+}
+
+TEST(Intake, ShippedChecksAreValid) {
+    const DomainSet set = load_domains({{fs::u8path(ERGO_STUDIO_DOMAINS_DIR), ".json"}});
+    for (const char* id : {"base", "lesson", "game", "cglive"}) {
+        std::vector<std::string> errors;
+        intake_checks(set, id, errors);
+        for (const auto& e : errors) std::cerr << e << "\n";
+        EXPECT_TRUE(errors.empty());
+    }
+    std::vector<std::string> errors;
+    const auto game = intake_checks(set, "game", errors);
+    const auto items = inspect_intake(game, MemProbe({}), IntakeProject{"Sample", "cpp-ludiars"});
+    const auto files = intake_files(items, {}, MemProbe({}), IntakeProject{"Sample", "cpp-ludiars"}, errors);
+    ASSERT_FALSE(files.empty());
+    EXPECT_EQ(files[0].path, "tools/studio_pack/sample.studio.json");
+    jsonm::JsonValue profile;
+    EXPECT_TRUE(jsonm::parse(files[0].text, profile));   // the profile template is JSON
+    EXPECT_EQ(profile.find("name")->as_string(), "Sample");
+}
+
+TEST(Intake, TheLauncherInspectsPreviewsAndWritesFromThisMachineOnly) {
+    const fs::path dir = fresh_dir("intake-routes");
+    const fs::path root = dir / "root";
+    fs::create_directories(root);
+    write(dir / "a.json", "{}");
+    OpenProject open;
+    LauncherDeps d;
+    d.probe = [root](const fs::path& source, std::string&) -> std::optional<ProjectRef> {
+        ProjectRef r{source.generic_u8string(), "My Game", root.u8string(), "cpp-ludiars", "game"};
+        r.plugins = {"ludiars/acstage"};
+        r.plugin_sources["ludiars/acstage"] = "LUDIARS/AdventureCube:studio_pack@abc";
+        return r;
+    };
+    d.now = [] { return std::string("2026-12-13T00:00:00Z"); };
+    Launcher l(ProjectCatalog(dir / "recent.json"), open, d);
+    ProjectPlugins sel(open, [] { return set_of({kIntakeBase, kIntakeGame}); }, kLoaded);
+    Next next;
+    LauncherRoutes routes(l, next, &sel);
+
+    EXPECT_EQ(routes.handle(get("/api/launcher/intake")).status, 409);   // nothing open
+    std::string err;
+    ASSERT_TRUE(l.open((dir / "a.json").u8string(), err));
+    jsonm::JsonValue v;
+    ASSERT_TRUE(jsonm::parse(routes.handle(get("/api/launcher/intake")).body, v));
+    EXPECT_EQ(v.find("items")->a->size(), 5u);
+    EXPECT_EQ((*v.find("items")->a)[0].find("state")->as_string(), "creatable");
+    ASSERT_EQ(v.find("plugins")->a->size(), 1u);
+    EXPECT_EQ((*v.find("plugins")->a)[0].find("source")->as_string(), "LUDIARS/AdventureCube:studio_pack@abc");
+
+    auto post = [&](const std::string& path, const std::string& body, net::Gate gate) {
+        net::HttpRequest r = get(path);
+        r.method = "POST";
+        r.body   = body;
+        r.gate   = gate;
+        return routes.handle(r);
+    };
+    auto preview = post("/api/launcher/intake/preview", R"({"ids":["profile"]})", net::Gate::local);
+    ASSERT_TRUE(jsonm::parse(preview.body, v));
+    ASSERT_EQ(v.find("files")->a->size(), 1u);
+    EXPECT_FALSE(fs::exists(root / "tools/my-game.json"));   // a preview writes nothing
+
+    EXPECT_EQ(post("/api/launcher/intake/create", "{}", net::Gate::remote).status, 403);
+    EXPECT_EQ(post("/api/launcher/intake/create", R"({"ids":7})", net::Gate::local).status, 400);
+    auto created = post("/api/launcher/intake/create", "{}", net::Gate::local);
+    ASSERT_TRUE(jsonm::parse(created.body, v));
+    EXPECT_EQ(v.find("written")->a->size(), 2u);
+    EXPECT_TRUE(fs::exists(root / "tools/my-game.json"));
+    EXPECT_TRUE(fs::exists(root / "catalog.yaml"));
+
+    ASSERT_TRUE(jsonm::parse(routes.handle(get("/api/launcher/intake")).body, v));
+    EXPECT_EQ((*v.find("items")->a)[0].find("state")->as_string(), "present");
+    EXPECT_EQ(routes.handle(get("/api/launcher/intake/create")).status, 405);
 }

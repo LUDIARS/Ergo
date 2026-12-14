@@ -1,5 +1,10 @@
 #include "ergo/studio/ui/launcher_view.h"
 
+#include "ergo/studio/project/intake.h"
+#include "ergo/studio/project/project_plugins.h"
+
+#include <filesystem>
+
 #include <utility>
 
 namespace ergo::studio::ui {
@@ -63,6 +68,90 @@ void build_server_actions(ViewBuilder& actions, project::IDevServerControl& devs
                    }), true);
 }
 
+const char* state_text(project::IntakeState state) {
+    switch (state) {
+    case project::IntakeState::present:        return "ある";
+    case project::IntakeState::creatable:      return "作れる";
+    case project::IntakeState::missing:        return "足りない";
+    case project::IntakeState::not_applicable: return "この様式では不要";
+    case project::IntakeState::elsewhere:      return "他のサービス";
+    }
+    return "";
+}
+
+/// The row's intake: its domain's checks against the files under its root.
+void build_intake(ViewBuilder& p, const project::Launcher& launcher, LauncherInput& input, const LauncherScreen& screen,
+                  const std::function<void()>& changed, const project::LauncherRow& row) {
+    const project::ProjectPlugins* plugins = launcher.plugins();
+    ViewBuilder box = p.panel(4);
+    box.label("インテーク", nullptr, box.theme().title_size);
+    if (row.domain.empty()) {
+        box.muted("用途 (domain) が未設定なので点検する項目がありません。プロフィールに \"domain\" を書きます。");
+        return;
+    }
+    std::vector<std::string> errors;
+    const auto checks = project::intake_checks(plugins->domains(), row.domain, errors);
+    const project::DiskProbe probe(std::filesystem::u8path(row.root));
+    const project::IntakeProject project{row.name, row.style};
+    const auto items = project::inspect_intake(checks, probe, project);
+    if (items.empty()) box.muted("用途「" + row.domain + "」に点検する項目はありません。");
+    size_t creatable = 0;
+    for (const auto& item : items) {
+        const ui_kit::Color* tone = nullptr;
+        if (item.state == project::IntakeState::present) tone = &box.theme().ok;
+        else if (item.state == project::IntakeState::missing) tone = &box.theme().warn;
+        else if (item.state == project::IntakeState::creatable) tone = &box.theme().accent;
+        if (item.state == project::IntakeState::creatable) ++creatable;
+        ViewBuilder line = box.row(8);
+        line.label(item.check.title);
+        line.label(state_text(item.state), tone);
+        if (!item.found.empty()) line.muted(item.found);
+        else if (!item.check.how.empty() && item.state != project::IntakeState::not_applicable) line.muted(item.check.how);
+    }
+    for (const auto& e : errors) box.label(e, &box.theme().warn);
+    if (row.open && plugins != nullptr) {
+        const auto missing = plugins->plan().missing;
+        const auto current = launcher.project().current();
+        for (const auto& id : missing) {
+            std::string source;
+            if (current) {
+                const auto it = current->plugin_sources.find(id);
+                if (it != current->plugin_sources.end()) source = it->second;
+            }
+            box.label("未導入のプラグイン: " + id, &box.theme().warn);
+            box.muted(source.empty() ? "    取得元がプロフィールにありません (手で導入します)"
+                                     : "    取得元 " + source + " (Studio タブの「プラグイン」で導入します)");
+        }
+    }
+    if (!input.intake_result.empty()) box.label(input.intake_result, &box.theme().ok);
+    if (creatable == 0 || !screen.local) return;
+    ViewBuilder actions = box.row(8);
+    actions.name_next("intake-preview");
+    actions.button(input.intake_preview ? "作るファイルを隠す" : "作るファイルを見る", [&input, changed] {
+        input.intake_preview = !input.intake_preview;
+        if (changed) changed();
+    });
+    const std::string root = row.root;
+    actions.name_next("intake-create");
+    actions.button("足りない分を作る", operation(input, changed, [&input, items, root, project](std::string& err) {
+                       std::vector<std::string> problems;
+                       const project::DiskProbe disk(std::filesystem::u8path(root));
+                       const auto files = project::intake_files(items, {}, disk, project, problems);
+                       const auto written = project::write_intake_files(std::filesystem::u8path(root), files, problems);
+                       input.intake_result = std::to_string(written.size()) +
+                                             " 個のファイルを作りました。ブランチを切って PR で入れてください。";
+                       if (problems.empty()) return true;
+                       err = problems.front();
+                       return false;
+                   }), true);
+    if (!input.intake_preview) return;
+    std::vector<std::string> problems;
+    for (const auto& f : project::intake_files(items, {}, probe, project, problems)) {
+        box.label(f.path);
+        box.muted(f.text);
+    }
+}
+
 void build_row(ViewBuilder& list, project::Launcher& launcher, LauncherInput& input, const LauncherScreen& screen,
                const std::function<void()>& changed, const project::LauncherRow& row,
                const project::DevServerStatus& status) {
@@ -97,6 +186,16 @@ void build_row(ViewBuilder& list, project::Launcher& launcher, LauncherInput& in
                            return launcher.remove(source, err);
                        }));
     }
+    if (launcher.plugins() == nullptr || row.missing) return;
+    const bool shown = input.intake_source == row.source;
+    actions.name_next("intake");
+    actions.button(shown ? "インテークを閉じる" : "インテーク", [&input, changed, source, shown] {
+        input.intake_source = shown ? std::string() : source;
+        input.intake_preview = false;
+        input.intake_result.clear();
+        if (changed) changed();
+    });
+    if (shown) build_intake(p, launcher, input, screen, changed, row);
 }
 
 } // namespace
