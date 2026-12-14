@@ -5,7 +5,8 @@
 ///
 /// Connects out to `ws://host:5170/scene_editor/ws` over the shared transport
 /// (`ergo_common_ws`), publishes Scene snapshots for the editor's tree and
-/// inspector, and receives the editor's field-level patches, which the host
+/// inspector, and receives the editor's field-level patches and structural edits
+/// (add / remove / duplicate an actor, save), which the host
 /// applies on its own thread with poll(). Wire protocol:
 /// spec/feature/tool/scene_editor.md.
 ///
@@ -95,10 +96,19 @@ public:
     void set_transport(SendHook hook);
 
     /// Process one incoming frame as if it had arrived from the tool (the
-    /// socket worker calls this). Only `{op:"patch", scene_id, actor_id,
-    /// field, value}` is acted on; it is queued for poll(). Returns true when
-    /// a patch was queued.
+    /// socket worker calls this). Acted on, queued for poll():
+    ///   {op:"patch", scene_id, actor_id, field, value}
+    ///   {op:"actor_add", scene_id, actor_id, actor: {name, type, parent}}
+    ///   {op:"actor_remove", scene_id, actor_id}     (its children become roots)
+    ///   {op:"actor_duplicate", scene_id, actor_id, new_id}
+    ///   {op:"save", scene_id}   writes the file set with set_scene_file() and answers
+    ///                           {op:"saved", id, ok, error}
+    /// Returns true when an edit was queued.
     bool receive(const std::string& frame);
+
+    /// The file an editor "save" writes for `scene_id` (Scene::save). Empty: saving that
+    /// scene from the editor is refused. The host decides which file; the editor never names one.
+    void set_scene_file(const std::string& scene_id, const std::string& path);
 
 private:
     struct Impl;

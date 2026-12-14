@@ -1642,6 +1642,8 @@ if(ERGO_BUILD_STUDIO)
             tools/studio/views/musa_views.cpp
             tools/studio/views/play_view.cpp
             tools/studio/views/plugin_api.cpp
+            tools/studio/views/render_pipeline_view.cpp
+            tools/studio/views/scene_editor_view.cpp
             tools/studio/views/studio_view.cpp
             tools/studio/views/thaleia_view.cpp
             tools/studio/views/vfx_suggest_view.cpp

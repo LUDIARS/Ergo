@@ -68,6 +68,23 @@ Ergo 統合開発者ツール (`ergo_studio`、 `tools/studio`) の組み込み�
   "field": "transform.pos", "value": [1, 2, 3] }
 ```
 
+構造の編集 (所有エンジンへ中継。エンジンが適用して publish し直す):
+
+```json
+{ "op": "actor_add", "scene_id": "stage_01", "actor_id": "lamp",
+  "actor": { "name": "Lamp", "type": "Actor", "parent": "crate" } }
+{ "op": "actor_remove", "scene_id": "stage_01", "actor_id": "lamp" }
+{ "op": "actor_duplicate", "scene_id": "stage_01", "actor_id": "crate", "new_id": "crate_copy" }
+{ "op": "save", "scene_id": "stage_01" }
+```
+
+- `actor_add`: id が使われている・親がシーンに無いときは拒否 (publish し直すだけ)
+- `actor_remove`: 子はルートに移る
+- `actor_duplicate`: そのアクター自身のフィールドだけを複製し (子は複製しない)、元の直後に置く。
+  名前に " copy" を付ける
+- `save`: エンジンがホストの決めたファイル (`EditorLink::set_scene_file`) に書く。エディタは
+  パスを送らない
+
 ### サーバ → UI
 
 ```json
@@ -83,6 +100,11 @@ Ergo 統合開発者ツール (`ergo_studio`、 `tools/studio`) の組み込み�
 { "op": "scene_removed", "id": "stage_01" }
 ```
 
+```json
+{ "op": "saved", "id": "stage_01", "ok": false, "error": "..." }
+```
+(保存の結果。エンジンから届いたものを中継する。シーンの所有エンジン以外からの `saved` は捨てる)
+
 `SceneInfo` は `scene_info.h` の型。 アクターごとに `id` / `name` / `type` /
 `parent` (ルートは `""`) / `transform` (`pos` / `rot` = `[x, y, z, w]` /
 `scale`) / `visual` / `instanceOf` / `overrides` / `vars` / `components` を
@@ -91,8 +113,8 @@ Ergo 統合開発者ツール (`ergo_studio`、 `tools/studio`) の組み込み�
 
 ### サーバ → エンジン
 
-UI の `patch` を、 `scene_id` のシーンを publish したエンジン接続にだけ
-そのまま転送する。 該当シーンが無ければ捨てる。
+UI の `patch` と構造の編集を、 `scene_id` のシーンを publish したエンジン接続にだけ
+転送する。 該当シーンが無ければ捨てる。
 
 ## フィールドパス
 
@@ -115,6 +137,14 @@ UI の `patch` を、 `scene_id` のシーンを publish したエンジン接�
   表せない数値 (`1e400` など) も拒否され、 エンジンが変更前のシーンを
   publish し直す
 
+## タブ (`tools/studio/views/scene_editor_view.cpp`)
+
+- シーンの一覧 (エンジン名とアクター数)、選んだシーンのアクターの木 (子は字下げ)。
+- 選んだアクターの 名前 / 親 / 位置 / 拡大 の欄と「反映」(4 つのパッチ。位置と拡大は数を 3 つ)。
+  欄は選び直したときだけ埋め直すので、編集中にエンジンが publish し直しても上書きされない。
+- 「追加」(新しい id と名前、選んでいるアクターの子にする。使われている id はその場で断る)、
+  「複製」(`<id>_copy`、`_copy2`… の空いている id)、「削除」、シーンの「保存」(手元の画面だけ) と結果。
+
 ## ライフサイクル
 
 1. エンジンが接続して `hello` (role `engine`) を送り、 続けて publish 済みの
@@ -131,11 +161,9 @@ UI の `patch` を、 `scene_id` のシーンを publish したエンジン接�
 
 ## 既知の制限
 
-- アクターの追加・削除・複製、 ギズモ、 UI からの保存は
-  未対応
+- ギズモは未対応 (位置・拡大は数の欄で入れる)。回転は Studio のタブでは編集しない
+  (`transform.rot` のパッチ自体は受け付ける)
 - シーンカメラからの映像を表示する。カメラとポストプロセスの編集は未対応
-- `scene_update` を受けるたびにインスペクタを描き直すため、 編集中の
-  入力欄は別のエンジン更新で上書きされることがある
 - 同じシーン id を 2 つのエンジンが publish すると、 後から送った方が所有者
   になる
 
