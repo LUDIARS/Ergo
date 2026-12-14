@@ -120,6 +120,32 @@ function(_ergo_hardening_acquire_lorica)
     if(NOT COMMAND lorica_harden_target)
         message(FATAL_ERROR "ergo: Lorica was added but lorica_harden_target is not defined")
     endif()
+    _ergo_hardening_redirect_find_package()
+endfunction()
+
+# Subprojects Ergo adds later (Portus for the Studio's web server) call
+# find_package(Lorica CONFIG). Answer them with the copy added above: loading an
+# installed Lorica's config on top of it fails (its targets already exist) and
+# would be a second Lorica. CMake 3.24+ reads CMAKE_FIND_PACKAGE_REDIRECTS_DIR
+# before any other place; older CMake has no redirect (and no Lorica profiles).
+function(_ergo_hardening_redirect_find_package)
+    if(NOT DEFINED CMAKE_FIND_PACKAGE_REDIRECTS_DIR)
+        return()
+    endif()
+    get_target_property(_real Lorica::boundary ALIASED_TARGET)
+    if(NOT _real)
+        set(_real Lorica::boundary)
+    endif()
+    get_target_property(_dir ${_real} SOURCE_DIR)
+    get_directory_property(_version DIRECTORY "${_dir}" DEFINITION Lorica_VERSION)
+    if(NOT _version)
+        message(FATAL_ERROR "ergo: the Lorica added from ${_dir} has no project version")
+    endif()
+    file(WRITE "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/lorica-config.cmake"
+        "# Lorica added by Ergo (cmake/ErgoHardening.cmake): its targets and functions already exist.\n")
+    include(CMakePackageConfigHelpers)
+    write_basic_package_version_file("${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/lorica-config-version.cmake"
+        VERSION "${_version}" COMPATIBILITY SameMinorVersion)
 endfunction()
 
 # Where Lorica's build profiles do not apply: Lorica::boundary only (the parsers

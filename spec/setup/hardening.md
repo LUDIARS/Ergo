@@ -31,6 +31,9 @@ EXTENDED の対象 (外から入力を受け続けるもの。毎フレームの
      固定 commit の取得 (`third_party/dependencies.cmake`、`ERGO_FETCH_DEPENDENCIES=OFF` なら構成エラー)。
    - Lorica の `LORICA_BUILD_PROTECTION` / `LORICA_BUILD_TESTS` / `LORICA_BUILD_FUZZER` は関数スコープの通常変数で OFF
      (ホストのキャッシュに書かない)。
+   - Ergo が自分で取り込んだときは、`CMAKE_FIND_PACKAGE_REDIRECTS_DIR` (CMake 3.24 以上) に `lorica-config.cmake` と
+     版のファイルを置き、後で足すサブプロジェクト (Studio の Web サーバの Portus) の `find_package(Lorica CONFIG)` が
+     同じ Lorica を使うようにする。インストール済みの Lorica の設定を重ねて読むと、ターゲットが既にあって構成エラーになる。
 3. `ergo_harden_targets()` (CMakeLists.txt の最後の文): Ergo のソースツリーの中のディレクトリ (取得物の置き場の
    ビルドツリーは除く) の全ターゲットに上の 4 つを入れる。ネットワークの入れ子の構成をするテストには
    `LORICA_SOURCE_DIR` を環境で渡す (オフラインのまま)。
