@@ -1,12 +1,18 @@
 #pragma once
 
 /// Common types for ergo_bind. Mirrors the `variable` plugin's wire
-/// schema (tools/ergo/src/plugins/variable/protocol.ts, v1).
+/// schema (ergo_studio tools/studio/plugins/variable/, v1).
 
 #include <cstdint>
 #include <string>
 
 namespace ergo::bind {
+
+/// Opaque handle for a registered variable. Lives here (not in bind.h) so
+/// that callers needing only the bind value types — e.g. `ergo::actor` — can
+/// depend on this lightweight header without pulling in the WS Engine.
+using Handle = uint32_t;
+constexpr Handle INVALID_HANDLE = 0;
 
 enum class VarKind : uint8_t {
     Bool   = 0,

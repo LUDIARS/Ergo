@@ -172,3 +172,62 @@ TEST(UiKit, ClickBubblesToParent) {
     // A 上でクリック → Root へバブリング。
     EXPECT_EQ(root_clicks, 1);
 }
+
+// A Hug row holding Fill panels: the panels keep their content size (they used to collapse
+// to width 0, and a press on their children never reached them).
+TEST(UiKit, FillChildOfAHugParentKeepsItsContentSize) {
+    const char* doc_text = R"({
+      "root": {
+        "name": "Root", "kind": "frame", "w": 800, "h": 600,
+        "layout": { "mode": "vertical" },
+        "children": [
+          { "name": "Row", "kind": "frame",
+            "layout": { "mode": "horizontal", "gap": 10, "w_sizing": "hug", "h_sizing": "hug" },
+            "children": [
+              { "name": "P", "kind": "frame",
+                "layout": { "mode": "vertical", "pad": [5,5,5,5], "w_sizing": "fill", "h_sizing": "hug" },
+                "children": [ { "name": "A", "kind": "shape", "w": 100, "h": 20 } ] },
+              { "name": "Q", "kind": "frame",
+                "layout": { "mode": "vertical", "w_sizing": "fill", "h_sizing": "hug" },
+                "children": [ { "name": "B", "kind": "shape", "w": 50, "h": 30 } ] }
+            ] }
+        ]
+      }
+    })";
+    Document doc;
+    ASSERT_TRUE(parse_document(doc_text, doc));
+    UIContext ctx;
+    ctx.set_document(doc);
+    ctx.set_viewport(800, 600);
+    int clicks = 0;
+    ctx.on("Root/Row/Q/B", EventKind::Click, [&](Event&) { ++clicks; });
+    ctx.update(0.0f);
+    const Node* p = ctx.find("Root/Row/P");
+    const Node* q = ctx.find("Root/Row/Q");
+    ASSERT_NE(p, nullptr);
+    ASSERT_NE(q, nullptr);
+    EXPECT_FLOAT_EQ(p->resolved_rect.w, 110.0f);   // 100 + padding
+    EXPECT_FLOAT_EQ(q->resolved_rect.x, 120.0f);   // after P and the gap
+    EXPECT_FLOAT_EQ(q->resolved_rect.w, 50.0f);
+    EXPECT_FLOAT_EQ(ctx.find("Root/Row")->resolved_rect.w, 170.0f);
+
+    // In a fixed parent a Fill child still takes the room that is left.
+    Document wide;
+    ASSERT_TRUE(parse_document(kDoc, wide));
+    wide.root.layout.align_cross = AlignCross::Start;
+    wide.root.children[0].layout.h_sizing = Sizing::Fill;
+    UIContext ctx2;
+    ctx2.set_document(wide);
+    ctx2.set_viewport(1280, 720);
+    ctx2.update(0.0f);
+    EXPECT_FLOAT_EQ(ctx2.find("Root/A")->resolved_rect.h, 720.0f - 32.0f - 8.0f - 24.0f);
+
+    const float x = q->resolved_rect.x + 10, y = q->resolved_rect.y + 10;
+    ctx.feed_input({x, y, false});
+    ctx.update(0.0f);
+    ctx.feed_input({x, y, true});
+    ctx.update(0.0f);
+    ctx.feed_input({x, y, false});
+    ctx.update(0.0f);
+    EXPECT_EQ(clicks, 1);
+}

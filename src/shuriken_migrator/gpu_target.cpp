@@ -9,6 +9,7 @@
 #include "ergo/shuriken_migrator/migrator.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -44,6 +45,11 @@ ergo::gpu_particle::Curve linear_curve(float v0, float v1) {
     return ergo::gpu_particle::Curve::linear(v0, v1);
 }
 
+uint32_t curve_count_to_u32(float v) {
+    if (v <= 0.0f) return 0u;
+    return static_cast<uint32_t>(std::lround(v));
+}
+
 } // namespace
 
 ergo::gpu_particle::EmitterDescriptor
@@ -55,6 +61,7 @@ ConvertToGpuEmitter(const ShurikenSource& src, MigrationReport& report) {
     d.start_lifetime = to_gpu_curve(src.main.startLifetime);
     d.start_speed    = to_gpu_curve(src.main.startSpeed);
     d.start_size     = to_gpu_curve(src.main.startSize);
+    d.size_over_lifetime = GpuMinMax::constant(1.0f);
     d.start_color    = ergo::gpu_particle::Vec4f{
         src.main.startColor[0], src.main.startColor[1],
         src.main.startColor[2], src.main.startColor[3]};
@@ -69,6 +76,19 @@ ConvertToGpuEmitter(const ShurikenSource& src, MigrationReport& report) {
     }
 
     d.rate_over_time = to_gpu_curve(src.emission.rateOverTime);
+    for (const auto& sb : src.emission.bursts) {
+        float lo = 0.0f, hi = 0.0f;
+        sb.count.Range(lo, hi);
+        if (hi < lo) std::swap(lo, hi);
+        ergo::gpu_particle::Burst b;
+        b.time        = std::max(0.0f, sb.time);
+        b.count_min   = curve_count_to_u32(lo);
+        b.count_max   = curve_count_to_u32(hi);
+        b.cycles      = sb.cycles == 0 ? 1u : sb.cycles;
+        b.interval    = sb.interval <= 0.0f ? 0.01f : sb.interval;
+        b.probability = std::clamp(sb.probability, 0.0f, 1.0f);
+        if (b.count_max > 0) d.bursts.push_back(b);
+    }
 
     d.shape          = to_gpu_shape(src.shape.shapeType);
     d.sphere_radius  = src.shape.radius;
@@ -89,6 +109,11 @@ ConvertToGpuEmitter(const ShurikenSource& src, MigrationReport& report) {
 
     if (src.sizeOverLifetime.enabled) {
         d.size_over_lifetime = to_gpu_curve(src.sizeOverLifetime.size);
+        if (d.size_over_lifetime.constant_min <= 0.0f &&
+            d.size_over_lifetime.constant_max <= 0.0f) {
+            d.size_over_lifetime = GpuMinMax::constant(1.0f);
+            report.Warn(src.name + ": SizeOverLifetime curve fallback -> constant 1");
+        }
     }
 
     if (src.colorOverLifetime.enabled) {
@@ -206,12 +231,32 @@ void append_kv_str(std::ostringstream& os, const char* key, const std::string& v
     if (!first) os << ","; first = false;
     os << "\"" << key << "\":\"" << v << "\"";
 }
+void append_curve(std::ostringstream& os, const char* key,
+                  const ergo::gpu_particle::Curve& c, bool& first) {
+    if (!first) os << ","; first = false;
+    os << "\"" << key << "\":{\"keys\":[";
+    const auto& keys = c.keys();
+    for (size_t i = 0; i < keys.size(); ++i) {
+        if (i) os << ",";
+        os << "[" << keys[i].time << "," << keys[i].value << "]";
+    }
+    os << "]}";
+}
 void append_minmax(std::ostringstream& os, const char* key, const GpuMinMax& v, bool& first) {
     if (!first) os << ","; first = false;
     os << "\"" << key << "\":{";
     os << "\"mode\":" << static_cast<int>(v.mode)
        << ",\"min\":" << v.constant_min
-       << ",\"max\":" << v.constant_max << "}";
+       << ",\"max\":" << v.constant_max;
+    // Curve / TwoCurves モードはカーブ本体が評価対象 (evaluate 参照) なので
+    // キー列も出力する。 min/max はカーブ未対応の消費側向けのフォールバック値。
+    using Mode = GpuMinMax::Mode;
+    if (v.mode == Mode::Curve || v.mode == Mode::TwoCurves) {
+        bool cf = false;
+        append_curve(os, "curve_min", v.curve_min, cf);
+        if (v.mode == Mode::TwoCurves) append_curve(os, "curve_max", v.curve_max, cf);
+    }
+    os << "}";
 }
 void append_vec3(std::ostringstream& os, const char* key,
                  const ergo::gpu_particle::Vec3f& v, bool& first) {
@@ -241,12 +286,54 @@ std::string EmitterDescriptorToJson(const ergo::gpu_particle::EmitterDescriptor&
     append_kv(os, "gravity_modifier", d.gravity_modifier, f);
 
     append_minmax(os, "rate_over_time", d.rate_over_time, f);
+    if (!d.bursts.empty()) {
+        if (!f) os << ","; f = false;
+        os << "\"bursts\":[";
+        for (size_t i = 0; i < d.bursts.size(); ++i) {
+            if (i) os << ",";
+            const auto& b = d.bursts[i];
+            os << "{\"time\":" << b.time
+               << ",\"count_min\":" << b.count_min
+               << ",\"count_max\":" << b.count_max
+               << ",\"cycles\":" << b.cycles
+               << ",\"interval\":" << b.interval
+               << ",\"probability\":" << b.probability
+               << "}";
+        }
+        os << "]";
+    }
     append_kv(os, "shape", static_cast<int>(d.shape), f);
     append_kv(os, "sphere_radius", d.sphere_radius, f);
     append_kv(os, "cone_radius", d.cone_radius, f);
     append_kv(os, "cone_angle_deg", d.cone_angle_deg, f);
     append_vec3(os, "shape_scale", d.shape_scale, f);
     append_minmax(os, "size_over_lifetime", d.size_over_lifetime, f);
+    append_minmax(os, "rotation_over_lifetime", d.rotation_over_lifetime, f);
+
+    // Over-life curves: 空 (キー無し) は「モジュール無効」を意味するので出力を
+    // 省略する。 消費側 (PrivateGame VfxCatalog::register_from_json / vfx_suggest の ks_export.cpp) は
+    // キー欠落 = 効果なしとして扱う契約。
+    if (!d.velocity_over_lifetime_x.empty() || !d.velocity_over_lifetime_y.empty() ||
+        !d.velocity_over_lifetime_z.empty()) {
+        if (!f) os << ","; f = false;
+        os << "\"velocity_over_lifetime\":{";
+        bool vf = true;
+        append_curve(os, "x", d.velocity_over_lifetime_x, vf);
+        append_curve(os, "y", d.velocity_over_lifetime_y, vf);
+        append_curve(os, "z", d.velocity_over_lifetime_z, vf);
+        os << "}";
+    }
+    if (!d.color_r_over_lifetime.empty() || !d.color_g_over_lifetime.empty() ||
+        !d.color_b_over_lifetime.empty() || !d.color_a_over_lifetime.empty()) {
+        if (!f) os << ","; f = false;
+        os << "\"color_over_lifetime\":{";
+        bool cf = true;
+        append_curve(os, "r", d.color_r_over_lifetime, cf);
+        append_curve(os, "g", d.color_g_over_lifetime, cf);
+        append_curve(os, "b", d.color_b_over_lifetime, cf);
+        append_curve(os, "a", d.color_a_over_lifetime, cf);
+        os << "}";
+    }
 
     if (d.limit_velocity.enabled) {
         if (!f) os << ","; f = false;
@@ -287,19 +374,19 @@ std::string EmitterDescriptorToJson(const ergo::gpu_particle::EmitterDescriptor&
            << ",\"row_random\":" << (d.texture_sheet.random_row ? "true" : "false")
            << ",\"time_mode\":" << static_cast<int>(d.texture_sheet.time_mode) << "}";
     }
+    append_kv(os, "render_style", static_cast<int>(d.render_style), f);
+    append_kv(os, "blend_mode", static_cast<int>(d.blend_mode), f);
+    append_kv(os, "atlas_cols", static_cast<int>(d.atlas_cols), f);
+    append_kv(os, "atlas_rows", static_cast<int>(d.atlas_rows), f);
     os << "}";
     return os.str();
 }
 
 std::string MigrateFileToGpuJson(const std::string& path, MigrationReport& report) {
-    std::ifstream f(path);
-    if (!f) {
-        report.Warn("file open failed: " + path);
-        return {};
-    }
-    std::stringstream ss; ss << f.rdbuf();
+    std::string yaml;
+    if (!ReadPrefabText(path, yaml, report)) return {};
     std::vector<ShurikenSource> systems;
-    if (!ParsePrefabYaml(ss.str(), systems, report)) return {};
+    if (!ParsePrefabYaml(yaml, systems, report)) return {};
 
     std::ostringstream out;
     out << "[";
@@ -314,14 +401,10 @@ std::string MigrateFileToGpuJson(const std::string& path, MigrationReport& repor
 }
 
 std::string MigrateFileToGpuTreeJson(const std::string& path, MigrationReport& report) {
-    std::ifstream f(path);
-    if (!f) {
-        report.Warn("file open failed: " + path);
-        return {};
-    }
-    std::stringstream ss; ss << f.rdbuf();
+    std::string yaml;
+    if (!ReadPrefabText(path, yaml, report)) return {};
     ShurikenNode root;
-    if (!ParsePrefabTree(ss.str(), root, report)) return {};
+    if (!ParsePrefabTree(yaml, root, report)) return {};
 
     std::vector<GpuEmitterNode> nodes;
     ConvertTreeToGpuEmitters(root, nodes, report);

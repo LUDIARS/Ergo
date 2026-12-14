@@ -6,12 +6,12 @@
 /// boundaries through RAII guards + macros. Recording is thread-local and
 /// lock-free; the collector merges per-thread buffers on export. Output is
 /// Chrome Trace Event JSON (viewable in chrome://tracing / Perfetto, or the
-/// tools/ergo `profile` plugin).
+/// ergo_studio `profile` plugin).
 ///
 /// Marker names must outlive the session (string literals / __func__) - the
 /// collector stores the pointer, not a copy, to keep the hot path alloc-free.
 ///
-/// Full spec: spec/module/profile.md
+/// Full spec: spec/feature/module/profile.md
 
 #include <cstddef>
 #include <cstdint>
@@ -56,6 +56,16 @@ void   record_counter(const char* name, double value);
 void   record_complete(const char* name, int64_t begin_us, int64_t dur_us);
 /// Give the calling thread a display name for the timeline lane.
 void   set_thread_name(const char* name);
+
+/// A named timeline lane for work no CPU thread records itself (a GPU queue's
+/// passes, timed with timestamp queries and read back later). Returns the
+/// lane's id; registering the same name again returns the same id. `name`
+/// must outlive the session, like marker names.
+uint64_t register_lane(const char* name);
+/// Record a 'complete' event on `lane` (from register_lane). `begin_us` is on
+/// the session clock (now_us()): the caller maps its own clock onto it, e.g.
+/// by laying a frame's GPU passes end to end from the frame's CPU start.
+void   record_complete_on(uint64_t lane, const char* name, int64_t begin_us, int64_t dur_us);
 
 /// Microseconds elapsed since the session epoch.
 int64_t now_us();

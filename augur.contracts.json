@@ -1,0 +1,197 @@
+{
+  "version": 1,
+  "runtimeFile": "contracts/contract-runtime.mjs",
+  "contractsDir": "tests/packages/contracts",
+  "importFrom": "../../contracts/contract-runtime.mjs",
+  "contracts": [
+    {
+      "id": "C-21",
+      "criterion": "C-21 verifyProductionReel(options): 全尺の MP4 は 1920×1080、60 fps、8640 フレームとステレオ音声を含み、確認画像は6場面を並べる",
+      "symbol": "verifyProductionReel",
+      "file": "examples/sonus_shibuya_reel/verify_reel.mjs",
+      "module": "examples/sonus_shibuya_reel/contracts/verifyProductionReel.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-18",
+      "criterion": "C-18 verifyReelAudio(options): 固定時間軸の手動出力は所定の長さで無音区間がなく、再録音の PCM と場面の境界時刻が一致する",
+      "symbol": "verifyReelAudio",
+      "file": "examples/sonus_shibuya_reel/verify_reel.mjs",
+      "module": "examples/sonus_shibuya_reel/contracts/verifyReelAudio.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-19",
+      "criterion": "C-19 verifyReelCity(options): 街の変換は外部入力の SHA-256 を照合し、不一致のタイルを拒否する",
+      "symbol": "verifyReelCity",
+      "file": "examples/sonus_shibuya_reel/verify_reel.mjs",
+      "module": "examples/sonus_shibuya_reel/contracts/verifyReelCity.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-20",
+      "criterion": "C-20 verifyReelVideo(options): Pictor の SHaRC を通した短い録画が映像・音声トラックを含む",
+      "symbol": "verifyReelVideo",
+      "file": "examples/sonus_shibuya_reel/verify_reel.mjs",
+      "module": "examples/sonus_shibuya_reel/contracts/verifyReelVideo.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-17",
+      "criterion": "C-17 verifyPictorModelImport(executable): OBJ+MTL・glTF・GLB で Visus とテクスチャ参照が生成され、プレビュー用の三角形を作れる",
+      "symbol": "verifyPictorModelImport",
+      "file": "tests/studio/verify_asset_import.mjs",
+      "module": "tests/studio/contracts/pictor-model-import.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-16",
+      "criterion": "C-16 verifyAssetImportFormats(executable): 同名の組を優先順位で選び、代替素材と .blend を Visus に記録する",
+      "symbol": "verifyAssetImportFormats",
+      "file": "tests/studio/verify_asset_import.mjs",
+      "module": "tests/studio/contracts/asset-import-formats.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-15",
+      "criterion": "C-15 verifyAssetImport(executable): FBX の増分解析、Visus の生成と手編集の保持、撮影の受け渡し、窓なしでの未撮影を確認する",
+      "symbol": "verifyAssetImport",
+      "file": "tests/studio/verify_asset_import.mjs",
+      "module": "tests/studio/contracts/asset-import.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-1",
+      "criterion": "C-1 verifyGitRemoteSource(executable): 先頭ハイフンはプロセス呼び出しなしで未観測となり、通常の取得元はオプション終端後に渡される",
+      "symbol": "verifyGitRemoteSource",
+      "file": "tests/packages/verify_git_remote_source.mjs",
+      "module": "tests/packages/contracts/git-remote-source.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-2",
+      "criterion": "C-2 verifyCustosContentLength(executable): 不正な Content-Length は 400 となり、同じサーバで後続の正常リクエストと妥当な本文長が処理される",
+      "symbol": "verifyCustosContentLength",
+      "file": "tests/custos/verify_content_length.mjs",
+      "module": "tests/custos/contracts/content-length.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-4",
+      "criterion": "C-4 verifyPackageCliProcess(executable, child): 子プロセスに空白・引用符・シェル特殊文字を含む引数がそのまま届き、公開 API の入力検査・出力・終了コードの契約を維持する",
+      "symbol": "verifyPackageCliProcess",
+      "file": "tests/packages/verify_package_cli_process.mjs",
+      "module": "tests/packages/contracts/package-cli-process.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-5",
+      "criterion": "C-5 verifyStudioEntrance(executable): 手元の口は loopback の名前と同じ Origin だけを通し公開名・tailnet 名を断る。遠隔の口は公開名に Access のヘッダー、tailnet 名に Tailscale-User-Login を求め、知らない Host と Origin の食い違いを断り、loopback 専用の操作を断る",
+      "symbol": "verifyStudioEntrance",
+      "file": "tests/studio/verify_entrance.mjs",
+      "module": "tests/studio/contracts/entrance.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-6",
+      "criterion": "C-6 verifyStudioWebServer(executable): Portus の Web サーバはルート表に無い経路を 404、本文上限を超えた要求を 413 で断り、遠隔の口は既定で無効、口はヘッダーではなくポートで決まり遠隔の口で loopback 専用の操作を断り、エンジンの WS クライアントが同じポートで話せる",
+      "symbol": "verifyStudioWebServer",
+      "file": "tests/studio/verify_web_server.mjs",
+      "module": "tests/studio/contracts/web-server.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-7",
+      "criterion": "C-7 verifyStudioDevServer(executable): リモート開発サーバの起動でプロジェクトを開いて配信し、停止で閉じ、別のプロジェクトの起動は今の方を止めてから切り替え (同時に 1 つ)、起動に失敗したら何も開かず、launcher の add / remove は遠隔の口で断る",
+      "symbol": "verifyStudioDevServer",
+      "file": "tests/studio/verify_dev_server.mjs",
+      "module": "tests/studio/contracts/dev-server.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-8",
+      "criterion": "C-8 verifyStudioServedProfile(executable): --project で配信したプロフィールだけをプラグインが見て、停止すると何も見えない",
+      "symbol": "verifyStudioServedProfile",
+      "file": "tests/studio/verify_served_profile.mjs",
+      "module": "tests/studio/contracts/served-profile.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-9",
+      "criterion": "C-9 verifyStudioLauncherWindow(executable): ui_kit の窓はランチャーだけで、リモート開発サーバを起動・停止しても、別の画面から開いても窓にタブを出さない",
+      "symbol": "verifyStudioLauncherWindow",
+      "file": "tests/studio/verify_launcher_window.mjs",
+      "module": "tests/studio/contracts/launcher-window.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-10",
+      "criterion": "C-10 verifyStudioTelaLauncher(executable): Tela の窓の宣言はランチャーのままで行のボタンが Web サーバを起動・停止し、ブラウザのページは開くとタブになり、遠隔の口のページは Host ではなく口で published になる",
+      "symbol": "verifyStudioTelaLauncher",
+      "file": "tests/studio/verify_tela_launcher.mjs",
+      "module": "tests/studio/contracts/tela-launcher.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-11",
+      "criterion": "C-11 verifyStudioStartArguments(executable): --headless --project <profile.json> を読み、遠隔の口は --remote-port か ERGO_STUDIO_REMOTE_PORT が無ければ無効、不正なポートと PORT と同じポートは誤り、公開名と tailnet 名を読む",
+      "symbol": "verifyStudioStartArguments",
+      "file": "tests/studio/verify_start_arguments.mjs",
+      "module": "tests/studio/contracts/start-arguments.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-12",
+      "criterion": "C-12 verifyPluginRegistrySignatures(executable): Ed25519 の連鎖・署名・正規化と版の巻き戻しを検証する",
+      "symbol": "verifyPluginRegistrySignatures",
+      "file": "tests/studio/verify_plugin_registry.mjs",
+      "module": "tests/studio/contracts/plugin-registry-1.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-13",
+      "criterion": "C-13 verifyPluginRegistryRevocations(executable): 失効リストの不正と証明書・版の失効を拒否し、ルートが無い場合も一覧を導入不可で返す",
+      "symbol": "verifyPluginRegistryRevocations",
+      "file": "tests/studio/verify_plugin_registry.mjs",
+      "module": "tests/studio/contracts/plugin-registry-2.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-14",
+      "criterion": "C-14 verifyPluginRegistryBoundary(executable): 取得先を固定の三ファイルと許可された HTTPS 転送先に限定し、遠隔の口の変更要求を拒否する",
+      "symbol": "verifyPluginRegistryBoundary",
+      "file": "tests/studio/verify_plugin_registry.mjs",
+      "module": "tests/studio/contracts/plugin-registry-3.contract.mjs",
+      "mode": "observe",
+      "sample": 1
+    },
+    {
+      "id": "C-22",
+      "criterion": "C-22 verifyWebAudioBuild(options): Emscripten で作った ergo_audio (Sonus) の例は、妥当な wasm と、Web Audio の出力 (AudioWorkletNode・audioWorklet.addModule・SharedArrayBuffer) と Sonus のスレッド数以上の pthread プールを持つ",
+      "symbol": "verifyWebAudioBuild",
+      "file": "examples/sonus_web_audio/verify_web_build.mjs",
+      "module": "examples/sonus_web_audio/contracts/verifyWebAudioBuild.mjs",
+      "mode": "observe",
+      "sample": 1
+    }
+  ]
+}

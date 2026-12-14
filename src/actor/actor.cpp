@@ -1,7 +1,12 @@
 #include "ergo/actor/actor.h"
 
+// actor.h no longer pulls in the bind Engine; the binding calls below are the
+// only place that needs it, so include it directly here.
+#include "ergo/bind/bind.h"
+
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <mutex>
 #include <unordered_map>
 
@@ -71,6 +76,7 @@ Actor::Actor(std::string name, Actor* parent)
     detail::add(this);
     bind::Engine::instance().actor_register(
         handle_, parent_ ? parent_->handle() : INVALID_HANDLE, name_);
+    bind_var<float>("time_scale", &time_scale_);
 }
 
 Actor::~Actor() {
@@ -85,6 +91,10 @@ Actor::~Actor() {
     owned_.clear();
     bind::Engine::instance().actor_unregister(handle_);
     detail::remove(this);
+}
+
+void Actor::set_time_scale(float s) {
+    time_scale_ = s < 0.0f ? 0.0f : s;
 }
 
 std::string Actor::qualified(const std::string& var_name) const {
@@ -104,5 +114,24 @@ bind::Handle Actor::bind_accessor(const std::string& var_name,
     if (h != bind::INVALID_HANDLE) owned_.push_back(h);
     return h;
 }
+
+template<class T>
+bind::Handle Actor::bind_var(const std::string& var_name, T* ptr,
+                             bind::VarMeta meta)
+{
+    meta.actor_handle = handle_;
+    const std::string qn = qualified(var_name);
+    const bind::Handle h = bind::Engine::instance().bind<T>(qn, ptr, std::move(meta));
+    if (h != bind::INVALID_HANDLE) owned_.push_back(h);
+    return h;
+}
+
+// Explicit instantiations — same supported set as ergo::bind::Engine::bind<T>.
+template bind::Handle Actor::bind_var<bool>       (const std::string&, bool*,        bind::VarMeta);
+template bind::Handle Actor::bind_var<int32_t>    (const std::string&, int32_t*,     bind::VarMeta);
+template bind::Handle Actor::bind_var<int64_t>    (const std::string&, int64_t*,     bind::VarMeta);
+template bind::Handle Actor::bind_var<float>      (const std::string&, float*,       bind::VarMeta);
+template bind::Handle Actor::bind_var<double>     (const std::string&, double*,      bind::VarMeta);
+template bind::Handle Actor::bind_var<std::string>(const std::string&, std::string*, bind::VarMeta);
 
 } // namespace ergo::actor

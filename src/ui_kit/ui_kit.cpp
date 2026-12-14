@@ -314,13 +314,14 @@ void UIContext::measure_(Node& n) {
                                       : (n.layout.pad_l + n.layout.pad_r);
         const float hug_main  = main_content  + pad_main;
         const float hug_cross = cross_content + pad_cross;
-        if (horiz) {
-            if (n.layout.w_sizing == Sizing::Hug) w = hug_main;
-            if (n.layout.h_sizing == Sizing::Hug) h = hug_cross;
-        } else {
-            if (n.layout.h_sizing == Sizing::Hug) h = hug_main;
-            if (n.layout.w_sizing == Sizing::Hug) w = hug_cross;
-        }
+        // A Fill axis also gets its content size as its natural size: a Hug parent counts
+        // it (otherwise a Fill child of a Hug parent collapses to nothing).
+        const float content_w = horiz ? hug_main : hug_cross;
+        const float content_h = horiz ? hug_cross : hug_main;
+        if (n.layout.w_sizing == Sizing::Hug) w = content_w;
+        else if (n.layout.w_sizing == Sizing::Fill) w = std::max(w, content_w);
+        if (n.layout.h_sizing == Sizing::Hug) h = content_h;
+        else if (n.layout.h_sizing == Sizing::Fill) h = std::max(h, content_h);
     }
     n.resolved_rect.w = w;
     n.resolved_rect.h = h;
@@ -414,7 +415,9 @@ void UIContext::solve_layout_(Node& n, const Rect& frame,
         if (!c.visible) { c.resolved_rect = {}; continue; }
         const Sizing main_sz  = horiz ? c.layout.w_sizing : c.layout.h_sizing;
         const Sizing cross_sz = horiz ? c.layout.h_sizing : c.layout.w_sizing;
-        const float c_main  = (main_sz == Sizing::Fill)
+        // In a Hug parent there is no room beyond the content: a Fill child keeps its natural size.
+        const bool  parent_hugs = (horiz ? n.layout.w_sizing : n.layout.h_sizing) == Sizing::Hug;
+        const float c_main  = (main_sz == Sizing::Fill && !parent_hugs)
                                   ? fill_share
                                   : (horiz ? c.resolved_rect.w : c.resolved_rect.h);
         float c_cross = (horiz ? c.resolved_rect.h : c.resolved_rect.w);
@@ -599,6 +602,8 @@ void UIContext::feed_input(const PointerInput& p) { pointer_ = p; }
 void UIContext::on(const std::string& node_path, EventKind kind, EventHandler cb) {
     handlers_[node_path].push_back({kind, std::move(cb)});
 }
+
+void UIContext::clear_handlers() { handlers_.clear(); }
 
 namespace {
 bool rect_contains(const Rect& r, float x, float y) {

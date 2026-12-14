@@ -14,9 +14,9 @@ struct MockAdapter final : RenderAdapter {
     int nine = 0;
     int text = 0;
     int vector = 0;
+    std::string last_vector_color;
     int clip_push = 0;
     int clip_pop = 0;
-    std::string last_vector_color;
 
     void draw_rect(const Rect&, std::string_view, float) override { ++rect; }
     void draw_nine_slice(const Rect&, const TextureRef&, float) override { ++nine; }
@@ -108,6 +108,46 @@ TEST(UiLayout, UpdateBindEmitMock) {
     EXPECT_EQ(mock.text, 1);
     EXPECT_EQ(mock.clip_push, 1);
     EXPECT_EQ(mock.clip_pop, 1);
+}
+
+TEST(UiLayout, VectorColorRoundTripsAndEmits) {
+    const char* json = R"JSON({
+  "schema_version": 1, "name": "vector_color", "design_size": { "w": 1280, "h": 720 },
+  "root": { "id": "root", "type": "container", "rect": { "x": 0, "y": 0, "w": 1280, "h": 720 },
+    "children": [
+      { "id": "badge", "type": "vector", "rect": { "x": 24, "y": 56, "w": 320, "h": 28 },
+        "color": "#ff3355",
+        "vector": { "src": "data/hud/badge.svg", "fit": "stretch", "extrude": 6.0 } }
+    ] } })JSON";
+    auto doc = Document::load_json(json);
+    ASSERT_NE(doc, nullptr);
+    ASSERT_NE(doc->find("badge"), nullptr);
+    EXPECT_EQ(doc->find("badge")->color, "#ff3355");
+
+    auto doc2 = Document::load_json(doc->to_json());
+    ASSERT_NE(doc2, nullptr);
+    ASSERT_NE(doc2->find("badge"), nullptr);
+    EXPECT_EQ(doc2->find("badge")->color, "#ff3355");
+
+    doc2->update({}, 0.0f);
+    MockAdapter mock;
+    doc2->emit(mock);
+    EXPECT_EQ(mock.vector, 1);
+    EXPECT_EQ(mock.last_vector_color, "#ff3355");
+}
+
+TEST(UiLayout, OpacityAndVisibilitySurviveSave) {
+    auto doc = Document::load_json(sample_json());
+    ASSERT_NE(doc, nullptr);
+    doc->apply_patch(R"({"id":"timer","visible":false})");
+    doc->find("timer")->opacity = 0.5f;
+    auto doc2 = Document::load_json(doc->to_json());
+    ASSERT_NE(doc2, nullptr);
+    ASSERT_NE(doc2->find("timer"), nullptr);
+    EXPECT_FALSE(doc2->find("timer")->visible);
+    EXPECT_FLOAT_EQ(doc2->find("timer")->opacity, 0.5f);
+    EXPECT_TRUE(doc2->find("hp_bar")->visible);         // defaults are not written and stay defaults
+    EXPECT_FLOAT_EQ(doc2->find("hp_bar")->opacity, 1.0f);
 }
 
 TEST(UiLayout, ScaleXIsIdempotentAcrossFrames) {

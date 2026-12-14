@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ergo Studio (Web)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Ergo Studio</h1>
+  <nav id="tabs">
+    <button data-tab="game" class="active">ゲーム</button>
+    <button data-tab="lighting">ライティング</button>
+    <button data-tab="tuning">調整値</button>
+    <button data-tab="assets">アセット</button>
+  </nav>
+  <span id="link-state" class="pill">未接続</span>
+</header>
+
+<main>
+  <section id="tab-game" class="tab active">
+    <div class="scene-workspace">
+      <div class="play">
+        <div class="bar scene-tools">
+          <label>シーン <select id="scene-select"></select></label>
+          <button id="scene-run" disabled>再生</button>
+          <label id="scene-state-label" hidden>進行状態 <select id="scene-state"></select></label>
+          <button id="scene-lighting" disabled>ライティング反映</button>
+          <strong>遠隔プレイ</strong>
+          <select id="play-target"></select>
+          <button id="play-build">ビルド</button>
+          <button id="play-run">実行</button>
+          <button id="play-stop">停止</button>
+          <button id="play-watch">映像を見る</button>
+          <span id="play-state" class="pill">-</span>
+        </div>
+        <div id="play-stage" class="stage" tabindex="0">
+          <canvas id="scene-canvas" aria-label="シーンカメラ"></canvas>
+          <output id="scene-note" aria-live="polite"></output>
+          <video id="play-video" autoplay playsinline muted></video>
+          <p id="play-note" class="empty">ゲームを実行してから「映像を見る」を押してください。映像をクリックするとキーボードとマウスがゲームに届きます (映像の外をクリックすると止まります)。</p>
+        </div>
+        <details class="pf-scene-spec"><summary>シーン仕様</summary><button id="pf-sync">Pf と同期</button>
+          <p id="pf-info" role="status"></p><div id="pf-specs"></div><div id="pf-spec-detail"></div>
+        </details>
+        <label class="scene-light">ライトの強さ <input id="scene-light" type="range" min="0" max="2" step="0.05" value="1"></label>
+        <div id="play-buttons" class="bar"></div>
+        <p id="play-missing" class="empty" hidden>遊べるゲームがありません (ワークスペースのプロフィールに "play" を書いてください)。</p>
+        <details class="scene-log"><summary>ゲームログ</summary><pre id="play-log" class="log"></pre></details>
+      </div>
+      <details class="side scene-services"><summary>サービス</summary>
+        <div class="bar"><strong>サービス</strong><button id="svc-reload">更新</button></div>
+        <ul id="svc-list" class="list"></ul>
+        <details id="gen5-services">
+          <summary>Gen5 ワークフローの稼働状況</summary>
+          <p>この Excubitor での状態です。外部プレイ環境の状態は未確認です。</p>
+          <button id="gen5-reload">Gen5 の状態を更新</button>
+          <ul id="gen5-list" class="list" aria-live="polite"></ul>
+        </details>
+        <pre id="svc-log" class="log" hidden></pre>
+      </details>
+    </div>
+  </section>
+
+  <section id="tab-lighting" class="tab">
+    <div class="bar">
+      <strong>ライティング</strong>
+      <select id="look-app"></select>
+      <span class="hint">ゲームを <code>--lookdev</code> 付きで起動すると、ここに値が並びます。動かすと次のフレームから効きます。</span>
+    </div>
+    <div class="bar">
+      <select id="preset-list"></select>
+      <button id="preset-load">読み込む</button>
+      <input id="preset-name" placeholder="プリセット名">
+      <button id="preset-save">今の設定を保存</button>
+      <span id="preset-msg" class="hint"></span>
+    </div>
+    <div id="look-groups" class="groups"></div>
+  </section>
+
+  <section id="tab-tuning" class="tab">
+    <div class="bar">
+      <strong>調整値</strong>
+      <select id="tune-app"></select>
+      <input id="tune-filter" placeholder="名前で絞り込む">
+    </div>
+    <div class="bar">
+      <input id="ver-name" placeholder="版の名前">
+      <input id="ver-note" placeholder="メモ">
+      <button id="ver-save">今の値を版として保存</button>
+      <select id="ver-list"></select>
+      <button id="ver-diff">差分</button>
+      <button id="ver-restore">この版に戻す</button>
+      <span id="ver-msg" class="hint"></span>
+    </div>
+    <pre id="ver-diff-out" class="log" hidden></pre>
+    <div id="tune-groups" class="groups"></div>
+  </section>
+
+  <section id="tab-assets" class="tab">
+    <div class="bar">
+      <strong>アセット</strong>
+      <select id="asset-root"></select>
+      <span id="asset-crumbs" class="crumbs"></span>
+      <input id="asset-filter" placeholder="名前で絞り込む">
+    </div>
+    <div class="split">
+      <table id="asset-table" class="table">
+        <thead><tr><th>名前</th><th>種類</th><th>大きさ</th><th>更新</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <aside id="asset-preview" class="side preview"><p class="empty">画像や文字のファイルを選ぶと、ここに中身が出ます。</p></aside>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="scene.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

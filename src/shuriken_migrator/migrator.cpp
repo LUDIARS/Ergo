@@ -1,5 +1,8 @@
 #include "ergo/shuriken_migrator/migrator.h"
 
+#include <lorica/input_budget.hpp>
+
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -52,10 +55,12 @@ int Indent(std::string_view line) {
 }
 
 bool ParseFloat(const std::string& s, float& out) {
+    // 非数値は変換失敗として false (呼び出し側がフィールドを skip する)
     try { out = std::stof(s); return true; } catch (...) { return false; }
 }
 
 bool ParseInt(const std::string& s, int& out) {
+    // 非数値は変換失敗として false (呼び出し側がフィールドを skip する)
     try { out = std::stoi(s); return true; } catch (...) { return false; }
 }
 
@@ -99,6 +104,7 @@ std::vector<YamlBlock> SplitBlocks(const std::string& yaml) {
                 size_t s = amp + 1;
                 size_t e = s;
                 while (e < line.size() && std::isdigit(static_cast<unsigned char>(line[e]))) ++e;
+                // anchor が数値でない行は anchor=0 のまま継続 (該当ブロックは参照解決されないだけ)
                 try { cur.anchor = std::stoll(line.substr(s, e - s)); } catch (...) {}
             }
             cur.stripped = line.find("stripped") != std::string::npos;
@@ -137,6 +143,7 @@ bool InlineRaw(const std::string& braced, const char* key, std::string& out) {
 bool InlineNumber(const std::string& braced, const char* key, double& out) {
     std::string raw;
     if (!InlineRaw(braced, key, raw)) return false;
+    // 非数値は変換失敗として false (呼び出し側がフィールドを skip する)
     try { out = std::stod(raw); return true; } catch (...) { return false; }
 }
 
@@ -145,6 +152,7 @@ bool InlineNumber(const std::string& braced, const char* key, double& out) {
 bool InlineInt64(const std::string& braced, const char* key, long long& out) {
     std::string raw;
     if (!InlineRaw(braced, key, raw)) return false;
+    // 非数値は変換失敗として false (呼び出し側がフィールドを skip する)
     try { out = std::stoll(raw); return true; } catch (...) { return false; }
 }
 
@@ -168,7 +176,8 @@ std::unordered_map<std::string, std::string> FlattenBlock(const std::string& bod
         std::string content = Trim(std::string_view(raw).substr(ind));
         if (content.empty()) continue;
         if (content.front() == '-' && content.size() > 1 && content[1] == ' ') {
-            // list item — v1 ではサポート外 (bursts など). スキップ。
+            // Generic list items are skipped here; m_Bursts is parsed from the
+            // source body by ReadEmissionBursts because it needs item scope.
             continue;
         }
 
@@ -237,6 +246,110 @@ void ReadColor4(const std::unordered_map<std::string, std::string>& m,
     TryFloat(m, prefix + ".a", dst[3]);
 }
 
+bool ReadInlineFloat(const std::string& content, const char* key, float& dst) {
+    const std::string prefix = std::string(key) + ":";
+    if (content.rfind(prefix, 0) != 0) return false;
+    return ParseFloat(Trim(content.substr(prefix.size())), dst);
+}
+
+bool ReadInlineInt(const std::string& content, const char* key, int& dst) {
+    const std::string prefix = std::string(key) + ":";
+    if (content.rfind(prefix, 0) != 0) return false;
+    return ParseInt(Trim(content.substr(prefix.size())), dst);
+}
+
+void ReadEmissionBursts(const std::string& body, std::vector<ShurikenBurst>& out) {
+    std::istringstream is(body);
+    std::string raw;
+    bool in_bursts = false;
+    bool have_burst = false;
+    int bursts_indent = -1;
+    int item_indent = -1;
+    int count_curve_indent = -1;
+    ShurikenBurst current;
+
+    auto finish_burst = [&]() {
+        if (!have_burst) return;
+        if (current.cycles == 0) current.cycles = 1;
+        if (current.interval <= 0.0f) current.interval = 0.01f;
+        current.probability = std::clamp(current.probability, 0.0f, 1.0f);
+        out.push_back(current);
+        current = ShurikenBurst{};
+        have_burst = false;
+        item_indent = -1;
+        count_curve_indent = -1;
+    };
+
+    while (std::getline(is, raw)) {
+        if (raw.empty()) continue;
+        const int ind = Indent(raw);
+        const std::string content = Trim(std::string_view(raw).substr(ind));
+        if (content.empty()) continue;
+
+        if (!in_bursts) {
+            if (content == "m_Bursts:") {
+                in_bursts = true;
+                bursts_indent = ind;
+            }
+            continue;
+        }
+
+        if (ind <= bursts_indent && content.front() != '-') {
+            finish_burst();
+            break;
+        }
+
+        if (content.front() == '-') {
+            finish_burst();
+            current = ShurikenBurst{};
+            current.count.scalarMultiplier = 1.0f;
+            have_burst = true;
+            item_indent = ind;
+            count_curve_indent = -1;
+            continue;
+        }
+
+        if (!have_burst) continue;
+        const int item_field_indent = item_indent + 2;
+
+        if (ind == item_field_indent) {
+            float fv = 0.0f;
+            int iv = 0;
+            if (ReadInlineFloat(content, "time", fv)) {
+                current.time = fv;
+            } else if (content == "countCurve:") {
+                count_curve_indent = ind;
+                current.count.scalarMultiplier = 1.0f;
+            } else if (ReadInlineInt(content, "cycleCount", iv)) {
+                current.cycles = static_cast<uint32_t>(std::max(0, iv));
+            } else if (ReadInlineFloat(content, "repeatInterval", fv)) {
+                current.interval = fv;
+            } else if (ReadInlineFloat(content, "probability", fv)) {
+                current.probability = fv;
+            }
+            continue;
+        }
+
+        if (count_curve_indent >= 0 && ind == count_curve_indent + 2) {
+            float fv = 0.0f;
+            int iv = 0;
+            if (ReadInlineInt(content, "minMaxState", iv)) {
+                current.count.state = static_cast<MinMaxState>(iv);
+            } else if (ReadInlineFloat(content, "scalar", fv)) {
+                current.count.scalar = fv;
+            } else if (ReadInlineFloat(content, "minScalar", fv)) {
+                current.count.minScalar = fv;
+            } else if (ReadInlineFloat(content, "maxScalar", fv)) {
+                current.count.maxScalar = fv;
+            } else if (ReadInlineFloat(content, "scalarMultiplier", fv)) {
+                current.count.scalarMultiplier = fv;
+            }
+        }
+    }
+
+    finish_burst();
+}
+
 }  // namespace
 
 // -------- public ----------
@@ -284,9 +397,7 @@ ShurikenSource ParseShurikenFromBody(const std::string& body, MigrationReport& r
         // Emission
         TryBool(map, "ParticleSystem.EmissionModule.enabled", src.emission.enabled);
         ReadMinMaxCurve(map, "ParticleSystem.EmissionModule.rateOverTime", src.emission.rateOverTime);
-        if (Get(map, "ParticleSystem.EmissionModule.m_Bursts")) {
-            report.Warn(src.name + ": Emission bursts は v1 で未対応");
-        }
+        ReadEmissionBursts(body, src.emission.bursts);
 
         // Shape
         TryBool(map,  "ParticleSystem.ShapeModule.enabled",   src.shape.enabled);
@@ -387,11 +498,6 @@ ShurikenSource ParseShurikenFromBody(const std::string& body, MigrationReport& r
             TryFloat(map, "ParticleSystem.UVModule.fps",           src.textureSheet.fps);
             TryInt(map,   "ParticleSystem.UVModule.cycles",        src.textureSheet.cycles);
             TryBool(map,  "ParticleSystem.UVModule.useRandomRow",  src.textureSheet.random_row);
-        }
-
-        // Bursts (Emission.m_Bursts) — array で表現される。 簡易対応として「最低 1 burst」のみ拾う
-        if (Get(map, "ParticleSystem.EmissionModule.m_Bursts")) {
-            report.Warn(src.name + ": Emission bursts はパース簡易対応 (詳細は ConvertToGpu で扱う)");
         }
 
         // ForceModule / RotationModule は EmitterDescriptor の対応フィールド無し
@@ -535,9 +641,16 @@ bool ParsePrefabTree(const std::string& yamlText,
         else             childrenGo[parent].push_back(go);
     }
 
-    // GO anchor → ShurikenNode を再帰構築する。
-    std::function<ShurikenNode(long long)> build = [&](long long go) -> ShurikenNode {
+    // GO anchor → ShurikenNode を再帰構築する。 深さは kMaxHierarchyDepth まで、
+    // ノード数は GameObject の数まで (goOrder は重複を持たないので正しい木なら超えない)。
+    lorica::input_budget budget({0, goOrder.size(), 0, kMaxHierarchyDepth});
+    bool over_budget = false;
+    std::function<ShurikenNode(long long, std::size_t)> build = [&](long long go, std::size_t depth) -> ShurikenNode {
         ShurikenNode n;
+        if (over_budget || !budget.permits_depth(depth) || !budget.consume(0, 1, 0)) {
+            over_budget = true;
+            return n;
+        }
         auto nameIt = goName.find(go);
         n.name = (nameIt != goName.end()) ? nameIt->second : "GameObject";
         auto trIt = goToTransform.find(go);
@@ -550,17 +663,17 @@ bool ParsePrefabTree(const std::string& yamlText,
         }
         auto chIt = childrenGo.find(go);
         if (chIt != childrenGo.end())
-            for (long long c : chIt->second) n.children.push_back(build(c));
+            for (long long c : chIt->second) n.children.push_back(build(c, depth + 1));
         return n;
     };
 
     if (roots.size() == 1) {
-        outRoot = build(roots[0]);
+        outRoot = build(roots[0], 0);
     } else if (roots.size() > 1) {
         // ルートが複数 — 合成ルートでまとめる。
         outRoot = ShurikenNode{};
         outRoot.name = "(prefab root)";
-        for (long long r : roots) outRoot.children.push_back(build(r));
+        for (long long r : roots) outRoot.children.push_back(build(r, 1));
     } else {
         // Transform 階層を復元できなかった — emitter を flat にぶら下げる。
         report.Warn("Transform 階層を復元できず — emitter をフラット展開");
@@ -575,6 +688,11 @@ bool ParsePrefabTree(const std::string& yamlText,
             n.emitter.name = n.name;
             outRoot.children.push_back(std::move(n));
         }
+    }
+    if (over_budget) {
+        report.Warn("GameObject 階層が深さ " + std::to_string(kMaxHierarchyDepth) + " を超える — 復元を中止");
+        outRoot = ShurikenNode{};
+        return false;
     }
     return true;
 }
@@ -720,15 +838,31 @@ std::string SerializeConfigJson(const ergo::particle::ParticleEffectConfig& c) {
 
 }  // namespace
 
-std::string MigrateFileToJson(const std::string& prefabPath, MigrationReport& report) {
-    std::ifstream f(prefabPath);
+bool ReadPrefabText(const std::string& prefabPath, std::string& out, MigrationReport& report,
+                    std::size_t max_bytes) {
+    std::ifstream f(prefabPath);  // text mode, as before (CRLF prefabs on Windows)
     if (!f) {
         report.Warn("file open failed: " + prefabPath);
-        return "";
+        return false;
     }
-    std::stringstream buf;
-    buf << f.rdbuf();
-    std::string yaml = buf.str();
+    out.clear();
+    char chunk[64 * 1024];
+    while (f) {
+        f.read(chunk, sizeof(chunk));
+        const auto got = static_cast<std::size_t>(f.gcount());
+        if (got > max_bytes - out.size()) {
+            report.Warn("file larger than " + std::to_string(max_bytes) + " bytes: " + prefabPath);
+            out.clear();
+            return false;
+        }
+        out.append(chunk, got);
+    }
+    return true;
+}
+
+std::string MigrateFileToJson(const std::string& prefabPath, MigrationReport& report) {
+    std::string yaml;
+    if (!ReadPrefabText(prefabPath, yaml, report)) return "";
 
     std::vector<ShurikenSource> systems;
     if (!ParsePrefabYaml(yaml, systems, report)) {
