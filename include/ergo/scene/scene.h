@@ -149,6 +149,9 @@ public:
 
     bool add_actor(ActorSpec actor);
     bool remove_actor(const std::string& id);
+    /// Copy actor `id` (its own fields, not its children) as `new_id`, inserted right after it,
+    /// with " copy" added to its name. False for an unknown actor or a taken / empty `new_id`.
+    bool duplicate_actor(const std::string& id, const std::string& new_id);
     void clear_actors();
 
     /// Apply one field-level edit (the scene_editor wire format) to an actor.

@@ -1,6 +1,9 @@
 // Native tabs: text input through StudioApp, wrapping, the in-process plugin
 // API, and the views drawing what a plugin's routes answer (GPU free).
 #include "views/plugin_api.h"
+#include "views/scene_editor_view.h"
+#include "views/render_pipeline_view.h"
+#include "fake_ws.h"
 #include "views/view_registry.h"
 #include "plugins/particle/particle_plugin.h"
 #include "plugins/tables/tables_plugin.h"
@@ -262,6 +265,206 @@ TEST(StudioViews, VfxSuggestSendsACatalogPresetToParticle) {
     click_text(app, send);
     ASSERT_TRUE(frames_until(app, [&] { return has_text_containing(app.draw_list(), "particle \xE3\x81\xB8\xE9\x80\x81\xE3\x82\x8A\xE3\x81\xBE\xE3\x81\x97\xE3\x81\x9F"); }));
     EXPECT_NE(api.call_now("GET", "/api/effect", "").body, before);
+}
+
+// ---- scene_editor tab ----------------------------------------------------------------------
+
+namespace {
+
+/// One build of a view: its texts and bindings, without layout.
+struct BuiltView {
+    std::vector<std::string> texts;
+    ui::Bindings             bindings;
+    bool has(const std::string& t) const { return std::find(texts.begin(), texts.end(), t) != texts.end(); }
+    bool mentions(const std::string& part) const {
+        for (const auto& t : texts)
+            if (t.find(part) != std::string::npos) return true;
+        return false;
+    }
+    /// The click whose node is named `name` (its path ends with "/name").
+    void click(const std::string& name) const {
+        for (const auto& c : bindings.clicks) {
+            const std::string tail = "/" + name;
+            if (c.path.size() >= tail.size() && c.path.compare(c.path.size() - tail.size(), tail.size(), tail) == 0) {
+                c.fn();
+                return;
+            }
+        }
+        EXPECT_EQ(name, std::string("(no click with this name)"));
+    }
+};
+
+void collect_texts(const ergo::ui_kit::Node& n, std::vector<std::string>& out) {
+    if (n.kind == ergo::ui_kit::NodeKind::Text) out.push_back(n.text);
+    for (const auto& c : n.children) collect_texts(c, out);
+}
+
+BuiltView build_view(host::IPluginView& view) {
+    BuiltView               out;
+    ui::ViewNode            tree;
+    ui::FixedAdvanceMeasure measure;
+    ui::Theme               theme;
+    ui::ViewBuilder         b(tree, measure, theme);
+    view.build(b);
+    ergo::ui_kit::Node root;
+    root.name = "Root";
+    ui::emit_ui_kit(tree, root, "Root", measure, theme, out.bindings);
+    collect_texts(root, out.texts);
+    return out;
+}
+
+} // namespace
+
+TEST(StudioViews, SceneVec3TextAndCopyIds) {
+    std::array<double, 3> v{};
+    EXPECT_TRUE(views::parse_vec3("1, 2.5,-3", v));
+    EXPECT_EQ(v[1], 2.5);
+    EXPECT_FALSE(views::parse_vec3("1, 2", v));
+    EXPECT_FALSE(views::parse_vec3("1 2 3 4", v));
+    EXPECT_FALSE(views::parse_vec3("1 x 3", v));
+    EXPECT_EQ(views::vec3_text({1, 2.5, -3}), "1, 2.5, -3");
+    plugins::scene_editor::SceneInfo scene;
+    scene.actors.push_back({});
+    scene.actors.back().id = "a_copy";
+    EXPECT_EQ(views::free_copy_id(scene, "a"), "a_copy2");
+    EXPECT_EQ(views::free_copy_id(scene, "b"), "b_copy");
+}
+
+TEST(StudioViews, SceneEditorTabEditsAddsDuplicatesRemovesAndSaves) {
+    using namespace studio_test;
+    using plugins::field;
+    using plugins::JsonValue;
+    plugins::scene_editor::SceneEditorPlugin p(quiet());
+    Client engine = open(p, 1);
+    engine.h.on_text(R"({"op":"hello","role":"engine","app":"game"})");
+    views::SceneEditorView view(p);
+    EXPECT_TRUE(build_view(view).mentions("シーンがありません"));
+
+    engine.h.on_text(R"({"op":"scene","id":"main","json":"{\"actors\":[{\"id\":\"root\",\"name\":\"Root\"},{\"id\":\"kid\",\"name\":\"Kid\",\"parent\":\"root\",\"transform\":{\"pos\":[1,2,3]}}]}"})");
+    BuiltView b = build_view(view);
+    EXPECT_TRUE(b.has("main"));
+    EXPECT_TRUE(b.has("Root"));
+    EXPECT_TRUE(b.has("  Kid"));   // a child is indented under its parent
+    EXPECT_TRUE(b.mentions("アクターを選ぶと"));
+
+    // Select Kid: its fields are filled in.
+    size_t kid_click = 0;
+    {
+        // list items are clicked in build order: scene "main", then Root, then Kid
+        std::vector<size_t> items;
+        for (size_t i = 0; i < b.bindings.clicks.size(); ++i)
+            if (b.bindings.clicks[i].path.find("/item") != std::string::npos) items.push_back(i);
+        ASSERT_EQ(items.size(), 3u);
+        kid_click = items[2];
+    }
+    b.bindings.clicks[kid_click].fn();
+    b = build_view(view);
+    EXPECT_TRUE(b.has("kid (Actor)"));
+    ASSERT_TRUE(b.bindings.fields.size() >= 6u);   // new id, new name, then name / parent / pos / scale
+    std::string* name  = b.bindings.fields[2].value;
+    std::string* pos   = b.bindings.fields[4].value;
+    EXPECT_EQ(*name, "Kid");
+    EXPECT_EQ(*pos, "1, 2, 3");
+
+    *name = "Hero";
+    *pos  = "4, 5, 6";
+    b.click("apply");
+    const JsonValue moved = engine.conn->last("patch");   // the last of the four patches
+    EXPECT_EQ(field(moved, "field")->as_string(), "transform.scale");
+    EXPECT_EQ(engine.conn->all("patch").size(), 4u);
+
+    *pos = "4, 5";   // not three numbers: nothing is sent
+    b.click("apply");
+    EXPECT_EQ(engine.conn->all("patch").size(), 4u);
+    EXPECT_TRUE(build_view(view).mentions("数を 3 つ"));
+
+    b.click("duplicate");
+    EXPECT_EQ(field(engine.conn->last("actor_duplicate"), "new_id")->as_string(), "kid_copy");
+
+    *b.bindings.fields[0].value = "lamp";
+    *b.bindings.fields[1].value = "Lamp";
+    b.click("add-actor");
+    const JsonValue added = engine.conn->last("actor_add");
+    EXPECT_EQ(field(added, "actor_id")->as_string(), "lamp");
+    EXPECT_EQ(field(*field(added, "actor"), "parent")->as_string(), "kid");   // under the selection
+
+    b = build_view(view);
+    *b.bindings.fields[0].value = "root";   // taken: refused here
+    b.click("add-actor");
+    EXPECT_EQ(engine.conn->all("actor_add").size(), 1u);
+
+    b.click("remove");
+    EXPECT_EQ(field(engine.conn->last("actor_remove"), "actor_id")->as_string(), "kid");
+    EXPECT_TRUE(build_view(view).mentions("アクターを選ぶと"));   // the selection is cleared
+
+    b.click("save");
+    EXPECT_EQ(field(engine.conn->last("save"), "scene_id")->as_string(), "main");
+    engine.h.on_text(R"({"op":"saved","id":"main","ok":true,"error":""})");
+    EXPECT_TRUE(build_view(view).has("保存しました"));
+}
+
+// ---- render_pipeline tab ---------------------------------------------------------------------
+
+TEST(StudioViews, RenderPipelineRowsShowEdgesTimingAndPositions) {
+    using plugins::JsonValue;
+    JsonValue profile, timing;
+    ASSERT_TRUE(ergo::common::jsonm::parse(R"({"render_passes":[
+        {"pass_name":"opaque","render_targets":["hdr"]},
+        {"pass_name":"tonemap","input_textures":["hdr","lut"],"render_targets":["swapchain"],"enabled":false}],
+      "_editor":{"nodePositions":{"opaque":{"x":10,"y":20}}}})", profile));
+    ASSERT_TRUE(ergo::common::jsonm::parse(R"({"op":"timing","passes":[{"id":"tonemap","us":120}]})", timing));
+    auto rows = views::pass_rows(profile, timing);
+    ASSERT_EQ(rows.size(), 2u);
+    EXPECT_EQ(rows[0].x, "10");
+    EXPECT_EQ(rows[0].y, "20");
+    EXPECT_EQ(rows[0].gpu_us, -1.0);
+    EXPECT_FALSE(rows[1].enabled);
+    EXPECT_EQ(rows[1].gpu_us, 120.0);
+    ASSERT_EQ(rows[1].inputs.size(), 2u);
+    EXPECT_EQ(rows[1].inputs[0], "hdr ← opaque");
+    EXPECT_EQ(rows[1].inputs[1], "lut");   // no pass writes it
+
+    rows[1].x = "300";
+    rows[1].y = "-5.5";
+    std::string err;
+    ASSERT_TRUE(views::with_positions(profile, rows, err));
+    const JsonValue* np = profile.find("_editor")->find("nodePositions");
+    EXPECT_EQ(np->find("tonemap")->find("y")->n, -5.5);
+    EXPECT_EQ(np->find("opaque")->find("x")->n, 10.0);
+    rows[0].y = "";
+    EXPECT_FALSE(views::with_positions(profile, rows, err));   // x without y
+    EXPECT_TRUE(err.find("opaque") != std::string::npos);
+}
+
+TEST(StudioViews, RenderPipelineTabSavesNodePositions) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "ergo-views-render-pipeline";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir);
+    plugins::render_pipeline::RenderPipelinePlugin p(dir, [](const std::string&, const std::string&) {});
+    plugins::JsonValue profile;
+    ASSERT_TRUE(ergo::common::jsonm::parse(R"({"profile_name":"fwd","render_passes":[{"pass_name":"opaque"}]})", profile));
+    ASSERT_TRUE(p.save(profile, "fwd.profile.json").ok);
+
+    views::RenderPipelineView view(p);
+    BuiltView b = build_view(view);
+    EXPECT_TRUE(b.mentions("プロファイルを選んで"));
+    b.bindings.clicks[0].fn();   // the profile
+    b = build_view(view);
+    EXPECT_TRUE(b.has("opaque"));
+    ASSERT_EQ(b.bindings.fields.size(), 2u);
+    *b.bindings.fields[0].value = "12";
+    *b.bindings.fields[1].value = "34";
+    b.click("save-positions");
+    EXPECT_TRUE(build_view(view).has("位置を保存しました"));
+    const auto loaded = p.store().load("fwd.profile.json");
+    ASSERT_TRUE(loaded.ok);
+    const plugins::JsonValue* opaque = loaded.profile.find("_editor")->find("nodePositions")->find("opaque");
+    ASSERT_TRUE(opaque != nullptr);
+    EXPECT_EQ(opaque->find("x")->n, 12.0);
+    EXPECT_EQ(opaque->find("y")->n, 34.0);
+    fs::remove_all(dir, ec);
 }
 
 TEST(StudioViews, TableCellsConvertByColumnType) {

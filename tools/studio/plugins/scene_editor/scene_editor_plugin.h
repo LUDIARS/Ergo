@@ -14,6 +14,7 @@
 #include <atomic>
 #include <map>
 #include <mutex>
+#include <optional>
 
 namespace ergo::studio::plugins::scene_editor {
 
@@ -37,6 +38,20 @@ public:
     /// Forward a patch to the scene's owner. False when the scene is unknown.
     bool     patch(const std::string& scene_id, const std::string& actor_id, const std::string& field,
                    const JsonValue& value);
+    /// Structural edits, forwarded to the scene's owner like patch() (the engine applies them
+    /// and re-publishes). False when the scene is unknown or an id is empty.
+    bool add_actor(const std::string& scene_id, const std::string& actor_id, const std::string& name,
+                   const std::string& type, const std::string& parent);
+    bool remove_actor(const std::string& scene_id, const std::string& actor_id);
+    bool duplicate_actor(const std::string& scene_id, const std::string& actor_id, const std::string& new_id);
+    /// Ask the owner to write the scene to the file it set (EditorLink::set_scene_file).
+    bool save(const std::string& scene_id);
+    /// The owner's answer to the last save of `scene_id` ({ok, error}); nullopt before any.
+    struct SaveResult {
+        bool        ok = false;
+        std::string error;
+    };
+    std::optional<SaveResult> last_save(const std::string& scene_id) const;
     uint64_t revision() const { return revision_.load(); }
 
 private:
@@ -47,6 +62,7 @@ private:
     void      on_text(uint64_t id, const std::string& text);
     void      on_close(uint64_t id);
     JsonValue scene_list_json() const;   // mtx_ held by caller
+    bool      forward(const std::string& scene_id, JsonValue frame);
 
     PfRead                        pf_;
     host::PluginInfo              info_;
@@ -55,6 +71,7 @@ private:
     mutable std::mutex            mtx_;
     std::map<std::string, Stored> scenes_;
     std::map<uint64_t, std::string> apps_;
+    std::map<std::string, SaveResult> saves_;
     std::atomic<uint64_t>         revision_{0};
 };
 

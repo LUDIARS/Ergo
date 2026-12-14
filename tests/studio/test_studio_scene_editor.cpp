@@ -110,3 +110,39 @@ TEST(StudioSceneEditor, PfReadsAreScopedToTheOpenProfile) {
     req.method = "POST";
     EXPECT_EQ(plugin->http()->handle(req, "/api/praeforma").status, 405);
 }
+
+TEST(StudioSceneEditor, RelaysStructuralEditsAndSaveAnswers) {
+    SceneEditorPlugin p(quiet());
+    Client engine = open(p, 1);
+    Client other  = open(p, 3);
+    Client ui     = open(p, 2);
+    engine.h.on_text(R"({"op":"hello","role":"engine","app":"game"})");
+    other.h.on_text(R"({"op":"hello","role":"engine","app":"else"})");
+    ui.h.on_text(R"({"op":"hello","role":"ui"})");
+    engine.h.on_text(R"({"op":"scene","id":"main","json":"{\"actors\":[{\"id\":\"p\"}]}"})");
+
+    ui.h.on_text(R"({"op":"actor_add","scene_id":"main","actor_id":"box","actor":{"name":"Box","parent":"p"}})");
+    JsonValue f = engine.conn->last("actor_add");
+    EXPECT_EQ(field(f, "scene_id")->as_string(), "main");
+    EXPECT_EQ(field(f, "actor_id")->as_string(), "box");
+    EXPECT_EQ(field(*field(f, "actor"), "parent")->as_string(), "p");
+    ui.h.on_text(R"({"op":"actor_duplicate","scene_id":"main","actor_id":"p","new_id":"p_copy"})");
+    EXPECT_EQ(field(engine.conn->last("actor_duplicate"), "new_id")->as_string(), "p_copy");
+    ui.h.on_text(R"({"op":"actor_remove","scene_id":"main","actor_id":"p"})");
+    EXPECT_EQ(field(engine.conn->last("actor_remove"), "actor_id")->as_string(), "p");
+    EXPECT_TRUE(p.save("main"));
+    EXPECT_EQ(field(engine.conn->last("save"), "scene_id")->as_string(), "main");
+    EXPECT_FALSE(p.save("nope"));
+    EXPECT_FALSE(p.add_actor("main", "", "", "", ""));
+    EXPECT_FALSE(p.duplicate_actor("main", "p", ""));
+
+    // Only the scene's owner answers a save; the answer reaches the editors.
+    EXPECT_FALSE(p.last_save("main").has_value());
+    other.h.on_text(R"({"op":"saved","id":"main","ok":true,"error":""})");
+    EXPECT_FALSE(p.last_save("main").has_value());
+    engine.h.on_text(R"({"op":"saved","id":"main","ok":false,"error":"disk full"})");
+    ASSERT_TRUE(p.last_save("main").has_value());
+    EXPECT_FALSE(p.last_save("main")->ok);
+    EXPECT_EQ(p.last_save("main")->error, "disk full");
+    EXPECT_EQ(field(ui.conn->last("saved"), "error")->as_string(), "disk full");
+}

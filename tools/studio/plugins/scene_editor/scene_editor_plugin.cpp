@@ -93,6 +93,15 @@ void SceneEditorPlugin::on_text(uint64_t id, const std::string& text) {
             std::lock_guard<std::mutex> lk(mtx_);
             if (scenes_.erase(scene_id) == 0) return;
             frame = to_json(jobj({{"op", jstr("scene_removed")}, {"id", jstr(scene_id)}}));
+        } else if (op == "saved") {
+            const JsonValue* ok = field(*msg, "ok");
+            SaveResult result{ok != nullptr && ok->as_bool(), str_field(*msg, "error")};
+            std::lock_guard<std::mutex> lk(mtx_);
+            const auto it = scenes_.find(scene_id);
+            if (it == scenes_.end() || it->second.owner != id) return;   // only the owner answers
+            saves_[scene_id] = result;
+            frame = to_json(jobj({{"op", jstr("saved")}, {"id", jstr(scene_id)}, {"ok", jbool(result.ok)},
+                                  {"error", jstr(result.error)}}));
         } else {
             return;
         }
@@ -102,6 +111,18 @@ void SceneEditorPlugin::on_text(uint64_t id, const std::string& text) {
         const JsonValue* value = field(*msg, "value");
         patch(str_field(*msg, "scene_id"), str_field(*msg, "actor_id"), str_field(*msg, "field"),
               value ? *value : JsonValue::make_null());
+    } else if (role == kUi && op == "actor_add") {
+        const JsonValue* actor = field(*msg, "actor");
+        const JsonValue  none  = JsonValue::make_object();
+        const JsonValue& spec  = actor != nullptr && actor->is_object() ? *actor : none;
+        add_actor(str_field(*msg, "scene_id"), str_field(*msg, "actor_id"), str_field(spec, "name"),
+                  str_field(spec, "type"), str_field(spec, "parent"));
+    } else if (role == kUi && op == "actor_remove") {
+        remove_actor(str_field(*msg, "scene_id"), str_field(*msg, "actor_id"));
+    } else if (role == kUi && op == "actor_duplicate") {
+        duplicate_actor(str_field(*msg, "scene_id"), str_field(*msg, "actor_id"), str_field(*msg, "new_id"));
+    } else if (role == kUi && op == "save") {
+        save(str_field(*msg, "scene_id"));
     }
 }
 
@@ -124,8 +145,7 @@ void SceneEditorPlugin::on_close(uint64_t id) {
     }
 }
 
-bool SceneEditorPlugin::patch(const std::string& scene_id, const std::string& actor_id, const std::string& f,
-                              const JsonValue& value) {
+bool SceneEditorPlugin::forward(const std::string& scene_id, JsonValue frame) {
     uint64_t owner = 0;
     {
         std::lock_guard<std::mutex> lk(mtx_);
@@ -133,9 +153,45 @@ bool SceneEditorPlugin::patch(const std::string& scene_id, const std::string& ac
         if (it == scenes_.end()) return false;
         owner = it->second.owner;
     }
-    clients_.send(owner, to_json(jobj({{"op", jstr("patch")}, {"scene_id", jstr(scene_id)},
-                                       {"actor_id", jstr(actor_id)}, {"field", jstr(f)}, {"value", value}})));
+    frame.set("scene_id", jstr(scene_id));
+    clients_.send(owner, to_json(frame));
     return true;
+}
+
+bool SceneEditorPlugin::patch(const std::string& scene_id, const std::string& actor_id, const std::string& f,
+                              const JsonValue& value) {
+    return forward(scene_id, jobj({{"op", jstr("patch")}, {"actor_id", jstr(actor_id)}, {"field", jstr(f)},
+                                   {"value", value}}));
+}
+
+bool SceneEditorPlugin::add_actor(const std::string& scene_id, const std::string& actor_id, const std::string& name,
+                                  const std::string& type, const std::string& parent) {
+    if (actor_id.empty()) return false;
+    return forward(scene_id, jobj({{"op", jstr("actor_add")}, {"actor_id", jstr(actor_id)},
+                                   {"actor", jobj({{"name", jstr(name)}, {"type", jstr(type)}, {"parent", jstr(parent)}})}}));
+}
+
+bool SceneEditorPlugin::remove_actor(const std::string& scene_id, const std::string& actor_id) {
+    if (actor_id.empty()) return false;
+    return forward(scene_id, jobj({{"op", jstr("actor_remove")}, {"actor_id", jstr(actor_id)}}));
+}
+
+bool SceneEditorPlugin::duplicate_actor(const std::string& scene_id, const std::string& actor_id,
+                                        const std::string& new_id) {
+    if (actor_id.empty() || new_id.empty()) return false;
+    return forward(scene_id, jobj({{"op", jstr("actor_duplicate")}, {"actor_id", jstr(actor_id)},
+                                   {"new_id", jstr(new_id)}}));
+}
+
+bool SceneEditorPlugin::save(const std::string& scene_id) {
+    return forward(scene_id, jobj({{"op", jstr("save")}}));
+}
+
+std::optional<SceneEditorPlugin::SaveResult> SceneEditorPlugin::last_save(const std::string& scene_id) const {
+    std::lock_guard<std::mutex> lk(mtx_);
+    const auto it = saves_.find(scene_id);
+    if (it == saves_.end()) return std::nullopt;
+    return it->second;
 }
 
 JsonValue SceneEditorPlugin::snapshot() const {

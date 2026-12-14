@@ -8,7 +8,18 @@ Phase 3 (`feat/render-pipeline-graph-ui`) で旧 Scanner / Timeline / Profile Ed
 
 ---
 
-## UI 概要
+## ネイティブのタブ (`tools/studio/views/render_pipeline_view.cpp`)
+
+下の「UI 概要」は削除済みのブラウザ版のもの。今の Studio のタブは次だけを持つ:
+
+- プロファイルの一覧 (`ERGO_PICTOR_PROFILE_DIR`)。選んだプロファイルの pass ごとに、入力
+  (`input_textures`、書いている pass があれば `テクスチャ ← pass`)・出力 (`render_targets`)・
+  最後の GPU 時間 (`{op:"timing"}`、最も遅い pass を強調)・無効の印。
+- pass ごとのノード位置 (x / y) の欄と「位置を保存」(手元の画面だけ): `_editor.nodePositions` に
+  書いて `save` する (x と y の両方が数であること)。グラフの描画とドラッグ、pass / attachment の
+  編集はまだ無い (ViewBuilder に描画面が無い)。
+
+## UI 概要 (削除済みのブラウザ版)
 
 ```
 [Profile 選択 ▼] [保存] [再読込] ●  [✓ GPU timing]
@@ -24,7 +35,7 @@ Phase 3 (`feat/render-pipeline-graph-ui`) で旧 Scanner / Timeline / Profile Ed
 ```
 
 - **左 (AttachmentPanel)**: `attachments[]` のリスト。 + ボタンで追加、 × で削除 (参照していた pass の `render_targets` / `input_textures` から自動除去)。 kind (COLOR / DEPTH / SWAPCHAIN_COLOR) を色帯で表示。
-- **中央 (GraphView)**: 各ノード = 1 つの `RenderPass`、エッジ = "B の `input_textures` が A の `render_targets` を参照している" 関係。 vis-network の `physics:false / smooth:false` でアニメは無効、 `hierarchical` (LR) を既定。 ノードはドラッグで再配置可能 (永続化なし)。
+- **中央 (GraphView)**: 各ノード = 1 つの `RenderPass`、エッジ = "B の `input_textures` が A の `render_targets` を参照している" 関係。 vis-network の `physics:false / smooth:false` でアニメは無効、 `hierarchical` (LR) を既定。 ノードはドラッグで再配置可能。
 - **右 (InspectorPanel)**: 選択中の pass の全フィールド (pass_name / pass_type / sort_mode / filter_mask / shader_override) + `render_targets` / `input_textures` のドロップダウン編集 + `attachment_ops` グリッド (load / store / initial_layout / final_layout)。 「Auto-fill from targets」 ボタンで Pictor 側既定推論 (color=CLEAR/STORE/SHADER_READ_ONLY、 depth=CLEAR/DONT_CARE/DSV、 swapchain=CLEAR/STORE/PRESENT_SRC_KHR) を 1 クリック適用。
 
 ## 操作

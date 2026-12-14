@@ -8,6 +8,8 @@
 #include "lookdev_view.h"
 #include "musa_views.h"
 #include "play_view.h"
+#include "render_pipeline_view.h"
+#include "scene_editor_view.h"
 #include "services_view.h"
 #include "studio_view.h"
 #include "tables_view.h"
@@ -28,6 +30,14 @@ std::unique_ptr<host::IPluginView> make_view(host::IPlugin& plugin, const Plugin
     if (id == "assets") return std::make_unique<AssetsView>(plugin);
     if (id == "asset_import") return std::make_unique<AssetImportView>(plugin);
     if (id == "play") return std::make_unique<PlayView>(plugin);
+    if (id == "render_pipeline") {
+        if (auto* rp = dynamic_cast<plugins::render_pipeline::RenderPipelinePlugin*>(&plugin))
+            return std::make_unique<RenderPipelineView>(*rp);
+    }
+    if (id == "scene_editor") {
+        if (auto* editor = dynamic_cast<plugins::scene_editor::SceneEditorPlugin*>(&plugin))
+            return std::make_unique<SceneEditorView>(*editor);
+    }
     if (id == "lookdev") return std::make_unique<LookdevView>(plugin, find ? find("variable") : nullptr);
     if (id == "musa_thaleia") return std::make_unique<ThaleiaView>(plugin);
     if (id == "musa_terpsichore") return std::make_unique<TerpsichoreView>(plugin);
