@@ -52,8 +52,9 @@ services:
     env:
       # 手元の口 (全操作)。窓の ergo-studio (5170) とぶつけない。
       PORT: '5175'
-      # 遠隔の口 (5176) に来る公開名。cloudflared の route (Access JWT 必須) の転送先が 127.0.0.1:5176。
-      ERGO_STUDIO_PUBLIC_HOSTS: eg.ai-run-do.com
+      # 遠隔の口 (5176) に来る公開名 (カンマ区切り)。cloudflared の route (Access JWT 必須) の転送先が 127.0.0.1:5176。
+      # shibuya は Amicii の渋谷廃墟を遠隔プレイで見るための名前 (Amicii spec/setup/studio-web.md)。
+      ERGO_STUDIO_PUBLIC_HOSTS: eg.ai-run-do.com,shibuya.ai-run-do.com
       ERGO_STUDIO_FONT: C:/Windows/Fonts/NotoSansJP-VF.ttf
     autostart: false
     restart_policy: 'no'
