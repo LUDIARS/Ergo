@@ -126,6 +126,48 @@
       }
     },
     {
+      "name": "mechanics-base",
+      "hidden": true,
+      "description": "ERGO_MODULE_SET=mechanics: game-logic modules only, no package hub, tests ON (spec/setup/module-sets.md).",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "ERGO_MODULE_SET": "mechanics",
+        "ERGO_PACKAGES": "",
+        "ERGO_BUILD_TESTS": true,
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "mechanics-clang-cl",
+      "displayName": "Mechanics: Windows clang-cl (Release, Ninja)",
+      "description": "Run from a shell with the MSVC environment (vcvars64.bat) for the Windows SDK / STL; LLVM's clang-cl and lld-link on PATH.",
+      "inherits": "mechanics-base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang-cl",
+        "CMAKE_CXX_COMPILER": "clang-cl",
+        "CMAKE_LINKER": "lld-link",
+        "CMAKE_C_FLAGS": "/DWIN32 /D_WINDOWS /utf-8",
+        "CMAKE_CXX_FLAGS": "/DWIN32 /D_WINDOWS /EHsc /utf-8"
+      }
+    },
+    {
+      "name": "mechanics-clang",
+      "displayName": "Mechanics: Linux clang + libc++ (Release, Ninja)",
+      "description": "LLVM's runtime throughout (libc++ / compiler-rt / libunwind / lld), so no GCC-built runtime library is linked. Needs libc++-dev, libc++abi-dev, libunwind-dev and compiler-rt of the clang version.",
+      "inherits": "mechanics-base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_CXX_FLAGS": "-Wall -Wextra -stdlib=libc++",
+        "CMAKE_EXE_LINKER_FLAGS": "-stdlib=libc++ -rtlib=compiler-rt -unwindlib=libunwind -fuse-ld=lld",
+        "CMAKE_SHARED_LINKER_FLAGS": "-stdlib=libc++ -rtlib=compiler-rt -unwindlib=libunwind -fuse-ld=lld",
+        "CMAKE_MODULE_LINKER_FLAGS": "-stdlib=libc++ -rtlib=compiler-rt -unwindlib=libunwind -fuse-ld=lld"
+      }
+    },
+    {
       "name": "xcode",
       "displayName": "Xcode (macOS, host architecture)",
       "inherits": "ide-base",
@@ -154,6 +196,8 @@
     { "name": "ci-asan", "configurePreset": "ci-asan" },
     { "name": "ci-tsan", "configurePreset": "ci-tsan" },
     { "name": "fuzz-clang", "configurePreset": "fuzz-clang" },
+    { "name": "mechanics-clang-cl", "configurePreset": "mechanics-clang-cl" },
+    { "name": "mechanics-clang", "configurePreset": "mechanics-clang" },
     { "name": "xcode-debug", "configurePreset": "xcode", "configuration": "Debug" },
     { "name": "xcode-release", "configurePreset": "xcode", "configuration": "Release" },
     { "name": "xcode-deps-debug", "configurePreset": "xcode-deps", "configuration": "Debug" },
@@ -195,6 +239,18 @@
       "output": { "outputOnFailure": true },
       "execution": { "jobs": 2 },
       "environment": { "TSAN_OPTIONS": "halt_on_error=1:second_deadlock_stack=1" }
+    },
+    {
+      "name": "mechanics-clang-cl",
+      "configurePreset": "mechanics-clang-cl",
+      "output": { "outputOnFailure": true },
+      "execution": { "jobs": 4 }
+    },
+    {
+      "name": "mechanics-clang",
+      "configurePreset": "mechanics-clang",
+      "output": { "outputOnFailure": true },
+      "execution": { "jobs": 4 }
     }
   ]
 }

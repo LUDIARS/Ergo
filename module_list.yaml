@@ -419,7 +419,7 @@ modules:
     test_dir:   tests/render/
     spec:       spec/feature/module/render.md
     cmake_option: ERGO_BUILD_RENDER   # Vulkan 実描画経路は pictor + Vulkan SDK 検出時のみ
-    depends:    []
+    depends:    [ergo_common]
     tool_plugins: []
     status: preview   # Vulkan 非依存部分のみテスト済。 PrivateGame/AC への載せ替えは P2
 

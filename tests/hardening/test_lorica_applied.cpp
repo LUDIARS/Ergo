@@ -22,41 +22,29 @@
 // --- Probe for the force-included <lorica/unsafe_api.hpp> --------------------
 // Must stay above every #include. The header has no include guard macro
 // (#pragma once) and #undefs its helper macros, so its mark is what it leaves
-// behind: ::strcpy declared before any C library header. Without the forced
-// include nothing declares strcpy at this point, and the lookup below finds
-// only the fallback template (overload resolution prefers a matching
-// non-template). Lorica's header refuses to come after <string.h>, so a
-// declaration from the C library itself cannot be mistaken for it here.
+// behind: ::strcpy declared before any C library header. Lorica's header refuses
+// to come after <string.h>, so a declaration from the C library itself cannot be
+// mistaken for it here.
 #if !defined(_WIN32)
 #if defined(_STRING_H) || defined(_STDIO_H) || defined(_WCHAR_H)
 #define ERGO_PROBE_C_HEADER_FIRST 1
 #else
 #define ERGO_PROBE_C_HEADER_FIRST 0
 #endif
-// The name is spelled through a macro, as <lorica/unsafe_api.hpp> itself does,
-// so that no line reads like a call to it: the probe only declares a fallback
-// and asks, in an unevaluated decltype, which declaration lookup finds. Nothing
-// here calls the function (Praesidium's text rule native.unbounded-copy looks
-// for call-shaped uses).
+#if ERGO_LORICA_ACTIVE && ERGO_LORICA_EXPECT_UNSAFE_API
+// A using-declaration names the function without using it, so the deprecation
+// Lorica attaches is not reported and no diagnostic has to be switched off.
+// Without the forced include nothing declares strcpy at this point and this unit
+// does not compile ("no member named 'strcpy' in the global namespace"): the
+// test then fails at build time instead of at run time. The name is spelled
+// through a macro, as <lorica/unsafe_api.hpp> itself does, so that no line reads
+// like a call to it (Praesidium's text rule native.unbounded-copy).
 #define ERGO_PROBE_UNSAFE_NAME(a, b) a##b
 namespace ergo_lorica_probe {
-struct absent {};
-template <class... A> absent ERGO_PROBE_UNSAFE_NAME(str, cpy)(A...);
-template <class T> T arg();  // unevaluated stand-in (no <utility> yet, and no null argument)
+using ::ERGO_PROBE_UNSAFE_NAME(str, cpy);
 }  // namespace ergo_lorica_probe
-namespace ergo_lorica_probe_lookup {
-using namespace ergo_lorica_probe;
-#if defined(__GNUC__)
-#pragma GCC diagnostic push
-// Naming the deprecated declaration is the point of the probe.
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#endif
-using strcpy_result = decltype(ERGO_PROBE_UNSAFE_NAME(str, cpy)(arg<char*>(), arg<const char*>()));
-#if defined(__GNUC__)
-#pragma GCC diagnostic pop
-#endif
-}  // namespace ergo_lorica_probe_lookup
 #undef ERGO_PROBE_UNSAFE_NAME
+#endif
 #endif
 
 #include <cstddef>
@@ -95,10 +83,8 @@ TEST(LoricaApplied, UnsafeApiHeaderForceIncluded) {
     // either, so on Windows only the configure-time property check covers it.
     std::printf("  note: unsafe API rejection is /we4996 on MSVC (not visible from inside a unit)\n");
 #elif ERGO_LORICA_EXPECT_UNSAFE_API
+    // The declaration itself is checked at compile time by the probe above.
     EXPECT_FALSE(ERGO_PROBE_C_HEADER_FIRST);
-    constexpr bool declared =
-        !std::is_same<ergo_lorica_probe_lookup::strcpy_result, ergo_lorica_probe::absent>::value;
-    EXPECT_TRUE(declared);  // false: <lorica/unsafe_api.hpp> was not force-included
 #else
     std::printf("  note: unsafe API rejection does not apply to this toolchain (configure STATUS says why)\n");
 #endif

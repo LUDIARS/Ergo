@@ -9,7 +9,7 @@ import しない規約なので、 2 つ以上のモジュールが同じ仕組�
 
 | ターゲット | 中身 | ヘッダ |
 |---|---|---|
-| `ergo_common` | 最小 JSON コーデック (`ergo::common::jsonm`) | `include/ergo/common/json_min.h` |
+| `ergo_common` | 最小 JSON コーデック (`ergo::common::jsonm`)、 環境変数の読み取り (`ergo::common::env_var`) | `include/ergo/common/json_min.h`、 `include/ergo/common/env_var.h` |
 | `ergo_common_ws` | 共有 WebSocket クライアント (`ergo::common::ws::Client`) | `include/ergo/common/ws_client.h` |
 
 2 つに分けているのは、 JSON だけ使うモジュール (シーン文書、 パッケージ
@@ -30,7 +30,7 @@ import しない規約なので、 2 つ以上のモジュールが同じ仕組�
 基盤 (foundation)
 
 ## 依存
-- `ergo_common`: C++17 標準ライブラリのみ
+- `ergo_common`: C++17 標準ライブラリのみ (Windows では `env_var` が Win32 API の `GetEnvironmentVariableW` を使う)
 - `ergo_common_ws`: C++17 標準ライブラリ、 Threads (`std::thread`)、
   OS ソケット (BSD sockets / Winsock。 Windows では `ws2_32` をリンク)
 - (テスト) GoogleTest 互換 mini-gtest
@@ -52,6 +52,13 @@ RPC ペイロードや設定ファイル程度を想定する。
   不正な入力で落ちることはなく、 `parse` が false を返す
 - ストリーミング、 スキーマ検証、 コメント・末尾カンマなどの拡張構文は
   持たない
+
+## env_var — 環境変数の読み取り
+
+`env_var(name)` は環境変数の値を UTF-8 で返し、 未設定なら空文字列を返す (未設定と空は区別しない)。
+Windows では `GetEnvironmentVariableW` で読んで UTF-8 に変換する。 Microsoft CRT の `std::getenv` は
+非推奨 (C4996。 Lorica の `/we4996` でエラー) で、 しかも ANSI コードページで返すため。 それ以外では
+`std::getenv`。 利用者: `ergo_render` (`asset_paths`)、 `ergo_pkg` CLI (`tools/package_cli/`)。
 
 ## ws_client — 共有 WebSocket クライアント
 

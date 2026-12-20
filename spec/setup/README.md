@@ -16,6 +16,7 @@ Ergo は **C++17 モジュール群** (`ergo_<domain>`、`ergo_math` / `ergo_phy
 |---|---|---|
 | **まず一周する** (clone → 例のビルド → Ergo Studio で値を変えて反映) | [quickstart.md](quickstart.md) | `ergo_studio` ターゲット / `ergo_example_compose_loop --connect` |
 | C++ モジュール (ergo_input / ergo_render 等) をビルドする | [build-cpp.md](build-cpp.md) | CMake `ERGO_BUILD_*` / `ERGO_AUDIO_BACKEND` / `ERGO_PARTICLE_HAS_RENDERER` |
+| ゲームロジックだけを描画・音声なしでビルドする (mechanics 構成、非依存の検査) | [module-sets.md](module-sets.md) | `ERGO_MODULE_SET=mechanics` / プリセット `mechanics-clang-cl` / `mechanics-clang` |
 | 開発者ツール `ergo_studio` をビルドして起動する | [run-tools-ergo.md](run-tools-ergo.md) | `ERGO_BUILD_STUDIO` / `ERGO_PACKAGES=pictor` / `--headless` / `PORT` |
 | 複数モジュールを自分のフレームループにつなぐ (呼び出し順・dt・型変換) | [integrate-modules.md](integrate-modules.md) | `examples/compose_loop` / `ERGO_BUILD_EXAMPLES` |
 | 授業 (odeum-lesson) と Studio をつなぐ / 授業のサンプルのゲームを遊ぶ・変数を出す | [../feature/tool/lesson.md](../feature/tool/lesson.md) / [../feature/tool/lesson-action-game.md](../feature/tool/lesson-action-game.md) | `examples/lesson_action_feel` / `ERGO_WITH_CURL` (Windows 以外) / `POST /lesson/api/connect` |

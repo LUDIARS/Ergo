@@ -7,6 +7,7 @@
 //           → 環境変数 ERGO_DEPENDENCY_CACHE_DIR。
 
 #include "commands.h"
+#include "ergo/common/env_var.h"
 #include "file_io.h"
 #include "host_context.h"
 #include "process.h"
@@ -52,7 +53,9 @@ std::string base_dir(const Args& args, std::string* error) {
         const std::string v = cache_value(*cache, "FETCHCONTENT_BASE_DIR");
         return v.empty() ? join(args.build, "_deps") : v;
     }
-    if (const char* env = std::getenv("ERGO_DEPENDENCY_CACHE_DIR"); env && *env) return env;
+    if (std::string cache_dir = common::env_var("ERGO_DEPENDENCY_CACHE_DIR"); !cache_dir.empty()) {
+        return cache_dir;
+    }
     *error = "where to fetch is unknown: pass --build <dir> or --cache <dir>";
     return {};
 }

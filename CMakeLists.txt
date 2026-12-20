@@ -33,7 +33,11 @@ if(ERGO_CXX_BASELINE)
     include(cmake/LudiarsCxxBaseline.cmake)
 endif()
 
-option(ERGO_BUILD_INPUT        "Build ergo_input"        ON)
+# Named module sets (ERGO_MODULE_SET = full / mechanics). Sets only the defaults of the
+# ERGO_BUILD_<NAME> switches below, so it must come before them. spec/setup/module-sets.md
+include(cmake/ErgoModuleSets.cmake)
+
+option(ERGO_BUILD_INPUT       "Build ergo_input"        ON)
 option(ERGO_BUILD_PARTICLE     "Build ergo_particle"     ON)
 option(ERGO_BUILD_GPU_PARTICLE "Build ergo_gpu_particle" ON)
 option(ERGO_BUILD_BIND         "Build ergo_bind"         ON)
@@ -152,7 +156,7 @@ find_package(Threads REQUIRED)
 # ergo_common — small utility lib shared across modules. JSON codec; WS
 # client in ergo_common_ws (kept apart so ergo_common stays socket-free).
 # ---------------------------------------------------------------------------
-add_library(ergo_common STATIC src/common/json_min.cpp)
+add_library(ergo_common STATIC src/common/json_min.cpp src/common/env_var.cpp)
 target_include_directories(ergo_common PUBLIC include)
 add_library(ergo_common_ws STATIC src/common/ws_client.cpp)
 target_include_directories(ergo_common_ws PUBLIC include)
@@ -173,6 +177,9 @@ if(ERGO_BUILD_TESTS)
     add_executable(test_json_min tests/common/test_json_min.cpp)
     target_link_libraries(test_json_min PRIVATE ergo_common ergo_gtest_main)
     add_test(NAME test_json_min COMMAND test_json_min)
+    add_executable(test_env_var tests/common/test_env_var.cpp)
+    target_link_libraries(test_env_var PRIVATE ergo_common ergo_gtest_main)
+    add_test(NAME test_env_var COMMAND test_env_var)
     add_executable(test_ws_client tests/common/test_ws_client.cpp)
     target_link_libraries(test_ws_client PRIVATE ergo_common_ws ergo_gtest_main)
     add_test(NAME test_ws_client COMMAND test_ws_client)
@@ -1888,6 +1895,7 @@ if(ERGO_BUILD_RENDER)
     )
     target_include_directories(ergo_render PUBLIC include)
     target_link_libraries(ergo_render PUBLIC Threads::Threads)
+    target_link_libraries(ergo_render PRIVATE ergo_common)  # asset_paths: env_var (環境変数の上書き)
     # MSVC は BOM なし UTF-8 を CodePage 932 として読むので /utf-8 を渡す。
     if(MSVC)
         target_compile_options(ergo_render PUBLIC /utf-8)
@@ -2847,6 +2855,16 @@ if(ERGO_BUILD_STUDIO AND TARGET ergo_studio_plugins AND TARGET ergo_studio_views
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${ERGO_STUDIO_OUT}"
         RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${ERGO_STUDIO_OUT}")
 endif()
+
+# ---------------------------------------------------------------------------
+# ERGO_MODULE_SET=mechanics: the link-closure check on the CMake graph (configure
+# error on a graphics / audio / network dependency) and the probe executable whose
+# imports are checked at test time. Before the Lorica walk so the probe is hardened.
+# See cmake/ErgoModuleSets.cmake, cmake/ErgoMechanicsChecks.cmake.
+# ---------------------------------------------------------------------------
+ergo_module_set_verify()
+include(cmake/ErgoMechanicsChecks.cmake)
+ergo_mechanics_add_checks()
 
 # ---------------------------------------------------------------------------
 # Fuzz entry points of the parsers that read untrusted bytes: fixed-input

@@ -1,5 +1,6 @@
 #include "provenance_endpoints.h"
 
+#include "ergo/common/env_var.h"
 #include "ergo/package_watch/loopback_url.h"
 
 #include <cstdlib>
@@ -10,10 +11,7 @@ namespace {
 
 std::string pick(const std::string& arg, const char* env_name) {
     std::string v = arg;
-    if (v.empty()) {
-        const char* e = std::getenv(env_name);
-        if (e) v = e;
-    }
+    if (v.empty()) v = common::env_var(env_name);
     while (!v.empty() && v.back() == '/') v.pop_back();
     return v;
 }

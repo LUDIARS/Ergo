@@ -6,8 +6,12 @@
 #include <gtest/gtest.h>
 
 #ifdef _WIN32
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
 #include <windows.h>
 #endif
 
@@ -16,6 +20,7 @@
 #include <stdexcept>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -150,10 +155,11 @@ TEST(StudioExternal, SecondPackWithSameIdIsRejected) {
 TEST(StudioExternal, NonLibraryIsSkipped) {
     TempPack pack("bad");
     fs::create_directories(pack.root() / "junk");
-    { std::FILE* f = std::fopen((pack.root() / "junk" / ERGO_STUDIO_PLUGIN_FILE).u8string().c_str(), "wb");
-      ASSERT_TRUE(f != nullptr);
-      std::fputs("not a library", f);
-      std::fclose(f); }
+    {
+        std::ofstream junk_file(pack.root() / "junk" / ERGO_STUDIO_PLUGIN_FILE, std::ios::binary);
+        ASSERT_TRUE(static_cast<bool>(junk_file));
+        junk_file << "not a library";
+    }
     std::vector<std::string> errors;
     const LogFn log = [&](const std::string& lv, const std::string& m) { if (lv == "error") errors.push_back(m); };
     EXPECT_TRUE(load_external_factories(pack.root().u8string(), log).empty());

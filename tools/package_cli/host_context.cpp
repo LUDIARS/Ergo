@@ -1,8 +1,7 @@
 #include "host_context.h"
 
+#include "ergo/common/env_var.h"
 #include "file_io.h"
-
-#include <cstdlib>
 
 namespace ergo::package_cli {
 
@@ -39,7 +38,9 @@ void load_ergo(const Args& args, HostContext& out) {
 
 std::string locate_ergo(const Args& args) {
     if (!args.ergo.empty()) return is_ergo_checkout(args.ergo) ? args.ergo : std::string();
-    if (const char* env = std::getenv("ERGO_SOURCE_DIR"); env && is_ergo_checkout(env)) return env;
+    if (std::string source_dir = common::env_var("ERGO_SOURCE_DIR"); is_ergo_checkout(source_dir)) {
+        return source_dir;
+    }
 #if defined(ERGO_PKG_CLI_DEFAULT_ERGO_DIR)
     if (is_ergo_checkout(ERGO_PKG_CLI_DEFAULT_ERGO_DIR)) return ERGO_PKG_CLI_DEFAULT_ERGO_DIR;
 #endif

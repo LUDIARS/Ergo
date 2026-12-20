@@ -7,7 +7,12 @@
 #include <optional>
 
 #if defined(_WIN32)
-#  define WIN32_LEAN_AND_MEAN
+#  ifndef NOMINMAX
+#    define NOMINMAX  // windows.h's min / max macros would break std::min below
+#  endif
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
 #  include <winsock2.h>
 #  include <ws2tcpip.h>
 #  pragma comment(lib, "ws2_32.lib")
@@ -166,7 +171,7 @@ bool HttpServer::start(const std::string& host, std::uint16_t port, RequestHandl
 #endif
 
     listen_fd_ = int(::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP));
-    if (listen_fd_ == INVALID_SOCK) return false;
+    if (socket_t(listen_fd_) == INVALID_SOCK) return false;  // compared as socket_t (unsigned SOCKET on Windows)
 
     int yes = 1;
     ::setsockopt(socket_t(listen_fd_), SOL_SOCKET, SO_REUSEADDR,

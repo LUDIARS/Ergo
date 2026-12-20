@@ -12,6 +12,7 @@
 #endif
 
 #include "ergo/log/log.h"
+#include "capture_file.h"
 
 using namespace ergo::log;
 
@@ -28,8 +29,8 @@ public:
         old_stderr_ = dup_fd(stderr);
         out_path_ = tmp_path("log_out");
         err_path_ = tmp_path("log_err");
-        std::freopen(out_path_.c_str(), "w+", stdout);
-        std::freopen(err_path_.c_str(), "w+", stderr);
+        ergo_log_test::redirect_stream(out_path_, stdout);
+        ergo_log_test::redirect_stream(err_path_, stderr);
     }
 
     ~StdCapture() {
@@ -58,15 +59,7 @@ private:
         std::snprintf(buf, sizeof(buf), "ergo_log_%s_%p.txt", tag, (void*)&tag);
         return buf;
     }
-    static std::string slurp(const std::string& p) {
-        std::FILE* f = std::fopen(p.c_str(), "rb");
-        if (!f) return {};
-        std::string out;
-        char ch[256];
-        while (auto n = std::fread(ch, 1, sizeof(ch), f)) out.append(ch, n);
-        std::fclose(f);
-        return out;
-    }
+    static std::string slurp(const std::string& path) { return ergo_log_test::read_file(path); }
 
     int old_stdout_ = -1;
     int old_stderr_ = -1;

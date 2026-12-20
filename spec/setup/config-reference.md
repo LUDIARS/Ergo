@@ -31,6 +31,7 @@ ctest `test_module_catalog` (`tests/test_module_catalog.cmake`) は、
 | キー | 既定 | ビルドするもの / 効果 | 前提 | 前提が満たされないとき |
 |---|---|---|---|---|
 | **全体** | | | | |
+| `ERGO_MODULE_SET` | `full` | モジュールの組の既定値: `full` (各 `ERGO_BUILD_<名>` の既定のまま) / `mechanics` (ゲームロジックの 14 モジュールだけを ON、描画・音声・ネットワーク・Studio などは OFF。configure でリンクの閉包を検査し、テスト ON なら `mechanics_probe` / `mechanics_runtime_deps` を足す)。すでに定義された `ERGO_BUILD_<名>` は上書きしない (`cmake/ErgoModuleSets.cmake`、[module-sets.md](module-sets.md)) | — | 他の値は構成エラー。`mechanics` のモジュールが描画・音声・ネットワークのターゲットへ届けば構成エラー |
 | `ERGO_BUILD_TESTS` | トップレベル ON / サブプロジェクト OFF | モジュールテスト (CTest 登録) と `cmake -P` の検査テスト (`test_module_catalog` / `test_packages_*` / `test_host_*`) | — | — |
 | `ERGO_BUILD_EXAMPLES` | トップレベル ON / サブプロジェクト OFF | `examples/` のヘッドレスな使用例 (`ergo_example_compose_loop`。テスト ON なら `example_compose_loop` / `example_compose_loop_trace` / `example_compose_loop_trace_json`) | `INPUT` / `CHARACTER` / `ACTOR` / `BIND` / `CAST` / `WORLD_TIME` / `HEALTH` / `COMBO_COUNTER` / `SCORE` / `TIMING_JUDGE` / `BLACKBOARD` / `LOG` / `FRAME` / `PROFILE` / `AUDIO` | スキップ (STATUS `skip example compose_loop: needs ...`) |
 | `ERGO_EXCLUDE_FROM_ALL` | サブプロジェクトで ON / トップレベル OFF。`ERGO_BUILD_TESTS=ON` の間は効かない | Ergo のディレクトリに `EXCLUDE_FROM_ALL` を付ける。ホストの `all` にはホストがリンクしたものだけが入る (`ergo_pkg` CLI は `--target ergo_pkg_cli` で明示) | — | — |
@@ -167,10 +168,13 @@ CMake の必須要件: バージョン `>= 3.20` (`cmake_minimum_required`)、C+
 | `ci-asan` | configure + build + test | Ninja、Debug、ASan + UBSan。test プリセットが `ASAN_OPTIONS=detect_leaks=1` / `UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1` を設定 | [ci.md](ci.md) |
 | `ci-tsan` | configure + build + test | Ninja、Debug、`clang++`、ThreadSanitizer (手元で回す) | [hardening.md](hardening.md) |
 | `fuzz-clang` | configure + build | Ninja、RelWithDebInfo、`clang++`、ASan + UBSan、`ERGO_BUILD_FUZZERS=ON` (`fuzz_<name>` を手で回す) | [hardening.md](hardening.md) |
+| `mechanics-clang-cl` | configure + build + test | Ninja、Release、`clang-cl` + `lld-link`、`ERGO_MODULE_SET=mechanics`、`ERGO_PACKAGES` 空、テスト ON (Windows のみ。`vcvars64.bat` の環境で実行) | [module-sets.md](module-sets.md) |
+| `mechanics-clang` | configure + build + test | Ninja、Release、`clang++` + libc++ / compiler-rt / libunwind / lld、`-Wall -Wextra`、`ERGO_MODULE_SET=mechanics`、`ERGO_PACKAGES` 空、テスト ON (Linux のみ) | [module-sets.md](module-sets.md) |
 | `ci-packages` | configure + build (Release) + test | `ERGO_PACKAGES=pictor;tela` + `ERGO_PACKAGES_FETCH` + `ERGO_PACKAGES_STRICT`、テスト ON、audio は dummy (ネットワークが要る。`packages-integration.yml` が使う) | [ci.md](ci.md) / [packages.md](packages.md) |
 
 `ci-linux-*` / `ci-asan` / `ci-tsan` / `fuzz-clang` は隠しプリセット `ci-base` (Ninja、`ERGO_BUILD_TESTS=ON`、
-`ERGO_AUDIO_BACKEND=dummy`) を継承する。
+`ERGO_AUDIO_BACKEND=dummy`) を継承する。`mechanics-*` は隠しプリセット `mechanics-base` (Ninja、Release、
+`ERGO_MODULE_SET=mechanics`、`ERGO_PACKAGES` 空、`ERGO_BUILD_TESTS=ON`) を継承する。
 
 ## 環境変数 (ergo_studio)
 

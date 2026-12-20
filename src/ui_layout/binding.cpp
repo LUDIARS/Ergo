@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace ergo::ui_layout {
@@ -48,6 +49,24 @@ std::string trim(std::string s) {
 //   scale(s)         -> uniform (sx = sy = s)
 // Malformed / unknown tokens (e.g. rotate(...)) are ignored; the rect then
 // stays at the base. Do not combine `transform` with `scale_x` on one node.
+/// Up to two numbers of a transform's arguments ("a" or "a, b"), the way sscanf(" %lf , %lf") read them:
+/// returns how many were read (0, 1 or 2). std::sscanf is deprecated on the Microsoft CRT (C4996).
+int parse_two_numbers(const std::string& args, double& first, double& second) {
+    const char* cursor = args.c_str();
+    char*       end    = nullptr;
+    const double first_value = std::strtod(cursor, &end);
+    if (end == cursor) return 0;
+    first  = first_value;
+    cursor = end;
+    while (*cursor != '\0' && std::isspace(static_cast<unsigned char>(*cursor))) ++cursor;
+    if (*cursor != ',') return 1;
+    ++cursor;
+    const double second_value = std::strtod(cursor, &end);
+    if (end == cursor) return 1;
+    second = second_value;
+    return 2;
+}
+
 void apply_transform(Node& node, const std::string& spec) {
     node.rect = node.base_rect;
     size_t pos = 0;
@@ -59,7 +78,7 @@ void apply_transform(Node& node, const std::string& spec) {
         const std::string name = trim(spec.substr(pos, open - pos));
         const std::string args = spec.substr(open + 1, close - open - 1);
         double a = 0.0, b = 0.0;
-        const int n = std::sscanf(args.c_str(), " %lf , %lf", &a, &b);
+        const int n = parse_two_numbers(args, a, b);
         if (name == "translate" && n >= 1) {
             node.rect.x = node.base_rect.x + static_cast<float>(a);
             node.rect.y = node.base_rect.y + (n >= 2 ? static_cast<float>(b) : 0.0f);

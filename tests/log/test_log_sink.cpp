@@ -16,6 +16,7 @@
 #endif
 
 #include "ergo/log/log.h"
+#include "capture_file.h"
 
 using namespace ergo::log;
 
@@ -56,7 +57,7 @@ public:
         char buf[64];
         std::snprintf(buf, sizeof(buf), "ergo_log_sink_out_%p.txt", static_cast<void*>(this));
         path_ = buf;
-        std::freopen(path_.c_str(), "w+", stdout);
+        ergo_log_test::redirect_stream(path_, stdout);
     }
     ~StdoutCapture() {
         std::fflush(stdout);
@@ -66,13 +67,7 @@ public:
 
     std::string text() {
         std::fflush(stdout);
-        std::FILE* f = std::fopen(path_.c_str(), "rb");
-        if (!f) return {};
-        std::string out;
-        char ch[256];
-        while (auto n = std::fread(ch, 1, sizeof(ch), f)) out.append(ch, n);
-        std::fclose(f);
-        return out;
+        return ergo_log_test::read_file(path_);
     }
 
 private:

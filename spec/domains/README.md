@@ -50,7 +50,7 @@ Praeforma のコア / ビジネスドメインとの対応・古い処理の一�
 | ドメイン | 主な範囲 |
 | --- | --- |
 | `foundation` | `common` / `math`・`template/`・直下の `CMakeLists.txt`・`benchmarks/`・`tests/gtest_main.cpp` など `tests/` 直下・`tests/thirdparty/`・`examples/` (ヘッドレスの使用例) |
-| `build-packages` | `cmake/`・`ergo-packages.json`・`CMakePresets.json`・`tests/packages/`・`lib/`・`.gitmodules`・`package_manager` / `package_watch`・`tools/package_cli/`・`unity/com.ludiars.ergo.packages/`・`tests/unity_packages/`・`contracts/`・`.github/workflows/` |
+| `build-packages` | `cmake/`・`ergo-packages.json`・`CMakePresets.json`・`tests/packages/`・`tests/mechanics/`・`lib/`・`.gitmodules`・`package_manager` / `package_watch`・`tools/package_cli/`・`unity/com.ludiars.ergo.packages/`・`tests/unity_packages/`・`contracts/`・`.github/workflows/` |
 | `structure-visualization` | `graph_layout` / `tela_graph` / `render_viz` / `package_model` / `package_scan` / `package_viz`・`tools/render_viz/`・`tools/package_viz/` |
 | `observability` | `log` / `frame` / `profile` / `bind` / `custos` |
 | `dev-tools` | `tools/studio/`・`src/studio/`・`include/ergo/studio/`・`tests/studio/` (Ergo Studio) |

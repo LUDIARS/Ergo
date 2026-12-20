@@ -1,5 +1,6 @@
 #include "git_rev_resolver.h"
 
+#include "ergo/common/env_var.h"
 #include "file_io.h"
 #include "process.h"
 
@@ -41,7 +42,9 @@ bool safe_ref(const std::string& name) {
 std::string mirror_root(const std::string& cache_arg) {
     if (!cache_arg.empty()) return cache_arg;
     for (const char* var : {"ERGO_PKG_CACHE_DIR", "ERGO_DEPENDENCY_CACHE_DIR"}) {
-        if (const char* v = std::getenv(var); v && *v) return v;
+        if (std::string cache_dir = common::env_var(var); !cache_dir.empty()) {
+            return cache_dir;
+        }
     }
     std::error_code ec;
     const auto tmp = fs::temp_directory_path(ec);

@@ -1,6 +1,7 @@
 #include "ergo/render/asset_paths.h"
 
-#include <cstdlib>
+#include "ergo/common/env_var.h"
+
 #include <filesystem>
 
 namespace ergo::render {
@@ -42,11 +43,8 @@ std::string resolve(const char*        env_name,
     std::error_code ec;
 
     // 1. 環境変数による明示指定。 CI / 任意環境での上書き用。
-    if (const char* env = std::getenv(env_name)) {
-        fs::path p(env);
-        if (!p.empty()) {
-            return p.lexically_normal().generic_string();
-        }
+    if (const std::string overridden = common::env_var(env_name); !overridden.empty()) {
+        return fs::u8path(overridden).lexically_normal().generic_string();
     }
 
     // 2. 起点から上方向へ探索。

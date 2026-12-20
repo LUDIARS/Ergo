@@ -1,5 +1,6 @@
 #include "watch_paths.h"
 
+#include "ergo/common/env_var.h"
 #include "file_io.h"
 
 #include <cstdlib>
@@ -11,10 +12,7 @@ const char* const kEventsFile      = "events.json";
 
 namespace {
 
-std::string env(const char* name) {
-    const char* v = std::getenv(name);
-    return v ? std::string(v) : std::string();
-}
+std::string env(const char* name) { return common::env_var(name); }
 
 std::string first_of(const std::string& a, const char* env_a, const char* env_b = nullptr) {
     if (!a.empty()) return a;
