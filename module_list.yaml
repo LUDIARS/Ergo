@@ -410,6 +410,19 @@ modules:
     tool_plugins: []
     status: preview
 
+  - name: ergo_hot_reload
+    summary: "ゲームロジックの共有ライブラリを tick の境目で差し替える (状態はホストが持ち引き継ぐ、C ABI ergo_hot_api.h、ABI / 状態レイアウトの検査で不一致なら旧モジュールを維持) + 設定 JSON のライブ反映。既定 OFF"
+    category: システム
+    domain: observability
+    header_dir: include/ergo/hot_reload/
+    source_dir: src/hot_reload/
+    test_dir:   tests/hot_reload/
+    spec:       spec/module/hot_reload.md
+    cmake_option: ERGO_BUILD_HOT_RELOAD
+    depends:    [ergo_common]
+    tool_plugins: []
+    status: preview
+
   - name: ergo_render
     summary: "Pictor 横断オーケストレーション層 (RenderContext / IRenderLayer / FrameComposer / ScreenshotBridge / カメラ math / StageRenderer)"
     category: システム

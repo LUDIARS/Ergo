@@ -88,6 +88,9 @@ option(ERGO_BUILD_HTTP         "Build ergo_http (libcurl-backed HTTP client; for
 if(ERGO_BUILD_HTTP)
     set(ERGO_WITH_CURL ON)  # ergo_http consumes CURL::libcurl (see third_party/dependencies.cmake)
 endif()
+# ergo_hot_reload loads game logic modules (shared libraries) at run time, a development-time feature:
+# opt-in, so the standard build never contains a dynamic loader (spec/module/hot_reload.md).
+option(ERGO_BUILD_HOT_RELOAD   "Build ergo_hot_reload (game logic module swap at a tick boundary + live config; opt-in)" OFF)
 # Per-module knobs (passed through to module sections below)
 option(ERGO_PARTICLE_HAS_RENDERER        "ergo_particle: build Vulkan billboard renderer (requires pictor + Vulkan)" OFF)
 option(ERGO_GPU_PARTICLE_COMPILE_SHADERS "ergo_gpu_particle: bake GLSL compute shaders to SPIR-V via glslc" ON)
@@ -1060,6 +1063,54 @@ if(ERGO_BUILD_RESOURCE)
             target_link_libraries(test_resource_${NAME} PRIVATE ergo_resource ergo_gtest_main)
             add_test(NAME test_resource_${NAME} COMMAND test_resource_${NAME})
         endforeach()
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# ergo_hot_reload — game logic module swap at a tick boundary + live config (opt-in, spec/module/hot_reload.md)
+# ---------------------------------------------------------------------------
+if(ERGO_BUILD_HOT_RELOAD)
+    add_library(ergo_hot_reload STATIC
+        src/hot_reload/module_check.cpp
+        src/hot_reload/dynamic_library.cpp
+        src/hot_reload/loaded_module.cpp
+        src/hot_reload/hot_module_host.cpp
+        src/hot_reload/file_watch.cpp
+        src/hot_reload/config_store.cpp)
+    target_include_directories(ergo_hot_reload PUBLIC include)
+    target_link_libraries(ergo_hot_reload PUBLIC ergo_common ${CMAKE_DL_LIBS})
+    if(MSVC)
+        target_compile_options(ergo_hot_reload PUBLIC /utf-8)
+    endif()
+    include(ErgoHotModule)  # ergo_add_hot_module()
+
+    if(ERGO_BUILD_TESTS)
+        foreach(NAME module_check file_watch config_store)
+            add_executable(test_hot_reload_${NAME} tests/hot_reload/test_${NAME}.cpp)
+            target_link_libraries(test_hot_reload_${NAME} PRIVATE ergo_hot_reload ergo_gtest_main)
+            add_test(NAME test_hot_reload_${NAME} COMMAND test_hot_reload_${NAME})
+        endforeach()
+
+        # Fixture modules: one source, built as a well-formed v1 / v2 and as each kind of refusal.
+        set(_ergo_hot_fixture_dir "${CMAKE_CURRENT_BINARY_DIR}/hot_reload_fixtures")
+        foreach(_variant v1 v2 bad_size bad_align bad_abi no_entry)
+            set(_fx ergo_hot_fixture_${_variant})
+            ergo_add_hot_module(${_fx} SOURCES tests/hot_reload/fixtures/counter_module.cpp
+                OUTPUT_DIRECTORY "${_ergo_hot_fixture_dir}")
+            string(TOUPPER "${_variant}" _variant_upper)
+            target_compile_definitions(${_fx} PRIVATE ERGO_HOT_FIXTURE_${_variant_upper}=1)
+            target_include_directories(${_fx} PRIVATE tests/hot_reload/fixtures)
+        endforeach()
+        add_executable(test_hot_reload_host tests/hot_reload/test_hot_module_host.cpp)
+        target_include_directories(test_hot_reload_host PRIVATE tests/hot_reload/fixtures)
+        target_link_libraries(test_hot_reload_host PRIVATE ergo_hot_reload ergo_gtest_main)
+        foreach(_variant v1 v2 bad_size bad_align bad_abi no_entry)
+            string(TOUPPER "${_variant}" _variant_upper)
+            add_dependencies(test_hot_reload_host ergo_hot_fixture_${_variant})
+            target_compile_definitions(test_hot_reload_host PRIVATE
+                "ERGO_HOT_FIXTURE_${_variant_upper}_PATH=\"$<TARGET_FILE:ergo_hot_fixture_${_variant}>\"")
+        endforeach()
+        add_test(NAME test_hot_reload_host COMMAND test_hot_reload_host)
     endif()
 endif()
 

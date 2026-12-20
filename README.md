@@ -105,6 +105,7 @@ ergo/
 | `ergo_perf` | フレーム統計 (移動平均・p50/p95/p99・最悪値)、フレーム予算に合わせて段の品質を上げ下げする governor、PC スペックからの初期品質推定 | — |
 | `ergo_bind` | 任意ホスト変数を WS で外部エディタに公開 (`BIND_VAR`) | `variable` |
 | `ergo_custos` | 遠隔テストランナー Custos と話す in-process HTTP ブリッジ (`/health` `/screenshot` `/key`) | (外部: `LUDIARS/Custos`) |
+| `ergo_hot_reload` | ゲームロジックの共有ライブラリを tick の境目で差し替え、状態を引き継ぐ (C ABI `ergo_hot_api.h`、ABI / 状態レイアウトの不一致は旧モジュールを維持) + 設定 JSON のライブ反映。既定 OFF | — |
 
 ### actor-character
 
