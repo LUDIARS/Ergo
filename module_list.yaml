@@ -423,6 +423,19 @@ modules:
     tool_plugins: []
     status: preview
 
+  - name: ergo_scenario
+    summary: "試遊の入力とイベントを記録して ergo-scenario-v1 の JSON に書き出し、再生検証 (副作用を切る) でイベント列を比べて最初の食い違いを tick / module / expected / got で返す。既定 OFF"
+    category: システム
+    domain: observability
+    header_dir: include/ergo/scenario/
+    source_dir: src/scenario/
+    test_dir:   tests/scenario/
+    spec:       spec/module/scenario.md
+    cmake_option: ERGO_BUILD_SCENARIO
+    depends:    [ergo_common]
+    tool_plugins: []
+    status: preview
+
   - name: ergo_render
     summary: "Pictor 横断オーケストレーション層 (RenderContext / IRenderLayer / FrameComposer / ScreenshotBridge / カメラ math / StageRenderer)"
     category: システム

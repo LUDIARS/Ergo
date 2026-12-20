@@ -1,0 +1,2 @@
+# A re-record must match these files byte for byte (test_scenario_landing_sync): keep LF on every checkout.
+*.json text eol=lf

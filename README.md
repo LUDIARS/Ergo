@@ -106,6 +106,7 @@ ergo/
 | `ergo_bind` | 任意ホスト変数を WS で外部エディタに公開 (`BIND_VAR`) | `variable` |
 | `ergo_custos` | 遠隔テストランナー Custos と話す in-process HTTP ブリッジ (`/health` `/screenshot` `/key`) | (外部: `LUDIARS/Custos`) |
 | `ergo_hot_reload` | ゲームロジックの共有ライブラリを tick の境目で差し替え、状態を引き継ぐ (C ABI `ergo_hot_api.h`、ABI / 状態レイアウトの不一致は旧モジュールを維持) + 設定 JSON のライブ反映。既定 OFF | — |
+| `ergo_scenario` | 試遊の場面を `ergo-scenario-v1` の JSON に記録し、再生検証でモジュールをまたぐイベントの最初の食い違い (`tick` / `module` / `expected` / `got`) を示す。既定 OFF | — |
 
 ### actor-character
 

@@ -79,6 +79,111 @@
       "packages": []
     },
     {
+      "file": "src/scenario/input_ring.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/scenario/json_text.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/scenario"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/scenario/scenario_writer.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/scenario"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/scenario/scenario_reader.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/scenario/recorder.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/scenario/replay.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/scenario/replay_result_json.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/scenario"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/scenario/test_input_ring.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/scenario/test_json.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/scenario/test_replay.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/scenario/test_landing_sync.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party", "tests/scenario"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/scenario/landing/landing_physics.cpp",
+      "standard": "c++17",
+      "includes": ["include", "tests/scenario/landing"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/scenario/landing/landing_game.cpp",
+      "standard": "c++17",
+      "includes": ["include", "tests/scenario/landing"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/scenario/landing/landing_session.cpp",
+      "standard": "c++17",
+      "includes": ["include", "tests/scenario/landing"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/scenario/landing/record_landing_scenario.cpp",
+      "standard": "c++17",
+      "includes": ["include", "tests/scenario/landing"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
       "file": "src/studio/tela/glfw_tela_input.cpp",
       "standard": "c++20",
       "includes": [

@@ -91,6 +91,9 @@ endif()
 # ergo_hot_reload loads game logic modules (shared libraries) at run time, a development-time feature:
 # opt-in, so the standard build never contains a dynamic loader (spec/module/hot_reload.md).
 option(ERGO_BUILD_HOT_RELOAD   "Build ergo_hot_reload (game logic module swap at a tick boundary + live config; opt-in)" OFF)
+# ergo_scenario records play as ergo-scenario-v1 and replays it to find the first cross-module event diff,
+# a development-time feature: opt-in (spec/module/scenario.md).
+option(ERGO_BUILD_SCENARIO     "Build ergo_scenario (scenario record / replay verification; opt-in)" OFF)
 # Per-module knobs (passed through to module sections below)
 option(ERGO_PARTICLE_HAS_RENDERER        "ergo_particle: build Vulkan billboard renderer (requires pictor + Vulkan)" OFF)
 option(ERGO_GPU_PARTICLE_COMPILE_SHADERS "ergo_gpu_particle: bake GLSL compute shaders to SPIR-V via glslc" ON)
@@ -1111,6 +1114,49 @@ if(ERGO_BUILD_HOT_RELOAD)
                 "ERGO_HOT_FIXTURE_${_variant_upper}_PATH=\"$<TARGET_FILE:ergo_hot_fixture_${_variant}>\"")
         endforeach()
         add_test(NAME test_hot_reload_host COMMAND test_hot_reload_host)
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# ergo_scenario — scenario record (ergo-scenario-v1) + replay verification (opt-in, spec/module/scenario.md)
+# ---------------------------------------------------------------------------
+if(ERGO_BUILD_SCENARIO)
+    add_library(ergo_scenario STATIC
+        src/scenario/input_ring.cpp
+        src/scenario/json_text.cpp
+        src/scenario/scenario_writer.cpp
+        src/scenario/scenario_reader.cpp
+        src/scenario/recorder.cpp
+        src/scenario/replay.cpp
+        src/scenario/replay_result_json.cpp)
+    target_include_directories(ergo_scenario PUBLIC include)
+    target_link_libraries(ergo_scenario PUBLIC ergo_common)
+    if(MSVC)
+        target_compile_options(ergo_scenario PUBLIC /utf-8)
+    endif()
+
+    if(ERGO_BUILD_TESTS)
+        foreach(NAME input_ring json replay)
+            add_executable(test_scenario_${NAME} tests/scenario/test_${NAME}.cpp)
+            target_link_libraries(test_scenario_${NAME} PRIVATE ergo_scenario ergo_gtest_main)
+            add_test(NAME test_scenario_${NAME} COMMAND test_scenario_${NAME})
+        endforeach()
+
+        # The landing game (physics / audio / visual / score) and its recorded session: the regression test
+        # LandingSync_OneTickShift_AudioVisualScore, and the tool that re-records the golden scenario.
+        add_library(scenario_landing_fixture STATIC
+            tests/scenario/landing/landing_physics.cpp
+            tests/scenario/landing/landing_game.cpp
+            tests/scenario/landing/landing_session.cpp)
+        target_link_libraries(scenario_landing_fixture PUBLIC ergo_scenario)
+        add_executable(scenario_landing_record tests/scenario/landing/record_landing_scenario.cpp)
+        target_link_libraries(scenario_landing_record PRIVATE scenario_landing_fixture)
+        add_executable(test_scenario_landing_sync tests/scenario/test_landing_sync.cpp)
+        target_include_directories(test_scenario_landing_sync PRIVATE tests/scenario)
+        target_link_libraries(test_scenario_landing_sync PRIVATE scenario_landing_fixture ergo_gtest_main)
+        target_compile_definitions(test_scenario_landing_sync PRIVATE
+            "ERGO_SCENARIO_LANDING_GOLDEN=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/scenario/data/landing_sync.scenario.json\"")
+        add_test(NAME test_scenario_landing_sync COMMAND test_scenario_landing_sync)
     endif()
 endif()
 

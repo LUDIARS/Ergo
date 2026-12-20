@@ -1,0 +1,39 @@
+{
+  "schema": "ergo-scenario-v1",
+  "seed": "4354685564936845354",
+  "start_tick": 120,
+  "end_tick": 400,
+  "pre_roll_ticks": 30,
+  "initial_state": {"grounded": true, "impact": 0.9500000000000007, "pending": -1, "points": 10, "vy": 0, "y": 0},
+  "inputs": [
+    {"tick": 160, "buttons": 1, "axes": [0, 0, 0, 0]},
+    {"tick": 200, "buttons": 0, "axes": [-0.25, 0, 0, 0]},
+    {"tick": 201, "buttons": 0, "axes": [-0.25, 0, 0, 0]},
+    {"tick": 202, "buttons": 0, "axes": [-0.25, 0, 0, 0]},
+    {"tick": 203, "buttons": 0, "axes": [-0.25, 0, 0, 0]},
+    {"tick": 204, "buttons": 0, "axes": [-0.25, 0, 0, 0]},
+    {"tick": 205, "buttons": 0, "axes": [-0.25, 0, 0, 0]},
+    {"tick": 230, "buttons": 1, "axes": [0, 0, 0, 0]},
+    {"tick": 300, "buttons": 1, "axes": [0, 0, 0, 0]},
+    {"tick": 345, "buttons": 1, "axes": [0, 0, 0, 0]}
+  ],
+  "expected": {
+    "events": [
+      {"tick": 160, "module": "physics", "event": "jump", "value": 1.25},
+      {"tick": 208, "module": "physics", "event": "landed", "value": 1.200000000000001},
+      {"tick": 208, "module": "audio", "event": "thud", "value": 1.200000000000001},
+      {"tick": 208, "module": "visual", "event": "dust", "value": 0},
+      {"tick": 208, "module": "score", "event": "points", "value": 20},
+      {"tick": 230, "module": "physics", "event": "jump", "value": 1.25},
+      {"tick": 278, "module": "physics", "event": "landed", "value": 1.200000000000001},
+      {"tick": 278, "module": "audio", "event": "thud", "value": 1.200000000000001},
+      {"tick": 278, "module": "visual", "event": "dust", "value": 0},
+      {"tick": 278, "module": "score", "event": "points", "value": 30},
+      {"tick": 300, "module": "physics", "event": "jump", "value": 1.25},
+      {"tick": 348, "module": "physics", "event": "landed", "value": 1.200000000000001},
+      {"tick": 348, "module": "audio", "event": "thud", "value": 1.200000000000001},
+      {"tick": 348, "module": "visual", "event": "dust", "value": 0},
+      {"tick": 348, "module": "score", "event": "points", "value": 40}
+    ]
+  }
+}
