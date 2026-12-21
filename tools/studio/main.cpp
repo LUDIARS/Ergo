@@ -4,6 +4,7 @@
 // else lives here (design: "the entry point only assembles host and shell").
 #include "builtin_plugins.h"
 #include "studio_settings.h"
+#include "utf8_path.h"
 #include "plugins/common/launcher_profiles.h"
 #include "plugins/common/profile_source.h"
 #include "plugins/studio/plugin_ledger.h"
@@ -56,14 +57,6 @@ namespace {
 
 std::atomic<bool> g_stop{false};
 std::mutex        g_log_mtx;
-
-std::filesystem::path utf8_path(const std::string& text) {
-#ifdef __cpp_char8_t
-    return std::filesystem::path(std::u8string(text.begin(), text.end()));
-#else
-    return std::filesystem::u8path(text);
-#endif
-}
 
 void log_line(const std::string& level, const std::string& msg) {
     std::lock_guard<std::mutex> lk(g_log_mtx);

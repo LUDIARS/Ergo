@@ -1,4 +1,5 @@
 #include "builtin_plugins.h"
+#include "utf8_path.h"
 
 #ifdef ERGO_STUDIO_HAS_ASSET_IMPORT
 #include "plugins/asset_import/asset_import_plugin.h"
@@ -50,7 +51,7 @@ std::vector<host::PluginFactory> builtin_plugins(const StudioSettings& s,
     // The lesson plugin reads and sets the game's variables through the variable plugin.
     const auto game_variables = std::make_shared<GameVariableBridge>();
     f.push_back([s](const host::LogFn& log) {
-        return p::studio::make_studio_plugin(s.studio, std::filesystem::u8path(s.sdk_dir), log);
+        return p::studio::make_studio_plugin(s.studio, utf8_path(s.sdk_dir), log);
     });
     f.push_back([game_variables](const host::LogFn& log) { return make_bridged_variable_plugin(game_variables, log); });
     // The look-dev table's columns are the look variables the running game publishes.
@@ -109,7 +110,7 @@ std::vector<host::PluginFactory> builtin_plugins(const StudioSettings& s,
     f.push_back(&p::rive::make_rive_plugin);
     f.push_back([roots = s.visus_roots](const host::LogFn& log) { return p::visus::make_visus_plugin(roots, log); });
     f.push_back([root = s.ui_layout_root](const host::LogFn& log) {
-        return p::ui_layout::make_ui_layout_plugin(root.empty() ? std::filesystem::path() : std::filesystem::u8path(root), log);
+        return p::ui_layout::make_ui_layout_plugin(root.empty() ? std::filesystem::path() : utf8_path(root), log);
     });
     f.push_back([s](const host::LogFn& log) {
         return p::vfx_suggest::make_vfx_suggest_plugin({s.vfx_backend, s.vfx_model, s.claude_bin}, log);

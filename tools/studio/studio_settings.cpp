@@ -1,4 +1,5 @@
 #include "studio_settings.h"
+#include "utf8_path.h"
 
 #include "ergo/studio/ingress/entrance.h"
 #include "ergo/studio/net/request_guard.h"
@@ -111,7 +112,7 @@ StudioSettings read_settings(const EnvFn& env, const std::filesystem::path& exe_
     if (s.font_path.empty()) {
         // One documented default (not a search list): the system UI font for Japanese.
         const std::string windir = trim(env("WINDIR"));
-        if (!windir.empty()) s.font_path = utf8(std::filesystem::u8path(windir) / "Fonts" / "meiryo.ttc");
+        if (!windir.empty()) s.font_path = utf8(utf8_path(windir) / "Fonts" / "meiryo.ttc");
     }
     s.shader_dir = utf8(exe_dir / "shaders");
     s.sdk_dir    = utf8(exe_dir / "sdk");
