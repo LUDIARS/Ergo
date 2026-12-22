@@ -89,6 +89,10 @@ void Session::cancel_pen() {
 
 std::size_t Session::pending_strokes() const { return impl_->pen_strokes.size(); }
 
+const std::vector<std::vector<PointPx>>& Session::pending_stroke_points() const { return impl_->pen_strokes; }
+
+const std::vector<PointPx>& Session::live_stroke_points() const { return impl_->live_stroke; }
+
 std::size_t Session::erase_at(PointPx point, float radius_px) {
     Impl& m = *impl_;
     if (!m.enabled || !m.pause.redline()) return 0;

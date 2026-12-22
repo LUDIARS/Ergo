@@ -1228,6 +1228,55 @@ if(ERGO_BUILD_LIVE_REVIEW)
         message(STATUS "ergo_live_review_http: not built (ERGO_BUILD_HTTP=OFF, no curl)")
     endif()
 
+    # ergo_live_review_input — IInputGate over ergo_input's InputSystem (§5.5). The core stays without ergo_input.
+    if(TARGET ergo_input)
+        add_library(ergo_live_review_input STATIC src/live_review_input/input_gate.cpp)
+        target_include_directories(ergo_live_review_input PUBLIC include)
+        target_link_libraries(ergo_live_review_input PUBLIC ergo_live_review ergo_input)
+    else()
+        message(STATUS "ergo_live_review_input: not built (no ergo_input)")
+    endif()
+
+    # ergo_live_review_ui — toolbar, redline tools, note editor, shot burner + JPEG (Tela Core / Raster, C++20
+    # inside, C++17 public headers). ergo_live_review_surface — the UI painted on the CPU (Tela::Pictor) as a
+    # premultiplied BGRA8 face. Tela comes from cmake/ErgoTela.cmake (the sibling ../Tela checkout by default);
+    # without it neither is built and the configure goes on. They link Tela, so ergo_module_set_verify() does not
+    # check them (EG-LR-7: only the core is in the mechanics guarantee).
+    include(cmake/ErgoTela.cmake)
+    ergo_add_tela(SIBLING)
+    if(TARGET Tela::Core AND TARGET Tela::Raster)
+        add_library(ergo_live_review_ui STATIC
+            src/live_review_ui/review_ui.cpp
+            src/live_review_ui/ui_actions.cpp
+            src/live_review_ui/select_tool.cpp
+            src/live_review_ui/stroke_tools.cpp
+            src/live_review_ui/layout_tool.cpp
+            src/live_review_ui/ui_model.cpp
+            src/live_review_ui/ui_model_builder.cpp
+            src/live_review_ui/ui_document.cpp
+            src/live_review_ui/ui_text.cpp
+            src/live_review_ui/clever_select.cpp
+            src/live_review_ui/layout_handles.cpp
+            src/live_review_ui/marks_geometry.cpp
+            src/live_review_ui/tela_drawings.cpp
+            src/live_review_ui/digit_glyphs.cpp
+            src/live_review_ui/shot_encoder.cpp
+            src/live_review_ui/jpeg_writer.cpp)
+        target_include_directories(ergo_live_review_ui PUBLIC include PRIVATE src/live_review_ui)
+        target_link_libraries(ergo_live_review_ui PUBLIC ergo_live_review PRIVATE Tela::Core Tela::Raster)
+        if(TARGET Tela::Pictor)
+            add_library(ergo_live_review_surface STATIC
+                src/live_review_surface/surface.cpp
+                src/live_review_surface/pictor_painter.cpp)
+            target_include_directories(ergo_live_review_surface PUBLIC include PRIVATE src/live_review_ui src/live_review_surface)
+            target_link_libraries(ergo_live_review_surface PUBLIC ergo_live_review_ui PRIVATE Tela::Core Tela::Pictor)
+        else()
+            message(STATUS "ergo_live_review_surface: not built (no Tela::Pictor: needs the pictor target and a Tela checkout, not the package hub's headless Tela)")
+        endif()
+    else()
+        message(STATUS "ergo_live_review_ui / _surface: not built (no Tela: set ERGO_TELA_SOURCE_DIR or check out Tela next to Ergo)")
+    endif()
+
     if(ERGO_BUILD_TESTS)
         foreach(NAME payload outbox session layout c_bridge stroke)
             add_executable(test_live_review_${NAME} tests/live_review/test_${NAME}.cpp)
@@ -1242,6 +1291,39 @@ if(ERGO_BUILD_LIVE_REVIEW)
             add_executable(test_live_review_http tests/live_review/test_http_transport.cpp)
             target_link_libraries(test_live_review_http PRIVATE ergo_live_review_http ergo_gtest_main)
             add_test(NAME test_live_review_http COMMAND test_live_review_http)
+        endif()
+        if(TARGET ergo_live_review_input)
+            add_executable(test_live_review_input_gate tests/live_review/test_input_gate.cpp)
+            target_link_libraries(test_live_review_input_gate PRIVATE ergo_live_review_input ergo_gtest_main)
+            add_test(NAME test_live_review_input_gate COMMAND test_live_review_input_gate)
+        endif()
+        if(TARGET ergo_live_review_ui)
+            # Window-free: the UI is driven through ReviewUi's input and read back through its model and elements.
+            foreach(NAME ui_input ui_tools shot_burn jpeg_writer)
+                add_executable(test_live_review_${NAME} tests/live_review/test_${NAME}.cpp)
+                target_include_directories(test_live_review_${NAME} PRIVATE tests/live_review src/live_review_ui)
+                target_link_libraries(test_live_review_${NAME} PRIVATE ergo_live_review_ui Tela::Core Tela::Raster ergo_gtest_main)
+                target_compile_definitions(test_live_review_${NAME} PRIVATE
+                    "ERGO_LIVE_REVIEW_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/live_review/data\""
+                    "ERGO_LIVE_REVIEW_TEST_TMP=\"${CMAKE_CURRENT_BINARY_DIR}/live_review_test_tmp\"")
+                add_test(NAME test_live_review_${NAME} COMMAND test_live_review_${NAME})
+            endforeach()
+            # The surface's repaint rule and failure handling with test painters (no Pictor needed): surface.cpp is
+            # compiled into the test, which supplies make_pictor_painter.
+            add_executable(test_live_review_surface tests/live_review/test_surface.cpp src/live_review_surface/surface.cpp)
+            target_include_directories(test_live_review_surface PRIVATE tests/live_review src/live_review_ui src/live_review_surface)
+            target_link_libraries(test_live_review_surface PRIVATE ergo_live_review_ui Tela::Core ergo_gtest_main)
+            target_compile_definitions(test_live_review_surface PRIVATE
+                "ERGO_LIVE_REVIEW_TEST_TMP=\"${CMAKE_CURRENT_BINARY_DIR}/live_review_test_tmp\"")
+            add_test(NAME test_live_review_surface COMMAND test_live_review_surface)
+        endif()
+        if(TARGET ergo_live_review_surface)
+            add_executable(test_live_review_surface_font tests/live_review/test_surface_font.cpp)
+            target_include_directories(test_live_review_surface_font PRIVATE tests/live_review)
+            target_link_libraries(test_live_review_surface_font PRIVATE ergo_live_review_surface ergo_gtest_main)
+            target_compile_definitions(test_live_review_surface_font PRIVATE
+                "ERGO_LIVE_REVIEW_TEST_TMP=\"${CMAKE_CURRENT_BINARY_DIR}/live_review_test_tmp\"")
+            add_test(NAME test_live_review_surface_font COMMAND test_live_review_surface_font)
         endif()
     endif()
 endif()
@@ -1569,10 +1651,11 @@ if(ERGO_BUILD_STUDIO)
 
     # ergo_studio_tela : the Studio's UI as one Tela declaration, a tela::Runtime per screen and the
     # browser shell (GET /shell/, WS /shell/ws) — no GPU (spec/feature/tool/shell.md).
-    # ERGO_TELA_SOURCE_DIR = a Tela checkout (cmake/ErgoStudioTela.cmake); empty = no Tela.
-    include(cmake/ErgoStudioTela.cmake)
-    ergo_studio_add_tela()
-    if(TARGET ergo_studio_ui AND TARGET Tela::Web AND ERGO_STUDIO_TELA_WEB_JS)
+    # ERGO_TELA_SOURCE_DIR = a Tela checkout (cmake/ErgoTela.cmake, shared with ergo_live_review_ui); empty = no Tela
+    # unless the package hub or ERGO_BUILD_LIVE_REVIEW (the sibling ../Tela) already brought one.
+    include(cmake/ErgoTela.cmake)
+    ergo_add_tela()
+    if(TARGET ergo_studio_ui AND TARGET Tela::Web AND ERGO_TELA_WEB_JS)
         add_library(ergo_studio_tela STATIC
             src/studio/tela/browser_screens.cpp
             src/studio/tela/screen_hub.cpp
@@ -1586,7 +1669,7 @@ if(ERGO_BUILD_STUDIO)
         include(cmake/ErgoEmbedText.cmake)
         ergo_embed_text(ergo_studio_tela ergo_shell_index_html src/studio/tela/page/index.html)
         ergo_embed_text(ergo_studio_tela ergo_shell_js src/studio/tela/page/shell.js)
-        ergo_embed_text(ergo_studio_tela ergo_tela_js "${ERGO_STUDIO_TELA_WEB_JS}")
+        ergo_embed_text(ergo_studio_tela ergo_tela_js "${ERGO_TELA_WEB_JS}")
         if(MSVC)
             target_compile_options(ergo_studio_tela PRIVATE /utf-8)
         endif()

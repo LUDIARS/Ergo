@@ -1,2 +1,4 @@
 # The body golden files are compared byte for byte (test_live_review_payload): keep LF on every checkout.
 *.json text eol=lf
+# The burn golden is a binary PPM (test_live_review_shot_burn): no line-ending conversion.
+*.ppm binary

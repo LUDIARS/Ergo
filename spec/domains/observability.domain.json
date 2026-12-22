@@ -95,6 +95,15 @@
       "pathPattern": "(^|/)src/live_review_http/(?:.*/)?[^/]+$"
     },
     {
+      "pathPattern": "(^|/)src/live_review_ui/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)src/live_review_surface/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)src/live_review_input/(?:.*/)?[^/]+$"
+    },
+    {
       "pathPattern": "(^|/)include/ergo/live_review/(?:.*/)?[^/]+$"
     },
     {

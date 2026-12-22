@@ -48,6 +48,12 @@ build/examples/ergo_example_compose_loop --trace compose_loop.trace.json
   ゲームへの入力を止める)、`Session::tick(real_dt)` を **実時間**で 1 フレームに 1 回呼ぶ。停止は
   `ergo_world_time` の停止の要求なので、5 の `advance()` がそのフレームから `world_dt = 0` を返す。
   送信結果と撮影の受け取りもこの `tick` で行う ([live_review.md](../feature/module/live_review.md))。
+  UI を使うホストは `Session` の代わりに `ergo_live_review_ui` の `ReviewUi` を持ち、窓のイベントを先に
+  `on_pointer` / `on_key` / `on_text` へ渡して、偽が返ったものだけをアプリへ流す。`ReviewUi::tick(real_dt)` が
+  `Session::tick` を呼ぶ。`ergo_input` を使うホストは `ergo_live_review_input` の `InputSystemGate` を
+  `SessionDeps::input_gate` に渡す (赤入れのあいだ 10 の `InputSystem` が中立になる)。CPU の面
+  (`ergo_live_review_surface`) を貼るホストは、`ReviewSurface::update()` が真のときだけ面を上げ直し、
+  `ReviewUi::live_stroke()` の線を自分の描画で引く (EG-LR-8)。
 - `ergo_blackboard` / `ergo_world_time` / `ergo_frame` は同期を持たないので
   メインスレッド専用として扱う。
 - `ergo::cast::Scene` (`ergo_cast`) は毎フレーム呼ぶものではない。`activate()` /

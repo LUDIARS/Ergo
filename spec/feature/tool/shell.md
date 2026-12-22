@@ -16,7 +16,7 @@ Studio の UI は 1 つの宣言 (`tela::Document`) にまとめ、それを画�
 
 - 段 3 では **Tela の取り込みは任意** とする。Tela が無い構成でも Studio はこれまでどおりビルドでき、窓も
   テストもそのまま動く。段 4 (旧 UI 層の撤去) で必須にする。
-- Tela は `add_subdirectory` で取り込む (`cmake/ErgoStudioTela.cmake`。Odeum と同じ口)。Tela のテストと例は
+- Tela は `add_subdirectory` で取り込む (`cmake/ErgoTela.cmake`。ライブレビューの UI と共通。Odeum と同じ口)。Tela のテストと例は
   ビルドしない (`EXCLUDE_FROM_ALL`、`BUILD_TESTING=OFF`)。
 - Tela は C++20 で、公開ヘッダーも C++20 の書き方 (`operator==` の default、指示付き初期化子) を使うため
   C++17 では読めない。そこで Tela のヘッダーを読むターゲットだけを C++20 にする: `ergo_studio_tela`・

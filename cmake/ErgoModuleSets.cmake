@@ -29,6 +29,11 @@ set(ERGO_MECHANICS_MODULES
     INPUT FRAME LOG IO WORLD_TIME BLACKBOARD HEALTH SCORE COMBO_COUNTER TIMING_JUDGE
     CHARACTER MATH PHYSICS2D RESOURCE LIVE_REVIEW)
 
+# Companion targets of a mechanics module that link Tela (C++20, drawing) by design. They are not part of the
+# mechanics guarantee and ergo_module_set_verify() never checks them, even when they are built in this set
+# (EG-LR-7: ergo_live_review and ergo_world_time are; the live review UI / surface / overlay are not).
+set(ERGO_MECHANICS_VERIFY_SKIP ergo_live_review_ui ergo_live_review_surface ergo_live_review_overlay)
+
 # Every other switch, turned OFF by default in the mechanics set. Companion switches (PARTICLE_LINK /
 # SCENE_LINK / LOG_LIVE) and EXAMPLES are listed too: LOG_LIVE would add a socket to ergo_log's set.
 set(ERGO_MECHANICS_EXCLUDED
@@ -112,7 +117,7 @@ function(ergo_module_set_verify)
     set(_checked 0)
     foreach(_name IN LISTS ERGO_MECHANICS_MODULES)
         string(TOLOWER "ergo_${_name}" _target)
-        if(NOT TARGET ${_target})
+        if(NOT TARGET ${_target} OR _target IN_LIST ERGO_MECHANICS_VERIFY_SKIP)
             continue()
         endif()
         math(EXPR _checked "${_checked} + 1")

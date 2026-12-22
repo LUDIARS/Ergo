@@ -144,6 +144,10 @@ public:
     AddResult commit_pen(std::string_view note);
     void      cancel_pen();
     std::size_t pending_strokes() const;
+    /// The simplified strokes of the open pen group (viewport px), for drawing them before the note.
+    const std::vector<std::vector<PointPx>>& pending_stroke_points() const;
+    /// The stroke being drawn (raw viewport px); empty when not stroking (ReviewUi::live_stroke, EG-LR-8).
+    const std::vector<PointPx>& live_stroke_points() const;
     /// The eraser: strokes within `radius_px`, select frames touched, layout annotations touched (reverted).
     std::size_t erase_at(PointPx point, float radius_px);
     bool remove_annotation(std::uint32_t serial);

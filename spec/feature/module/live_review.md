@@ -1,8 +1,8 @@
-# LiveReview モジュール定義 (`ergo_live_review` の core と `_http`)
+# LiveReview モジュール定義 (`ergo_live_review` の core・`_http`・`_ui`・`_surface`・`_input`)
 
 設計の正本: Praeforma `spec/plan/2026-12-22-live-review.md` (以下「設計」)。この文書は、そのうち
-②b (core・`_http`・C の橋・配置の指摘) の範囲を写したもの。`_ui` / `_surface` (②c)、`_overlay` /
-`_ui_kit` / `examples/live_review_demo` (②d)、`ergo_live_review_input` (②c) は別の PR で足す。
+②b (core・`_http`・C の橋・配置の指摘) と ②c (`_ui`・`_surface`・`_input`・Tela の配線) の範囲を写したもの。
+`_overlay` / `_ui_kit` / `examples/live_review_demo` (②d) は別の PR で足す。
 
 ## 概要
 
@@ -14,7 +14,10 @@
 |---|---|---|---|
 | `ergo_live_review` (core) | `ergo_world_time`・`ergo_common` (jsonm)・`ergo_io`・Threads | 状態・指摘・線の簡約・消しゴムの当たり判定・本文・outbox・設定・C の橋 | ○ |
 | `ergo_live_review_http` | core・`ergo_http` (curl) | `ITransport` の実装 (§11) | ○ (`ERGO_BUILD_HTTP` のときだけ) |
-| `ergo_live_review_ui` / `_surface` / `_overlay` / `_ui_kit` / `_input` | — | UI・描画・境界の供給・入力の遮断 | ②c / ②d |
+| `ergo_live_review_input` | core・`ergo_input` | `InputSystem` に対する `IInputGate` (§5.5) | ○ (`ergo_input` があるとき) |
+| `ergo_live_review_ui` | core・Tela (Core と Raster) | `ReviewUi`: ツールバー・赤入れのツール・注釈の入力・入力の受け口、焼き込みと JPEG 化 (`IShotEncoder`)。描画 API なし | ○ (Tela があるとき) |
+| `ergo_live_review_surface` | `_ui`・Tela::Pictor (CPU の描画) | UI を CPU で描いた面 (premultiplied BGRA8) と「変わったか」 | ○ (Tela::Pictor があるとき) |
+| `ergo_live_review_overlay` / `_ui_kit` | — | Vulkan の `IRenderLayer` と `attach_glfw`・`ergo_ui_kit` の境界と配置 | ②d |
 
 公開ヘッダーは §5.1 の分け方に合わせ、`_ui` が core の型だけで組めるようにしている:
 
@@ -32,6 +35,15 @@
 | `ergo/live_review/session.h` | `Session` (メインスレッド専用) |
 | `ergo/live_review/bridge.h` / `c_bridge.h` | Web (Emscripten) のホスト向けの C の橋 |
 | `ergo/live_review/http_transport.h` | `_http` の `make_http_transport()` |
+| `ergo/live_review/ui_events.h` | `_ui` の入力: `PointerEvent` / `KeyEvent` / `Key` / 修飾キーのビット |
+| `ergo/live_review/review_ui.h` | `_ui` の `ReviewUi` (`Tool` / `Dock` / `LiveStroke` / `UiOptions`) |
+| `ergo/live_review/shot_encoder.h` | `_ui` の `burn_shot_marks` / `encode_jpeg` / `make_jpeg_shot_encoder` |
+| `ergo/live_review/surface.h` | `_surface` の `ReviewSurface` / `SurfaceImage` |
+| `ergo/live_review/input_gate.h` | `_input` の `InputSystemGate` |
+
+`_ui` / `_surface` の公開ヘッダーは C++17 で Tela の型を出さない (pimpl)。Tela は C++20 なので、Tela を
+include する翻訳単位 (`src/live_review_ui/`・`src/live_review_surface/`) だけが Tela の `cxx_std_20` で
+コンパイルされ、ホストの翻訳単位は C++17 のままでよい。
 
 ## カテゴリ
 
@@ -47,6 +59,8 @@ observability (`spec/domains/observability.domain.json`)
   プロジェクト ID・任意のトークン (保存もログ出力もしない)・アプリ名とビルド・`engine`・保存先・
   「修正で自動停止」(既定 ON)・`send_layout` (既定 OFF、§13 の ②b の行)。
 - 未送信の保管: `<storage_dir>/outbox/<clientSubmissionId>.json` (本文だけ。トークンは入れない)。
+- `Config::font_path`: `_surface` (と ②d の `_overlay`) が UI を描く TrueType (`.ttf` / `.ttc`)。同梱しない。
+  ホストが渡す。読めなければ UI を出さない。
 
 ## 依存
 
@@ -54,7 +68,9 @@ observability (`spec/domains/observability.domain.json`)
   `world_time_pause()` がこれを包む。無効版 (token 0) は「このアプリは停止できない」(`can_pause = false`)。
 - `ergo_common` (jsonm): `attrs` と Pf の応答の検査 (上限付き)。
 - `ergo_io`: outbox のファイル。
-- `ergo_input` には依存しない。入力の遮断は `IInputGate` で受ける (`ergo_live_review_input` は ②c)。
+- `ergo_input` には依存しない。入力の遮断は `IInputGate` で受ける (`ergo_live_review_input` が `InputSystem` 向けの実装)。
+- `_ui`: Tela (Core・Raster)。JPEG は `_ui` の中の書き出し (`src/live_review_ui/jpeg_writer.cpp`) で、画像ライブラリを取り込まない。`_surface`: Tela::Pictor。
+  core は Tela に依存しない。
 
 ## 変数
 
@@ -169,5 +185,124 @@ JSON は呼び出し側のバッファに書き、入り切らなければ空文
 | `test_live_review_c_bridge` | バッファの長さ (ちょうど・1 足りない・長さの問い合わせ)、橋が無いとき、token、`set_input_capture`、CSS 座標、撮影の上下、配置 |
 | `test_live_review_stroke` | RDP・点数の上限・正規化・消しゴムの距離・§11 の送信先 |
 | `test_live_review_http` | リダイレクトを追わない・10 秒・トークンの見出し・拒否する送信先・応答の上限 (`ERGO_BUILD_HTTP` のときだけ) |
+| `test_live_review_input_gate` | `InputSystemGate` の出し入れ (要求は 1 件だけ、他の要求に触らない、破棄で離す)、`Session` の出入りでの遮断 |
+| `test_live_review_ui_input` | 入力の受け口 (赤入れ中は全部真・通常時はツールバーの上のポインタだけ、キーと文字は偽)、停止ボタン、`IInputGate` が無いときの 1 行、無効・非表示は何も取らない、提出は指摘があるときだけ、ツールバーの位置と折りたたみ |
+| `test_live_review_ui_tools` | ツールの遷移、配置は `ILayoutEditor` があるときだけ、クレバー選択 (内側 → 再クリックとホイールで親へ・自由矩形・Shift・境界なし)、Esc、赤ペンのまとまりと注釈、`live_stroke` で版が進まない、消しゴム、配置のつまみ・本体のドラッグ・矢印キー・元の位置で消える・断られたら作らない・動かせない部品・全部元に戻す |
+| `test_live_review_shot_burn` | 焼き込みの golden (`data/burn_marks.golden.ppm`、96×64、±2)、下から上の行の画像、JPEG の先頭と末尾 |
+| `test_live_review_surface` | 試しの描画器で: 変わらないフレームは描き直さない、引いている最中の線で描き直さない、大きさの変更・カーソルの点滅で描き直す、描画器の例外と描画器なしで UI を出さない |
+| `test_live_review_surface_font` | 本物の Pictor の描画器で: 読めないフォント・空のフォントのパスで UI を出さない (`ergo_live_review_surface` があるときだけ) |
 
 `ergo_ui_kit` の上書き (無いとき今と同じ結果) は ②d の PR で書く。
+
+## UI (`ergo_live_review_ui`、②c)
+
+### ReviewUi (§5.2)
+
+`ReviewUi` は `Session` を持ち (ホストの `SessionDeps` をそのまま渡す。`encoder` が空なら自分の JPEG の
+`IShotEncoder` を入れる)、Tela の `Runtime` を内側に隠す。描画 API は持たない (描くのは `_surface` / `_overlay`)。
+
+```cpp
+void set_viewport(const Viewport&);       // 論理 px と倍率。Tela には px (論理 × 倍率) で渡す
+bool on_pointer(const PointerEvent&);     // 真 = ライブレビューが使った。ホストはアプリへ流さない
+bool on_key(const KeyEvent&);
+bool on_text(std::string_view utf8);      // 確定した文字 (IME の確定を含む)
+void tick(float real_dt);                 // Session::tick とカーソルの点滅
+std::uint64_t revision() const;           // 見た目が変わるたびに進む (EG-LR-8)
+LiveStroke live_stroke() const;           // いま引いている線 (ホストが自分で描く)
+```
+
+- **入力の振り分け (EG-LR-4)**: 赤入れモード中は `on_pointer` / `on_key` / `on_text` は全部真 (押した・離した・
+  ホイール・副ボタン・キーの離しを含む)。通常時は、ツールバー (`lr.toolbar` のパネルと、その上の操作部品) に
+  当たったポインタと、ツールバーで始まったドラッグだけ真。キーと文字は偽。無効 (`Config.enabled` が偽) と
+  非表示 (`hide()` の後) は全部偽。
+- ツールバーの上のポインタは Tela の部品に渡す。それ以外の赤入れ中のポインタは、いまのツールへ渡す
+  (赤ペンと消しゴムのドラッグは `Session` の線の API へ直接)。ツールで始めたドラッグは、離すまでツールが持つ。
+- 部品には安定した ID がある (`lr.pause` / `lr.redline` / `lr.exit` / `lr.submit` / `lr.tool.<名>` / `lr.list.<serial>` /
+  `lr.note.field` など)。`element_rect(id)` で位置を引ける (テストと、自分でボタンを置きたいホスト向け)。
+
+### ツールバー (§6.1)
+
+| 部品 | 動き |
+|---|---|
+| 折りたたみ (`lr.collapse`) | 先頭の行 (折りたたみ・再生 / 停止・修正 / 終了) だけにする |
+| 再生 / 停止 (`lr.pause`) | `set_user_paused`。停止できないアプリは「停止できません」の文字 |
+| 状態 (`lr.state` / `lr.scene`) | 停止中 / 停止中 (他の要求) / 再生中、現在のシーン名 |
+| 修正 (`lr.redline`) / 終了 (`lr.exit`) | 赤入れモードへ / から。終了は注釈待ちの指摘を確定してから出る (EG-LR-6) |
+| ジャンプ (`lr.jump`) | 移動先の一覧を開く。無ければ「ジャンプ先なし」 |
+| 修正で自動停止 (`lr.autopause`) | ON / OFF の切り替え |
+| 未送信 N 件 + 再送 (`lr.outbox` / `lr.retry`) | outbox に残りがあるときだけ |
+| 試し置き N 件 + 全部元に戻す (`lr.trial` / `lr.revert_all`) | 配置の上書きがあるときだけ (§17.2) |
+| 「このアプリは機器の入力を止められません」(`lr.no_gate`) | `IInputGate` が無いとき、通常時も赤入れ中も (§5.5) |
+| 修正を提出 (N) (`lr.submit`) | 赤入れ中、指摘が 1 件以上のときだけ (EG-LR-2)。撮影待ちなら「撮影中」 |
+| 破棄 (`lr.discard`) | 「本当に破棄」「やめる」の確認を通ったときだけ `Session::discard()` |
+| 指摘の一覧 (`lr.list.<serial>` / `lr.list.del.<serial>`) | 番号・種類・注釈。押すと注釈の編集、× で削除 |
+| メッセージ (`lr.message`) | 直前の操作が何もしなかった理由 (境界なし・上限・断られた) と提出の結果 |
+
+位置は `Dock` (既定は右上。四隅・上下の中央・左右の中央)。下側に付けるときは、一度並べたツールバーの高さで
+位置を決め直す。ドラッグでの吸着と、位置の設定への保存は ②d の PR で足す (いまは `set_dock`)。
+
+### 赤入れのツール (§6.2、§17.2)
+
+| ツール | 操作 |
+|---|---|
+| 選択 | ポインタの下の一番内側の境界を薄く強調。クリックで選び注釈の入力欄を出す。同じ場所の再クリック・ホイール (奥へ) で親の境界へ、ホイール (手前へ) で内側へ。境界が無い所・Shift を押しながら・4 px を超えるドラッグは自由矩形 (`target: null`)。境界の無い所のクリックは理由を 1 行出す |
+| 赤ペン | ドラッグで線。注釈を確定するまでに引いた線は 1 つの指摘。最初の線の後に入力欄を出す |
+| 消しゴム | 押してなぞった所の線・選択の枠・配置を `Session::erase_at` (半径 `UiOptions::eraser_radius_px`、既定 8 px) で消す |
+| 配置 | `ILayoutEditor` があるときだけ出る。クリックで動かせる境界を選ぶと枠と 8 つのつまみ。本体のドラッグで移動、つまみで大きさ (最小 4 px、反対側の辺は動かない)。動かしているあいだ `apply_layout`、離したら `commit_layout`。矢印キーで 1 px (Shift で 10 px) ずつ `commit_layout`。動かせない部品は理由を 1 行 |
+
+- 注釈の入力欄は指摘の近く (下に入らなければ上) に出す。Enter・確定ボタンで確定 (空でもよい)、Esc・取消で取り消す。
+  文字は `on_text` の確定した文字だけを受ける (変換中の文字は OS の IME の窓に出る)。
+- 別のツールに替える・別の指摘を始める・提出する・赤入れを終えるときは、注釈待ちの指摘をいまの注釈で確定する。
+- **EG-LR-10**: `apply_layout` が空 (断られた) の間は枠を動かさない。離したときに `commit_layout` が断られたら
+  (他のシーン・上限を含む)、動かす前の位置に戻す (それまでに確定した配置の指摘があればその位置、無ければ上書きを外す)。
+  指摘は作らない。
+
+### 見た目の版 (EG-LR-8)
+
+`ReviewUi` は表示する物を値 (`ui::Model`: ツールバーの行・マークの図形・番号・注釈の入力欄) で組み、前回と違うときだけ
+Tela の文書を宣言し直して版を進める。Tela の部品の押下などで Tela が描き直しを求めたとき、注釈の入力欄が開いている
+あいだのカーソルの点滅 (0.5 秒ごと) でも版を進める。いま引いている線は値に入れない (`live_stroke()` で渡す)。
+線を確定したとき (離したとき) に初めて、確定した線として値に入る。マークは Tela の描画の上限 (1 キャンバス 256 コマンド・
+4096 点) ごとにキャンバスを分ける。
+
+### 焼き込みと JPEG 化 (§6.3、§17.2)
+
+`make_jpeg_shot_encoder(80)` が `IShotEncoder` の実装。フレーム (RGBA8、下から上の行も受ける。アルファは無視して不透明) に
+Tela の CPU ラスタ (`tela::paint_drawing`) で、選択の枠・赤ペンの線・配置の前 (破線) と後 (実線) と矢印・番号の丸を描き、
+`_ui` の中の baseline JPEG の書き出し (`jpeg::encode_baseline`。YCbCr 4:4:4、T.81 Annex K の量子化表とハフマン表、品質は IJG の倍率) で JPEG にする (メモリの中だけ)。取り込んだ stb は C++ 依存の脆弱性検査 (OSV) で既知の脆弱性が出るため使わない。線の太さと丸の大きさは画像の長辺に比例する。
+番号は 3×5 のマスの数字を矩形で描く (焼き込みにフォントを要らない)。大きさの上限とやり直しは core (`encode_shot_images`)。
+
+## 面 (`ergo_live_review_surface`、②c)
+
+`ReviewSurface(ReviewUi&)` は Tela の `PictorSurface` (`Config::font_path`) で UI を CPU で描いた面を持つ。
+
+- `update()` は、`ReviewUi::revision()` が前回描いた版と違うとき、または面の大きさ (論理 × 倍率) が変わったときだけ
+  描き直して真を返す (EG-LR-8)。ホストは真のときだけ `image()` (`SurfaceImage { width, height, bgra_premultiplied }`、
+  上から下、行の幅 = width × 4) を上げ直す。`PictorSurface::render` は毎回、面全体を描くので、この判断は版の番号だけで行う。
+- フォントのパスが空・`PictorSurface` が例外を投げた (読めないフォントなど)・描画中に例外が出たときは、`_surface` の中で受け、
+  `ReviewUi::hide(理由)` で UI を出さず (入力も取らない)、理由を `error()` に持って標準エラーに 1 行出す。アプリは止めない。
+- 面がある間は、Tela の文字幅をそのフォントの実際の幅にする (注釈の入力欄でクリックした所にカーソルが来るように)。
+  面の破棄で Tela の近似に戻す。
+- Tela::Pictor (Tela の checkout と `pictor` のターゲット) が無い構成では作らない。configure に理由を 1 行出す。
+
+## 入力の遮断 (`ergo_live_review_input`、②c)
+
+`InputSystemGate(InputSystem&)` が `IInputGate`。`set_blocked(true)` で `InputSystem::requestBlock("live_review.redline")`
+の token を 1 つだけ持ち、`set_blocked(false)` と破棄で離す。同じ値の繰り返しは何もしない。他の要求には触らない
+(EG-IN-4)。遮断が効くのは `InputSystem::beginFrame()` から (EG-IN-1〜3 は `ergo_input` の側)。
+
+## Tela の配線 (`cmake/ErgoTela.cmake`)
+
+Studio にだけあった Tela の取り込み (`cmake/ErgoStudioTela.cmake`) を `ergo_add_tela()` に移し、Studio と
+`ERGO_BUILD_LIVE_REVIEW` の両方から呼ぶ (最初の 1 回だけ取り込む)。
+
+1. パッケージの仕組みの Tela (`Tela::Core` が既にある) は headless: `_ui` は作り、`_surface` は作らない。
+2. `ERGO_TELA_SOURCE_DIR` の checkout を `add_subdirectory` する。
+3. ライブレビューは `ergo_add_tela(SIBLING)` で、`ERGO_TELA_SOURCE_DIR` が空なら隣の `../Tela` を使う。無ければ
+   `_ui` / `_surface` を作らず、configure は止めない。
+
+`pictor` のターゲットがあれば Pictor の archive を決まった場所に置いてファイルとして Tela に渡し (Tela の Pictor の
+アダプタはファイルで受ける)、`TELA_BUILD_PICTOR` を ON にする (Tela::Pictor)。glfw と Vulkan もあれば Tela::Gpu。
+Tela をリンクする `_ui` / `_surface` / `_overlay` は `ERGO_MECHANICS_VERIFY_SKIP` にあり、`ergo_module_set_verify()` は見ない (EG-LR-7)。
+
+`TelaLayer` の `ergo_tela_layer` への移動と `_overlay` のシェーダの custom command は ②d の PR で足す (`_overlay` が使う)。

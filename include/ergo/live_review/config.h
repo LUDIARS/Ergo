@@ -17,6 +17,7 @@ struct Config {
     std::string storage_dir;          ///< outbox lives in <storage_dir>/outbox/
     bool        auto_pause_on_redline = true;  ///< "修正で自動停止" (§6.1)
     bool        send_layout = false;  ///< send kind: layout annotations (off by default in ②b, §13)
+    std::string font_path;            ///< TrueType (.ttf / .ttc) for the UI drawn by _surface / _overlay; not bundled
 };
 
 } // namespace ergo::live_review

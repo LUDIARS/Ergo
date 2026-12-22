@@ -17,8 +17,9 @@ Ergo のモジュールを名前付きの組で選ぶ。目的は、ゲームロ
 `input` / `frame` / `log` / `io` / `world_time` / `blackboard` / `health` / `score` / `combo_counter` /
 `timing_judge` / `character` / `math` / `physics2d` / `resource` / `live_review`
 
-`live_review` は core だけ (描画・Tela・curl・例外なし、EG-LR-7)。curl の送信 `ergo_live_review_http` は `http` を外すので作られず、
-Tela をリンクする `_ui` / `_surface` / `_overlay` (別の PR) はこの組の検査の対象から外す。
+`live_review` は core だけが組の保証に入る (描画・Tela・curl・例外なし、EG-LR-7)。curl の送信 `ergo_live_review_http` は `http` を外すので作られない。
+Tela をリンクする `ergo_live_review_ui` / `_surface` / `_overlay` は、Tela が見つかればこの組でも作られるが、
+`ergo_module_set_verify()` の検査の対象から外す (`ERGO_MECHANICS_VERIFY_SKIP`)。`ergo_live_review_input` は `input` (この組にある) だけに依存する。
 
 外したもの: `render` / `particle` / `gpu_particle` / `ui` / `ui_kit` / `ui_layout` / `vector` /
 `tela_graph` / `render_viz` / `graph_layout` (描画・可視化)、`audio` / `sound` (音声)、`bind` / `actor` /

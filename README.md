@@ -108,6 +108,7 @@ ergo/
 | `ergo_hot_reload` | ゲームロジックの共有ライブラリを tick の境目で差し替え、状態を引き継ぐ (C ABI `ergo_hot_api.h`、ABI / 状態レイアウトの不一致は旧モジュールを維持) + 設定 JSON のライブ反映。既定 OFF | — |
 | `ergo_scenario` | 試遊の場面を `ergo-scenario-v1` の JSON に記録し、再生検証でモジュールをまたぐイベントの最初の食い違い (`tick` / `module` / `expected` / `got`) を示す。既定 OFF | — |
 | `ergo_live_review` | ライブレビューの core: アプリを止めて (停止の要求) 赤入れ・選択・配置の指摘を付け、`pf-live-review/1` として未送信の保管から Praeforma へ送る。赤入れ中はゲームへの入力を止める (`IInputGate`)。Web 向けの C の橋。描画・Tela・curl・例外なし (curl の送信は `ergo_live_review_http`)。既定 OFF | — |
+| `ergo_live_review_ui` / `_surface` / `_input` | ライブレビューの UI (ツールバーと赤入れのツール、ホストの入力を先に受ける `ReviewUi`、焼き込みと JPEG 化)、それを CPU で描いた面 (premultiplied BGRA8、変わったフレームだけ描く)、`ergo_input` に対する入力の遮断。UI と面は Tela (隣の checkout か `ERGO_TELA_SOURCE_DIR`) があるときだけ作る | — |
 
 ### actor-character
 

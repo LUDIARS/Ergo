@@ -449,6 +449,45 @@ modules:
     tool_plugins: []
     status: preview
 
+  - name: ergo_live_review_ui
+    summary: "ライブレビューの UI: ReviewUi (set_viewport / on_pointer / on_key / on_text / tick)、ツールバー (再生・停止・修正・ジャンプ・提出・試し置き N 件と全部元に戻す)、赤入れのツール (クレバー選択・赤ペン・消しゴム・配置の 8 つのつまみと矢印キー)、指摘ごとの注釈、焼き込みと JPEG 化 (IShotEncoder)。赤入れ中は入力を全部取る (EG-LR-4)。Tela Core / Raster (C++20 は中だけ、公開ヘッダーは C++17)。描画 API なし。Tela が無ければ作らない"
+    category: UI
+    domain: observability
+    header_dir: include/ergo/live_review/
+    source_dir: src/live_review_ui/
+    test_dir:   tests/live_review/
+    spec:       spec/feature/module/live_review.md
+    cmake_option: ERGO_BUILD_LIVE_REVIEW
+    depends:    [ergo_live_review]
+    tool_plugins: []
+    status: preview
+
+  - name: ergo_live_review_surface
+    summary: "ライブレビューの UI を CPU で描いた面 (premultiplied BGRA8、Tela の PictorSurface)。版の番号が変わらないフレームは描き直さず (EG-LR-8)、引いている最中の線は面に入れない。フォントが読めない・描画器が例外を投げたときは UI を出さず理由を 1 行記録する。Tela::Pictor (pictor のターゲット) が無ければ作らない"
+    category: UI
+    domain: observability
+    header_dir: include/ergo/live_review/
+    source_dir: src/live_review_surface/
+    test_dir:   tests/live_review/
+    spec:       spec/feature/module/live_review.md
+    cmake_option: ERGO_BUILD_LIVE_REVIEW
+    depends:    [ergo_live_review_ui]
+    tool_plugins: []
+    status: preview
+
+  - name: ergo_live_review_input
+    summary: "ergo_input の InputSystem に対する IInputGate の実装 (InputSystemGate)。赤入れのあいだ遮断の要求を 1 件だけ持ち、外すときと破棄で離す。他の要求には触らない"
+    category: システム
+    domain: observability
+    header_dir: include/ergo/live_review/
+    source_dir: src/live_review_input/
+    test_dir:   tests/live_review/
+    spec:       spec/feature/module/live_review.md
+    cmake_option: ERGO_BUILD_LIVE_REVIEW
+    depends:    [ergo_live_review, ergo_input]
+    tool_plugins: []
+    status: preview
+
   - name: ergo_render
     summary: "Pictor 横断オーケストレーション層 (RenderContext / IRenderLayer / FrameComposer / ScreenshotBridge / カメラ math / StageRenderer)"
     category: システム
