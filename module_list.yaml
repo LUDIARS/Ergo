@@ -436,6 +436,19 @@ modules:
     tool_plugins: []
     status: preview
 
+  - name: ergo_live_review
+    summary: "ライブレビューの core: 停止の要求・赤入れの入力遮断 (IInputGate)・選択 / 赤ペン / 配置の指摘・pf-live-review/1 の本文・outbox から Praeforma へ送信・Web 向けの C の橋。描画 / Tela / curl / 例外なし。curl の送信は ergo_live_review_http (ERGO_BUILD_HTTP のとき)。既定 OFF"
+    category: システム
+    domain: observability
+    header_dir: include/ergo/live_review/
+    source_dir: src/live_review/
+    test_dir:   tests/live_review/
+    spec:       spec/feature/module/live_review.md
+    cmake_option: ERGO_BUILD_LIVE_REVIEW
+    depends:    [ergo_world_time, ergo_common, ergo_io]
+    tool_plugins: []
+    status: preview
+
   - name: ergo_render
     summary: "Pictor 横断オーケストレーション層 (RenderContext / IRenderLayer / FrameComposer / ScreenshotBridge / カメラ math / StageRenderer)"
     category: システム

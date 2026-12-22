@@ -10,12 +10,15 @@ Ergo のモジュールを名前付きの組で選ぶ。目的は、ゲームロ
 | 値 | 内容 |
 |---|---|
 | `full` (既定) | 各 `ERGO_BUILD_<名>` の既定値のまま。今までのビルドと同じ |
-| `mechanics` | 下の 14 モジュールだけ ON。他の `ERGO_BUILD_<名>` (付随ターゲット・examples・ベンチ・dummy を含む) は OFF |
+| `mechanics` | 下の 15 モジュールだけ ON。他の `ERGO_BUILD_<名>` (付随ターゲット・examples・ベンチ・dummy を含む) は OFF |
 
 `mechanics` のモジュール (`cmake/ErgoModuleSets.cmake` の `ERGO_MECHANICS_MODULES` が正本):
 
 `input` / `frame` / `log` / `io` / `world_time` / `blackboard` / `health` / `score` / `combo_counter` /
-`timing_judge` / `character` / `math` / `physics2d` / `resource`
+`timing_judge` / `character` / `math` / `physics2d` / `resource` / `live_review`
+
+`live_review` は core だけ (描画・Tela・curl・例外なし、EG-LR-7)。curl の送信 `ergo_live_review_http` は `http` を外すので作られず、
+Tela をリンクする `_ui` / `_surface` / `_overlay` (別の PR) はこの組の検査の対象から外す。
 
 外したもの: `render` / `particle` / `gpu_particle` / `ui` / `ui_kit` / `ui_layout` / `vector` /
 `tela_graph` / `render_viz` / `graph_layout` (描画・可視化)、`audio` / `sound` (音声)、`bind` / `actor` /

@@ -5732,6 +5732,209 @@
       "includes": ["include", "third_party"],
       "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
       "packages": []
+    },
+    {
+      "file": "src/live_review/bridge.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/c_bridge.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/endpoint.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/identity.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/image_ops.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/json_writer.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/layout_book.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/outbox.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/pause_control.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/payload.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/sender.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/session.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/session_layout.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/session_marks.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/session_submit.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/shot_book.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/shot_encoding.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/stroke.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/task_runner.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/text.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review/world_time_pause.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/live_review_http/http_transport.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/live_review/test_payload.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party", "tests/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/live_review/test_outbox.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party", "tests/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/live_review/test_session.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party", "tests/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/live_review/test_layout.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party", "tests/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/live_review/test_c_bridge.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party", "tests/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/live_review/test_stroke.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party", "tests/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/live_review/test_http_transport.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party", "tests/live_review"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
     }
   ],
   "web": []

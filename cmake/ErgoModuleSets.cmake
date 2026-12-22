@@ -27,7 +27,7 @@ endif()
 # The mechanics set. Each name is the <NAME> of ERGO_BUILD_<NAME> and the x of the ergo_<x> target.
 set(ERGO_MECHANICS_MODULES
     INPUT FRAME LOG IO WORLD_TIME BLACKBOARD HEALTH SCORE COMBO_COUNTER TIMING_JUDGE
-    CHARACTER MATH PHYSICS2D RESOURCE)
+    CHARACTER MATH PHYSICS2D RESOURCE LIVE_REVIEW)
 
 # Every other switch, turned OFF by default in the mechanics set. Companion switches (PARTICLE_LINK /
 # SCENE_LINK / LOG_LIVE) and EXAMPLES are listed too: LOG_LIVE would add a socket to ergo_log's set.

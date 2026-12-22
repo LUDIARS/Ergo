@@ -1,0 +1,2 @@
+# The body golden files are compared byte for byte (test_live_review_payload): keep LF on every checkout.
+*.json text eol=lf

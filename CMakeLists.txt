@@ -94,6 +94,9 @@ option(ERGO_BUILD_HOT_RELOAD   "Build ergo_hot_reload (game logic module swap at
 # ergo_scenario records play as ergo-scenario-v1 and replays it to find the first cross-module event diff,
 # a development-time feature: opt-in (spec/module/scenario.md).
 option(ERGO_BUILD_SCENARIO     "Build ergo_scenario (scenario record / replay verification; opt-in)" OFF)
+# ergo_live_review pauses the app, takes red-pen annotations and submits them to Praeforma, a development-time
+# feature: opt-in (spec/feature/module/live_review.md). ERGO_MODULE_SET=mechanics turns it on.
+option(ERGO_BUILD_LIVE_REVIEW  "Build ergo_live_review (live review core + C bridge; opt-in)" OFF)
 # Per-module knobs (passed through to module sections below)
 option(ERGO_PARTICLE_HAS_RENDERER        "ergo_particle: build Vulkan billboard renderer (requires pictor + Vulkan)" OFF)
 option(ERGO_GPU_PARTICLE_COMPILE_SHADERS "ergo_gpu_particle: bake GLSL compute shaders to SPIR-V via glslc" ON)
@@ -1174,6 +1177,72 @@ if(ERGO_BUILD_SCENARIO)
         target_compile_definitions(test_scenario_landing_sync PRIVATE
             "ERGO_SCENARIO_LANDING_GOLDEN=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/scenario/data/landing_sync.scenario.json\"")
         add_test(NAME test_scenario_landing_sync COMMAND test_scenario_landing_sync)
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# ergo_live_review — live review core (spec/feature/module/live_review.md). No graphics / window / Tela / curl
+# and no exceptions (EG-LR-7): builds in ERGO_MODULE_SET=mechanics and with Emscripten. ergo_live_review_http
+# (the curl ITransport) only when ergo_http exists.
+# ---------------------------------------------------------------------------
+if(ERGO_BUILD_LIVE_REVIEW)
+    if(NOT TARGET ergo_world_time OR NOT TARGET ergo_io)
+        message(FATAL_ERROR
+            "ERGO_BUILD_LIVE_REVIEW=ON needs ergo_world_time and ergo_io (ERGO_BUILD_WORLD_TIME / ERGO_BUILD_IO). "
+            "No silent fallback.")
+    endif()
+    add_library(ergo_live_review STATIC
+        src/live_review/json_writer.cpp
+        src/live_review/text.cpp
+        src/live_review/identity.cpp
+        src/live_review/payload.cpp
+        src/live_review/stroke.cpp
+        src/live_review/endpoint.cpp
+        src/live_review/outbox.cpp
+        src/live_review/task_runner.cpp
+        src/live_review/world_time_pause.cpp
+        src/live_review/image_ops.cpp
+        src/live_review/pause_control.cpp
+        src/live_review/shot_book.cpp
+        src/live_review/layout_book.cpp
+        src/live_review/sender.cpp
+        src/live_review/shot_encoding.cpp
+        src/live_review/session.cpp
+        src/live_review/session_marks.cpp
+        src/live_review/session_layout.cpp
+        src/live_review/session_submit.cpp
+        src/live_review/bridge.cpp
+        src/live_review/c_bridge.cpp)
+    target_include_directories(ergo_live_review PUBLIC include)
+    target_link_libraries(ergo_live_review PUBLIC ergo_world_time ergo_common ergo_io Threads::Threads)
+    if(MSVC)
+        target_compile_options(ergo_live_review PUBLIC /utf-8)
+    endif()
+
+    if(TARGET ergo_http)
+        add_library(ergo_live_review_http STATIC src/live_review_http/http_transport.cpp)
+        target_include_directories(ergo_live_review_http PUBLIC include)
+        target_link_libraries(ergo_live_review_http PUBLIC ergo_live_review ergo_http)
+        ergo_hardening_mark_network(ergo_live_review_http)
+    else()
+        message(STATUS "ergo_live_review_http: not built (ERGO_BUILD_HTTP=OFF, no curl)")
+    endif()
+
+    if(ERGO_BUILD_TESTS)
+        foreach(NAME payload outbox session layout c_bridge stroke)
+            add_executable(test_live_review_${NAME} tests/live_review/test_${NAME}.cpp)
+            target_include_directories(test_live_review_${NAME} PRIVATE tests/live_review)
+            target_link_libraries(test_live_review_${NAME} PRIVATE ergo_live_review ergo_gtest_main)
+            target_compile_definitions(test_live_review_${NAME} PRIVATE
+                "ERGO_LIVE_REVIEW_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/live_review/data\""
+                "ERGO_LIVE_REVIEW_TEST_TMP=\"${CMAKE_CURRENT_BINARY_DIR}/live_review_test_tmp\"")
+            add_test(NAME test_live_review_${NAME} COMMAND test_live_review_${NAME})
+        endforeach()
+        if(TARGET ergo_live_review_http)
+            add_executable(test_live_review_http tests/live_review/test_http_transport.cpp)
+            target_link_libraries(test_live_review_http PRIVATE ergo_live_review_http ergo_gtest_main)
+            add_test(NAME test_live_review_http COMMAND test_live_review_http)
+        endif()
     endif()
 endif()
 

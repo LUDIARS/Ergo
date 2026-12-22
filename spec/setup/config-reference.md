@@ -81,6 +81,7 @@ ctest `test_module_catalog` (`tests/test_module_catalog.cmake`) は、
 | `ERGO_BUILD_SHURIKEN_MIGRATOR` | ON | `ergo_shuriken_migrator` と CLI (legacy。一覧に載せない理由は `module_list.md`) | `PARTICLE` + `GPU_PARTICLE` | スキップ (STATUS) |
 | `ERGO_BUILD_HTTP` | **OFF** | `ergo_http`。ON にすると `ERGO_WITH_CURL` を強制する (取得対象の libcurl を伴うため既定 OFF) | 管理対象の libcurl (`CURL::libcurl`) | 構成エラー (取得が許されない・取得できないとき) |
 | `ERGO_BUILD_HOT_RELOAD` | **OFF** | `ergo_hot_reload` と `ergo_add_hot_module()` (`cmake/ErgoHotModule.cmake`)。テスト ON なら `test_hot_reload_*` と試験用のホットモジュール `ergo_hot_fixture_*`。実行時に共有ライブラリを読む開発用の機能なので既定 OFF ([hot_reload.md](../module/hot_reload.md)) | — | — |
+| `ERGO_BUILD_LIVE_REVIEW` | **OFF** (`mechanics` では ON) | `ergo_live_review` (core・C の橋)。`ergo_http` があるときは `ergo_live_review_http` も。テスト ON なら `test_live_review_*`。開発用の機能なので既定 OFF ([live_review.md](../feature/module/live_review.md)) | `WORLD_TIME`・`IO` | 構成エラー |
 | `ERGO_BUILD_SCENARIO` | **OFF** | `ergo_scenario`。テスト ON なら `test_scenario_*` (必須の回帰テスト `LandingSync_OneTickShift_AudioVisualScore` を含む)、試験用の着地ゲーム `scenario_landing_fixture` と記録済みシナリオを書き直す `scenario_landing_record`。試遊の記録と再生検証は開発用の機能なので既定 OFF ([scenario.md](../module/scenario.md)) | — | — |
 | `ERGO_BUILD_STUDIO` | ON | Ergo Studio のライブラリ (`ergo_studio_net` / `_host` / `_platform` / `_plugins` / `_ui`) とテスト。exe `ergo_studio` (`build/studio/`) は Pictor (`ERGO_PACKAGES=pictor`) と Vulkan SDK が揃ったときだけウィンドウ付き、無ければヘッドレスで作る ([ergo.md](../feature/tool/ergo.md)) | — (ウィンドウには Pictor + Vulkan) | ウィンドウ無しの exe になる (STATUS) |
 | **付随ターゲット** | | | | |

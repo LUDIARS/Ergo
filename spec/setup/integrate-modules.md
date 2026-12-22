@@ -44,6 +44,10 @@ build/examples/ergo_example_compose_loop --trace compose_loop.trace.json
 
 - `ergo_log` はどのスレッドからでも呼べる (行単位で排他)。行頭のフレーム番号は
   初期化時に `ergo::log::set_frame_provider(&ergo::frame::count)` でつなぐ。
+- `ergo_live_review` (使うとき) は、ホストの入力を先に受けてから (赤入れのあいだは `IInputGate` が
+  ゲームへの入力を止める)、`Session::tick(real_dt)` を **実時間**で 1 フレームに 1 回呼ぶ。停止は
+  `ergo_world_time` の停止の要求なので、5 の `advance()` がそのフレームから `world_dt = 0` を返す。
+  送信結果と撮影の受け取りもこの `tick` で行う ([live_review.md](../feature/module/live_review.md))。
 - `ergo_blackboard` / `ergo_world_time` / `ergo_frame` は同期を持たないので
   メインスレッド専用として扱う。
 - `ergo::cast::Scene` (`ergo_cast`) は毎フレーム呼ぶものではない。`activate()` /
