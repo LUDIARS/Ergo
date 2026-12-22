@@ -515,6 +515,7 @@ void UIContext::update(float dt) {
                     doc_.root.size.x > 0.0f ? doc_.root.size.x : static_cast<float>(vw_),
                     doc_.root.size.y > 0.0f ? doc_.root.size.y : static_cast<float>(vh_)};
     solve_layout_(doc_.root, root_frame, "");
+    if (!rect_overrides_.empty()) apply_rect_overrides_();  // 無ければ今までと同じ結果
     dispatch_input_();
     draw_list_.clear();
     emit_(doc_.root, 1.0f);

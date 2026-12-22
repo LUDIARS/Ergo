@@ -12,6 +12,7 @@
 
 #include "ergo/ui_kit/types.h"
 
+#include <cstddef>
 #include <functional>
 #include <string>
 #include <unordered_map>
@@ -118,6 +119,20 @@ public:
     /// "Root/HUD/HPBar" のようなスラッシュ区切りパスでノードを引く。
     Node* find(const std::string& path);
 
+    // ── 矩形の上書き (ライブレビューの試し置き、 spec/module/ui_kit.md) ──
+    /// `path` のノードの矩形を、 レイアウトの計算の後に `rect` (画面 px) へ
+    /// 置き換える。 子孫はその矩形を枠として配置し直す。 同じ path は最後の値で
+    /// 上書きする。 祖先と子孫の両方にあれば祖先を先に当てる (子孫の上書きが
+    /// 残る)。 文書には書かない (プロセスの中だけ)。 見つからない・非表示の
+    /// ノードの上書きは保持だけして当てない。
+    void set_rect_override(const std::string& path, const Rect& rect);
+    /// `path` の上書きを外す。 無ければ何もしない。
+    void clear_rect_override(const std::string& path);
+    /// 全部の上書きを外す。
+    void clear_rect_overrides();
+    /// 上書きの件数。
+    std::size_t rect_override_count() const { return rect_overrides_.size(); }
+
     // ── 入力 (P3) ──
     /// 最新のポインタ状態を渡す。 次の update() で hit-test / イベント発火する。
     void feed_input(const PointerInput& p);
@@ -143,6 +158,9 @@ private:
     void advance_anims_(float dt);
     void dispatch_input_();
     void dispatch_event_(Event& ev);
+    void apply_rect_overrides_();
+
+    struct RectOverride { std::string path; Rect rect; };
 
     struct AnimTrack {
         std::string path;
@@ -157,6 +175,8 @@ private:
     int      vw_ = 1280;
     int      vh_ = 720;
     std::vector<DrawCmd> draw_list_;
+
+    std::vector<RectOverride> rect_overrides_;  // 設定順 (同じ path は置き換え)
 
     std::vector<AnimTrack> anims_;
     std::unordered_map<std::string, std::vector<HandlerEntry>> handlers_;

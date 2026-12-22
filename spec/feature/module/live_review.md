@@ -1,8 +1,10 @@
-# LiveReview モジュール定義 (`ergo_live_review` の core・`_http`・`_ui`・`_surface`・`_input`)
+# LiveReview モジュール定義 (`ergo_live_review` の core・`_http`・`_ui`・`_surface`・`_input`・`_ui_kit`・`_overlay`)
 
 設計の正本: Praeforma `spec/plan/2026-12-22-live-review.md` (以下「設計」)。この文書は、そのうち
-②b (core・`_http`・C の橋・配置の指摘) と ②c (`_ui`・`_surface`・`_input`・Tela の配線) の範囲を写したもの。
-`_overlay` / `_ui_kit` / `examples/live_review_demo` (②d) は別の PR で足す。
+②b (core・`_http`・C の橋・配置の指摘)、②c (`_ui`・`_surface`・`_input`・Tela の配線)、②d (`_overlay`・`_ui_kit`・
+`ergo_ui_kit` の矩形の上書き・`ergo_tela_layer`・`examples/live_review_demo`) の範囲を写したもの。
+`_ui` 以降は `ergo_live_review` の付随ターゲット (`module_list.yaml` の `extra_targets`) で、同じ
+`include/ergo/live_review/` と `tests/live_review/` を使う。
 
 ## 概要
 
@@ -17,7 +19,8 @@
 | `ergo_live_review_input` | core・`ergo_input` | `InputSystem` に対する `IInputGate` (§5.5) | ○ (`ergo_input` があるとき) |
 | `ergo_live_review_ui` | core・Tela (Core と Raster) | `ReviewUi`: ツールバー・赤入れのツール・注釈の入力・入力の受け口、焼き込みと JPEG 化 (`IShotEncoder`)。描画 API なし | ○ (Tela があるとき) |
 | `ergo_live_review_surface` | `_ui`・Tela::Pictor (CPU の描画) | UI を CPU で描いた面 (premultiplied BGRA8) と「変わったか」 | ○ (Tela::Pictor があるとき) |
-| `ergo_live_review_overlay` / `_ui_kit` | — | Vulkan の `IRenderLayer` と `attach_glfw`・`ergo_ui_kit` の境界と配置 | ②d |
+| `ergo_live_review_ui_kit` | core・`ergo_ui_kit` | `ergo_ui_kit` のツリーに対する `IBoundaryProvider` (`UiKitBoundaries`) と `ILayoutEditor` (`UiKitLayoutEditor`) | ②d (`ergo_ui_kit` があるとき) |
+| `ergo_live_review_overlay` | `_ui`・`ergo_render`・`ergo_tela_layer`・Pictor・GLFW | `FrameComposer` の上に UI を描く `ReviewOverlay`、パスの間でフレームを読む `OverlayCapture`、`attach_glfw` | ②d (`ergo_tela_layer` と glslc があるとき) |
 
 公開ヘッダーは §5.1 の分け方に合わせ、`_ui` が core の型だけで組めるようにしている:
 
@@ -59,7 +62,8 @@ observability (`spec/domains/observability.domain.json`)
   プロジェクト ID・任意のトークン (保存もログ出力もしない)・アプリ名とビルド・`engine`・保存先・
   「修正で自動停止」(既定 ON)・`send_layout` (既定 OFF、§13 の ②b の行)。
 - 未送信の保管: `<storage_dir>/outbox/<clientSubmissionId>.json` (本文だけ。トークンは入れない)。
-- `Config::font_path`: `_surface` (と ②d の `_overlay`) が UI を描く TrueType (`.ttf` / `.ttc`)。同梱しない。
+- `Config::font_path`: `_surface` と `_overlay` が UI を描く TrueType (`.ttf` / `.ttc`)。同梱しない。
+- `Config::shader_dir`: `_overlay` が使う Pictor の `ui_widget.{vert,frag}.spv`。空なら `RenderContext::shader_dir`。
   ホストが渡す。読めなければ UI を出さない。
 
 ## 依存
@@ -191,8 +195,12 @@ JSON は呼び出し側のバッファに書き、入り切らなければ空文
 | `test_live_review_shot_burn` | 焼き込みの golden (`data/burn_marks.golden.ppm`、96×64、±2)、下から上の行の画像、JPEG の先頭と末尾 |
 | `test_live_review_surface` | 試しの描画器で: 変わらないフレームは描き直さない、引いている最中の線で描き直さない、大きさの変更・カーソルの点滅で描き直す、描画器の例外と描画器なしで UI を出さない |
 | `test_live_review_surface_font` | 本物の Pictor の描画器で: 読めないフォント・空のフォントのパスで UI を出さない (`ergo_live_review_surface` があるときだけ) |
+| `test_live_review_ui_kit` | 境界は内側から外側、根を入れない、Text の文言・倍率・`pfId`。配置は部品と子孫を動かして `HostRect` を返す、知らない部品と空の矩形を断る、別のシーンの同じ ID には効かない、境界が上書きに従う |
+| `test_live_review_overlay_parts` | 描いている最中の線を点にする (間隔・太さ・色・上限)、取り込みの待ち (2 つの要求が 1 枚を共有・同時に 1 枚・失敗・他のスレッド)、スワップチェーンの画素の並び (BGRA / RGBA → 不透明な RGBA、上から下) |
+| `test_live_review_glfw_attach` | `attach_glfw` の callback の受け渡し (前の callback を持って戻す、使わなかった入力だけゲームへ、赤入れ中は何も通さない、ポインタの変換と外す、キーの変換)。GLFW の関数表を差し替えて窓なしで試す |
+| `example_live_review_demo_check` | デモの `--check` (窓・GPU・サーバなし): 赤入れで `ergo_input` が遮断されワールド時間が止まる、配置のツールで HUD の部品が動き `pfId` 付きの配置の指摘ができる、出ると戻る、破棄で元に戻る |
 
-`ergo_ui_kit` の上書き (無いとき今と同じ結果) は ②d の PR で書く。
+`ergo_ui_kit` の矩形の上書きのテストは `test_ui_kit_overrides` ([ui_kit.md](../../module/ui_kit.md))、`TelaLayer` は `test_tela_layer`。
 
 ## UI (`ergo_live_review_ui`、②c)
 
@@ -239,7 +247,7 @@ LiveStroke live_stroke() const;           // いま引いている線 (ホスト
 | メッセージ (`lr.message`) | 直前の操作が何もしなかった理由 (境界なし・上限・断られた) と提出の結果 |
 
 位置は `Dock` (既定は右上。四隅・上下の中央・左右の中央)。下側に付けるときは、一度並べたツールバーの高さで
-位置を決め直す。ドラッグでの吸着と、位置の設定への保存は ②d の PR で足す (いまは `set_dock`)。
+位置を決め直す。ドラッグでの吸着と、位置の設定への保存はまだ無い (いまは `set_dock`。②d の範囲に入れず、後の PR で足す)。
 
 ### 赤入れのツール (§6.2、§17.2)
 
@@ -305,4 +313,61 @@ Studio にだけあった Tela の取り込み (`cmake/ErgoStudioTela.cmake`) �
 アダプタはファイルで受ける)、`TELA_BUILD_PICTOR` を ON にする (Tela::Pictor)。glfw と Vulkan もあれば Tela::Gpu。
 Tela をリンクする `_ui` / `_surface` / `_overlay` は `ERGO_MECHANICS_VERIFY_SKIP` にあり、`ergo_module_set_verify()` は見ない (EG-LR-7)。
 
-`TelaLayer` の `ergo_tela_layer` への移動と `_overlay` のシェーダの custom command は ②d の PR で足す (`_overlay` が使う)。
+`TelaLayer` は ②d で `ergo_tela_layer` ([tela_layer.md](../../module/tela_layer.md)) に移した。`_overlay` が使う Pictor の
+`ui_widget.{vert,frag}` は、Vulkan SDK の glslc でビルド時に `<build>/live_review/shaders/` へ作る
+(`ergo_live_review_shaders`。glslc が無ければ `_overlay` を作らない)。
+
+## 部品の境界と配置 (`ergo_live_review_ui_kit`、②d)
+
+- 部品の ID (`TargetRef::id`) は根を除いたノードのパス (`hud/hp_bar`)。`ui_kit_target_id(root, node)` で求める。
+- `UiKitBoundaries::hit(x, y)`: その点の前面のノードの鎖を内側から外側へ返す (根は入れない。親の外にはみ出た子も
+  見つかる)。`label` は Text なら文言、他は名前。矩形は `UiKitOptions::scale` (ui px → 画面 px) で割って返す。
+  `UiKitOptions::pf_ids` に部品 → Pf の要素 ID があれば `attrs` に `{"pfId": ...}` を入れる (Pf がシーンの部品に結ぶ)。
+- `UiKitLayoutEditor`: 上書きのキーはシーン (`layout_id` → `frame_id` → `name`、core の決まりと同じ) と部品の ID。
+  `apply` は `UIContext::set_rect_override` を呼び、ui px の `HostRect` を返す。知らない部品と幅・高さが 0 以下の矩形は断る。
+  `revert` はその上書きを消す。`set_scene` で今のシーンの上書きだけを `UIContext` に入れ直す (別のシーンの同じ ID には効かない)。
+  ホストは `Session::set_scene` の前に `set_scene` を呼ぶ。
+- 上書きが表に出るのは次の `UIContext::update` から。
+
+## オーバーレイ (`ergo_live_review_overlay`、②d)
+
+### 描き方の選択
+
+Tela の GPU 描画 (`ergo_tela_layer` の `TelaLayer`) を使う。`_surface` の面をテクスチャにして貼る方法もあるが、
+Ergo で Tela を使っている Studio の窓が GPU 描画なので同じ道にした (画面全体の面を毎回 GPU に送らない、
+シェーダーも Pictor の `ui_widget` を共有する)。`_surface` は GPU の無いホスト (Web・取り込み) のために残す。
+
+### ReviewOverlay
+
+- `ReviewOverlay(ReviewUi&)`: `IRenderLayer`。`FrameComposer` の最後のパス (LOAD) に足す。
+- UI の版の番号か大きさが変わったフレームだけ Tela に描き直させる (`set_prepare_each_frame(false)` +
+  `request_prepare()`、EG-LR-8)。描いている最中の線は版を進めず、`ReviewUi::live_stroke()` から毎フレーム
+  Pictor の `UIRenderer` で丸い点にして描く。
+- フォントが空・シェーダーのディレクトリが無い・Tela の描画器が作れないときは UI を出さず
+  (`ReviewUi::hide`)、理由を `error()` と標準エラーの 1 行に出す。ゲームの描画は続ける。
+
+### OverlayCapture (`IFrameCapture`、§5.2)
+
+- `install(composer, overlay_pass_index)`: オーバーレイのパスの前のフック (`pre_pass_hook`、パスの外) で
+  スワップチェーンの画像を読み出し用のバッファに写し、表示の後のフック (`post_present_hook`) で待ってから
+  不透明な RGBA (上から下) にして渡す。UI の入らないフレームになる (ScreenshotBridge と同じ渡し方)。
+- 要求は 1 枚の取り込みに相乗りし、同時に読むのは 1 枚だけ。
+- ホストが `CaptureOptions::swapchain_transfer_src = true` (Pictor の `enable_swapchain_transfer_src` で
+  作ったスワップチェーン) を宣言したときだけ読む。宣言が無ければ要求はすぐ失敗し、撮影は画像なしになる。
+- オーバーレイは自分のパス (index 1 以上) に置く。前のパスはスワップチェーンを
+  `layout_before_overlay` (既定 `COLOR_ATTACHMENT_OPTIMAL`) で終える。取り込むフレームでは 1 回キューを待つ。
+
+### attach_glfw (EG-LR-4)
+
+- `attach_glfw(GLFWwindow*, ReviewUi&)`: 窓の今の callback (カーソル・ボタン・ホイール・キー・文字) を持ってから
+  自分の callback を入れる。入力はまず `ReviewUi` に渡し、使われなかったものだけ前の callback へ渡す。
+  赤入れ中は `ReviewUi` が全部使うので、ゲームには何も届かない。
+- 戻り値 (`GlfwAttachment`) を捨てるか `detach()` で前の callback に戻す。同じ窓に 2 回は付けない (nullptr)。
+- `set_pointer_transform(scale, ox, oy)`: 窓の座標 → UI の座標 ((pos - offset) × scale)。
+
+## デモ (`examples/live_review_demo`、②d)
+
+窓で人が受け入れ 10 / 11 (配置のツールで動かす → 提出 → Pf で「シーンに反映」) を確かめるホスト。
+`ergo_world_time`・`ergo_input` (`InputSystemGate`)・`_overlay`・`_ui_kit` をつなぎ、HUD の部品は Pf のシーンと
+同じ ID を持つ。Pf の URL とプロジェクトは環境変数で渡す (README)。`--check` は窓を開かない自己検査で、テスト
+`example_live_review_demo_check` になる。

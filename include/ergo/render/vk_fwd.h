@@ -40,6 +40,12 @@ using VkFramebuffer   = struct VkFramebuffer_T*;
 struct VkClearColorValue { float float32[4]; };
 struct VkClearValue { VkClearColorValue color; };
 
+// VkImageLayout は ergo のヘッダが名前で使う値だけを、 Vulkan と同じ数値で持つ。
+enum VkImageLayout : int {
+    VK_IMAGE_LAYOUT_UNDEFINED                = 0,
+    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL = 2,
+};
+
 #ifndef VK_NULL_HANDLE
 #define VK_NULL_HANDLE nullptr
 #endif

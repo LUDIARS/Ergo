@@ -68,6 +68,7 @@ option(ERGO_BUILD_RENDER       "Build ergo_render (Pictor 横断オーケスト�
 option(ERGO_RENDER_REQUIRE_REAL "ergo_render: 実描画経路を確保できない構成を構成エラーにする" OFF)
 option(ERGO_BUILD_VECTOR       "Build ergo_vector (SVG path mesh + extrude + animation)" ON)
 option(ERGO_BUILD_TELA_GRAPH   "Build ergo_tela_graph (Ergo 可視化の共通出口: Tela 関係図)" ON)
+option(ERGO_BUILD_TELA_LAYER   "Build ergo_tela_layer (Tela の GPU 描画を ergo_render のレイヤーにする。Tela::Gpu・Pictor・GLFW が要る)" ON)
 option(ERGO_BUILD_RENDER_VIZ   "Build ergo_render_viz (Pictor 描画パイプラインの Tela 可視化)" ON)
 option(ERGO_BUILD_GRAPH_LAYOUT  "Build ergo_graph_layout (抽象グラフの層別配置 → Tela 関係図)" ON)
 option(ERGO_BUILD_PACKAGE_MODEL "Build ergo_package_model (resolved.json / CMake File API リーダ)" ON)
@@ -1420,6 +1421,7 @@ endif()
 if(ERGO_BUILD_UI_KIT)
     add_library(ergo_ui_kit STATIC
         src/ui_kit/ui_kit.cpp
+        src/ui_kit/rect_overrides.cpp
     )
     target_include_directories(ergo_ui_kit PUBLIC include)
     target_link_libraries(ergo_ui_kit PUBLIC ergo_common ergo_io)
@@ -1434,6 +1436,12 @@ if(ERGO_BUILD_UI_KIT)
             target_compile_options(test_ui_kit PRIVATE /utf-8)
         endif()
         add_test(NAME test_ui_kit COMMAND test_ui_kit)
+        add_executable(test_ui_kit_overrides tests/ui_kit/test_ui_kit_overrides.cpp)
+        target_link_libraries(test_ui_kit_overrides PRIVATE ergo_ui_kit ergo_gtest_main)
+        if(MSVC)
+            target_compile_options(test_ui_kit_overrides PRIVATE /utf-8)
+        endif()
+        add_test(NAME test_ui_kit_overrides COMMAND test_ui_kit_overrides)
     endif()
 endif()
 
@@ -2811,6 +2819,111 @@ if(ERGO_BUILD_VECTOR)
 endif()
 
 # ---------------------------------------------------------------------------
+# ergo_tela_layer — an ergo_render layer drawing a tela::Runtime with Tela's GPU backend (spec/module/tela_layer.md).
+# Moved out of the Studio so ergo_live_review_overlay can use it; the Studio keeps the old name as an alias.
+# ergo_live_review_ui_kit / ergo_live_review_overlay — the live review over ergo_ui_kit and on ergo_render
+# (spec/feature/module/live_review.md, ②d). Placed after ergo_render and ergo_ui_kit.
+# ---------------------------------------------------------------------------
+if(ERGO_BUILD_TELA_LAYER AND TARGET Tela::Gpu AND TARGET ergo_render AND TARGET pictor AND TARGET glfw
+   AND ERGO_RENDER_BACKEND_ENABLED)
+    add_library(ergo_tela_layer STATIC src/tela_layer/tela_layer.cpp)
+    target_include_directories(ergo_tela_layer PUBLIC include)
+    target_link_libraries(ergo_tela_layer PUBLIC ergo_render pictor Tela::Gpu)
+    if(MSVC)
+        target_compile_options(ergo_tela_layer PRIVATE /utf-8)
+    endif()
+    if(ERGO_BUILD_TESTS)
+        add_executable(test_tela_layer tests/tela_layer/test_tela_layer.cpp)
+        target_link_libraries(test_tela_layer PRIVATE ergo_tela_layer ergo_gtest_main)
+        if(MSVC)
+            target_compile_options(test_tela_layer PRIVATE /utf-8)
+        endif()
+        add_test(NAME test_tela_layer COMMAND test_tela_layer)
+    endif()
+elseif(ERGO_BUILD_TELA_LAYER AND TARGET Tela::Gpu)
+    message(STATUS "ergo_tela_layer: not built (needs ergo_render with the real Pictor path and GLFW)")
+endif()
+
+if(TARGET ergo_live_review)
+    if(TARGET ergo_ui_kit)
+        add_library(ergo_live_review_ui_kit STATIC
+            src/live_review_ui_kit/ui_kit_nodes.cpp
+            src/live_review_ui_kit/ui_kit_boundaries.cpp
+            src/live_review_ui_kit/ui_kit_layout_editor.cpp)
+        target_include_directories(ergo_live_review_ui_kit PUBLIC include PRIVATE src/live_review_ui_kit)
+        target_link_libraries(ergo_live_review_ui_kit PUBLIC ergo_live_review ergo_ui_kit)
+        if(ERGO_BUILD_TESTS)
+            add_executable(test_live_review_ui_kit tests/live_review/test_ui_kit_provider.cpp)
+            target_link_libraries(test_live_review_ui_kit PRIVATE ergo_live_review_ui_kit ergo_gtest_main)
+            add_test(NAME test_live_review_ui_kit COMMAND test_live_review_ui_kit)
+        endif()
+    else()
+        message(STATUS "ergo_live_review_ui_kit: not built (no ergo_ui_kit: ERGO_BUILD_UI_KIT=OFF)")
+    endif()
+
+    # The overlay's window- and GPU-free parts are tested without Vulkan or GLFW: the stroke dots, the capture
+    # hand-over and the pixel order build into the test with the core; the GLFW router needs only GLFW's header.
+    if(ERGO_BUILD_TESTS AND TARGET ergo_live_review_ui)
+        add_executable(test_live_review_overlay_parts tests/live_review/test_overlay_parts.cpp
+            src/live_review_overlay/stroke_dots.cpp
+            src/live_review_overlay/capture_queue.cpp
+            src/live_review_overlay/frame_pixels.cpp)
+        target_include_directories(test_live_review_overlay_parts PRIVATE src/live_review_overlay)
+        target_link_libraries(test_live_review_overlay_parts PRIVATE ergo_live_review ergo_gtest_main)
+        add_test(NAME test_live_review_overlay_parts COMMAND test_live_review_overlay_parts)
+    endif()
+    if(ERGO_BUILD_TESTS AND TARGET glfw)
+        add_executable(test_live_review_glfw_attach tests/live_review/test_glfw_attach.cpp
+            src/live_review_overlay/glfw_router.cpp
+            src/live_review_overlay/glfw_keys.cpp)
+        target_include_directories(test_live_review_glfw_attach PRIVATE src/live_review_overlay
+            $<TARGET_PROPERTY:glfw,INTERFACE_INCLUDE_DIRECTORIES>)
+        target_link_libraries(test_live_review_glfw_attach PRIVATE ergo_live_review ergo_gtest_main)
+        add_test(NAME test_live_review_glfw_attach COMMAND test_live_review_glfw_attach)
+    endif()
+
+    if(TARGET ergo_live_review_ui AND TARGET ergo_tela_layer)
+        find_program(ERGO_GLSLC glslc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
+    endif()
+    if(TARGET ergo_live_review_ui AND TARGET ergo_tela_layer AND ERGO_GLSLC)
+        # Pictor's ui_widget shaders for Tela's GPU backend and the stroke dots (the Studio compiles the same
+        # ones next to its executable). Hosts pass this directory as Config::shader_dir.
+        set(ERGO_LIVE_REVIEW_SHADER_DIR "${CMAKE_BINARY_DIR}/live_review/shaders")  # examples/ reads it
+        get_target_property(_lr_pictor_src pictor SOURCE_DIR)
+        set(_lr_spv)
+        foreach(_stage vert frag)
+            set(_in  "${_lr_pictor_src}/shaders/ui/ui_widget.${_stage}")
+            set(_out "${ERGO_LIVE_REVIEW_SHADER_DIR}/ui_widget.${_stage}.spv")
+            add_custom_command(OUTPUT "${_out}"
+                COMMAND ${CMAKE_COMMAND} -E make_directory "${ERGO_LIVE_REVIEW_SHADER_DIR}"
+                COMMAND "${ERGO_GLSLC}" "${_in}" -o "${_out}"
+                DEPENDS "${_in}"
+                COMMENT "ergo_live_review_overlay: ui_widget.${_stage} -> SPIR-V")
+            list(APPEND _lr_spv "${_out}")
+        endforeach()
+        add_custom_target(ergo_live_review_shaders DEPENDS ${_lr_spv})
+
+        add_library(ergo_live_review_overlay STATIC
+            src/live_review_overlay/review_overlay.cpp
+            src/live_review_overlay/stroke_dots.cpp
+            src/live_review_overlay/overlay_capture.cpp
+            src/live_review_overlay/capture_queue.cpp
+            src/live_review_overlay/frame_pixels.cpp
+            src/live_review_overlay/glfw_router.cpp
+            src/live_review_overlay/glfw_keys.cpp
+            src/live_review_overlay/glfw_attach.cpp)
+        target_include_directories(ergo_live_review_overlay PUBLIC include
+            PRIVATE src/live_review_ui src/live_review_overlay)
+        target_link_libraries(ergo_live_review_overlay PUBLIC ergo_live_review_ui ergo_render
+            PRIVATE ergo_tela_layer pictor glfw Tela::Core Tela::Gpu)
+        add_dependencies(ergo_live_review_overlay ergo_live_review_shaders)
+    elseif(TARGET ergo_live_review_ui)
+        message(STATUS "ergo_live_review_overlay: not built (needs ergo_render with the real render path, pictor, glfw, "
+                       "Tela::Gpu and glslc)")
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
 # examples/ — headless composition examples (consumers of the public targets,
 # not modules; spec/setup/integrate-modules.md). ON by default only when Ergo
 # is the top-level project, so a host's add_subdirectory(<ergo>) does not
@@ -3014,14 +3127,13 @@ if(ERGO_BUILD_STUDIO AND TARGET ergo_studio_plugins AND TARGET ergo_studio_views
 
         # ergo_studio_tela_window : the window on Tela's GPU backend (replaces the ui_kit drawing
         # when Tela is there; the same shaders).
-        if(TARGET ergo_studio_tela AND TARGET Tela::Gpu)
+        if(TARGET ergo_studio_tela AND TARGET ergo_tela_layer)
             add_library(ergo_studio_tela_window STATIC
                 src/studio/tela/glfw_tela_input.cpp
-                src/studio/tela/tela_layer.cpp
                 src/studio/tela/tela_window.cpp
             )
             target_include_directories(ergo_studio_tela_window PUBLIC include)
-            target_link_libraries(ergo_studio_tela_window PUBLIC ergo_studio_tela ergo_render pictor glfw Tela::Gpu)
+            target_link_libraries(ergo_studio_tela_window PUBLIC ergo_studio_tela ergo_tela_layer ergo_render pictor glfw Tela::Gpu)
             if(WIN32)
                 target_sources(ergo_studio_tela_window PRIVATE src/studio/tela/game_window_preview.cpp)
                 target_link_libraries(ergo_studio_tela_window PRIVATE dwmapi)

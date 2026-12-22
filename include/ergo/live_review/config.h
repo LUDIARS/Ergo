@@ -18,6 +18,7 @@ struct Config {
     bool        auto_pause_on_redline = true;  ///< "修正で自動停止" (§6.1)
     bool        send_layout = false;  ///< send kind: layout annotations (off by default in ②b, §13)
     std::string font_path;            ///< TrueType (.ttf / .ttc) for the UI drawn by _surface / _overlay; not bundled
+    std::string shader_dir;           ///< _overlay: Pictor's ui_widget.{vert,frag}.spv (empty = RenderContext::shader_dir)
 };
 
 } // namespace ergo::live_review

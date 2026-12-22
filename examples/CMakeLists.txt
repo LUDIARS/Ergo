@@ -160,3 +160,44 @@ else()
         add_test(NAME example_lesson_action_feel COMMAND ergo_example_lesson_action_feel --check)
     endif()
 endif()
+
+# live_review_demo — a window to try the live review by hand (examples/live_review_demo/README.md):
+# ergo_world_time + ergo_input (InputSystemGate) + ergo_live_review_overlay + ergo_live_review_ui_kit.
+# The window needs the overlay (ergo_render, Pictor, GLFW, Tela::Gpu); --check runs without a window and is a test.
+set(_lr_demo_needs
+    ergo_world_time ergo_input ergo_ui_kit ergo_live_review_input ergo_live_review_ui_kit
+    ergo_live_review_overlay ergo_common)
+set(_lr_demo_missing "")
+foreach(_tgt IN LISTS _lr_demo_needs)
+    if(NOT TARGET ${_tgt})
+        list(APPEND _lr_demo_missing ${_tgt})
+    endif()
+endforeach()
+if(_lr_demo_missing)
+    list(JOIN _lr_demo_missing ", " _lr_demo_missing_str)
+    message(STATUS "skip example live_review_demo: needs ${_lr_demo_missing_str}")
+else()
+    add_executable(ergo_example_live_review_demo
+        live_review_demo/main.cpp
+        live_review_demo/demo_settings.cpp
+        live_review_demo/demo_scene.cpp
+        live_review_demo/demo_host.cpp
+        live_review_demo/check_mode.cpp
+        live_review_demo/scene_layer.cpp
+        live_review_demo/window_mode.cpp)
+    target_link_libraries(ergo_example_live_review_demo PRIVATE ${_lr_demo_needs} ergo_render pictor glfw)
+    target_compile_definitions(ergo_example_live_review_demo PRIVATE
+        "LR_DEMO_SHADER_DIR=\"${ERGO_LIVE_REVIEW_SHADER_DIR}\"")
+    if(TARGET ergo_live_review_http)
+        target_link_libraries(ergo_example_live_review_demo PRIVATE ergo_live_review_http)
+        target_compile_definitions(ergo_example_live_review_demo PRIVATE LR_DEMO_HAS_HTTP=1)
+    endif()
+    if(MSVC)
+        target_compile_options(ergo_example_live_review_demo PRIVATE /utf-8)
+    endif()
+    if(ERGO_BUILD_TESTS)
+        add_test(NAME example_live_review_demo_check COMMAND ergo_example_live_review_demo --check)
+        set_tests_properties(example_live_review_demo_check PROPERTIES
+                             WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    endif()
+endif()

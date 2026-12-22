@@ -53,7 +53,11 @@ build/examples/ergo_example_compose_loop --trace compose_loop.trace.json
   `Session::tick` を呼ぶ。`ergo_input` を使うホストは `ergo_live_review_input` の `InputSystemGate` を
   `SessionDeps::input_gate` に渡す (赤入れのあいだ 10 の `InputSystem` が中立になる)。CPU の面
   (`ergo_live_review_surface`) を貼るホストは、`ReviewSurface::update()` が真のときだけ面を上げ直し、
-  `ReviewUi::live_stroke()` の線を自分の描画で引く (EG-LR-8)。
+  `ReviewUi::live_stroke()` の線を自分の描画で引く (EG-LR-8)。`ergo_render` で描くホストは面の代わりに
+  `ergo_live_review_overlay` の `ReviewOverlay` を最後のパスに足し (描いている最中の線も描く)、取り込みは
+  `OverlayCapture::install(composer, そのパスの番号)` でつなぐ。GLFW の窓は `attach_glfw(window, ui)` で
+  入力を先に受けられる。`ergo_ui_kit` の HUD は `ergo_live_review_ui_kit` の `UiKitBoundaries` / `UiKitLayoutEditor`
+  を渡す (配置の試し置きは `UIContext::set_rect_override`)。つなぎ方の例は `examples/live_review_demo/`。
 - `ergo_blackboard` / `ergo_world_time` / `ergo_frame` は同期を持たないので
   メインスレッド専用として扱う。
 - `ergo::cast::Scene` (`ergo_cast`) は毎フレーム呼ぶものではない。`activate()` /

@@ -71,6 +71,7 @@ ctest `test_module_catalog` (`tests/test_module_catalog.cmake`) は、
 | `ERGO_BUILD_VECTOR` | ON | `ergo_vector` | — | — |
 | `ERGO_BUILD_RENDER` | ON | `ergo_render` (Vulkan 非依存部分は常に。実描画経路は `ERGO_RENDER_REQUIRE_REAL` の行) | — | — |
 | `ERGO_BUILD_TELA_GRAPH` | ON | `ergo_tela_graph`。`Tela::Graph` ターゲットがあれば `ergo_tela_graph_tela` (C++20) も | — | — |
+| `ERGO_BUILD_TELA_LAYER` | ON | `ergo_tela_layer` (Tela の runtime を GPU で描く `ergo_render` のレイヤー、C++20) と `test_tela_layer`。Studio の窓 (`ergo_studio_tela_window`) とライブレビューのオーバーレイ (`ergo_live_review_overlay`) が使う ([tela_layer.md](../module/tela_layer.md)) | `Tela::Gpu`・`ergo_render` の実描画経路・Pictor・GLFW | STATUS を出して作らない (Studio の窓とオーバーレイも作られない) |
 | `ERGO_BUILD_RENDER_VIZ` | ON | `ergo_render_viz`。`pictor` ターゲットがあれば `ergo_render_viz_pictor` (C++20) と CLI `ergo_render_viz` も | `TELA_GRAPH` | スキップ (STATUS) |
 | `ERGO_BUILD_GRAPH_LAYOUT` | ON | `ergo_graph_layout` | `TELA_GRAPH` | スキップ (STATUS) |
 | `ERGO_BUILD_PACKAGE_MODEL` | ON | `ergo_package_model` | — | — |
@@ -81,7 +82,7 @@ ctest `test_module_catalog` (`tests/test_module_catalog.cmake`) は、
 | `ERGO_BUILD_SHURIKEN_MIGRATOR` | ON | `ergo_shuriken_migrator` と CLI (legacy。一覧に載せない理由は `module_list.md`) | `PARTICLE` + `GPU_PARTICLE` | スキップ (STATUS) |
 | `ERGO_BUILD_HTTP` | **OFF** | `ergo_http`。ON にすると `ERGO_WITH_CURL` を強制する (取得対象の libcurl を伴うため既定 OFF) | 管理対象の libcurl (`CURL::libcurl`) | 構成エラー (取得が許されない・取得できないとき) |
 | `ERGO_BUILD_HOT_RELOAD` | **OFF** | `ergo_hot_reload` と `ergo_add_hot_module()` (`cmake/ErgoHotModule.cmake`)。テスト ON なら `test_hot_reload_*` と試験用のホットモジュール `ergo_hot_fixture_*`。実行時に共有ライブラリを読む開発用の機能なので既定 OFF ([hot_reload.md](../module/hot_reload.md)) | — | — |
-| `ERGO_BUILD_LIVE_REVIEW` | **OFF** (`mechanics` では ON) | `ergo_live_review` (core・C の橋)。`ergo_http` があるときは `ergo_live_review_http` も。テスト ON なら `test_live_review_*`。開発用の機能なので既定 OFF ([live_review.md](../feature/module/live_review.md)) | `WORLD_TIME`・`IO` | 構成エラー |
+| `ERGO_BUILD_LIVE_REVIEW` | **OFF** (`mechanics` では ON) | `ergo_live_review` (core・C の橋)。`ergo_http` があるときは `ergo_live_review_http` も。Tela があれば `_ui` / `_surface`、`ergo_input` があれば `_input`、`ergo_ui_kit` があれば `_ui_kit`、`ergo_tela_layer` と glslc (Vulkan SDK) があれば `_overlay` (Pictor の `ui_widget` シェーダーをビルド時に `<build>/live_review/shaders/` へ作る)。テスト ON なら `test_live_review_*`。開発用の機能なので既定 OFF ([live_review.md](../feature/module/live_review.md)) | `WORLD_TIME`・`IO` | 構成エラー |
 | `ERGO_BUILD_SCENARIO` | **OFF** | `ergo_scenario`。テスト ON なら `test_scenario_*` (必須の回帰テスト `LandingSync_OneTickShift_AudioVisualScore` を含む)、試験用の着地ゲーム `scenario_landing_fixture` と記録済みシナリオを書き直す `scenario_landing_record`。試遊の記録と再生検証は開発用の機能なので既定 OFF ([scenario.md](../module/scenario.md)) | — | — |
 | `ERGO_BUILD_STUDIO` | ON | Ergo Studio のライブラリ (`ergo_studio_net` / `_host` / `_platform` / `_plugins` / `_ui`) とテスト。exe `ergo_studio` (`build/studio/`) は Pictor (`ERGO_PACKAGES=pictor`) と Vulkan SDK が揃ったときだけウィンドウ付き、無ければヘッドレスで作る ([ergo.md](../feature/tool/ergo.md)) | — (ウィンドウには Pictor + Vulkan) | ウィンドウ無しの exe になる (STATUS) |
 | **付随ターゲット** | | | | |

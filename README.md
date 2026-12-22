@@ -107,8 +107,7 @@ ergo/
 | `ergo_custos` | 遠隔テストランナー Custos と話す in-process HTTP ブリッジ (`/health` `/screenshot` `/key`) | (外部: `LUDIARS/Custos`) |
 | `ergo_hot_reload` | ゲームロジックの共有ライブラリを tick の境目で差し替え、状態を引き継ぐ (C ABI `ergo_hot_api.h`、ABI / 状態レイアウトの不一致は旧モジュールを維持) + 設定 JSON のライブ反映。既定 OFF | — |
 | `ergo_scenario` | 試遊の場面を `ergo-scenario-v1` の JSON に記録し、再生検証でモジュールをまたぐイベントの最初の食い違い (`tick` / `module` / `expected` / `got`) を示す。既定 OFF | — |
-| `ergo_live_review` | ライブレビューの core: アプリを止めて (停止の要求) 赤入れ・選択・配置の指摘を付け、`pf-live-review/1` として未送信の保管から Praeforma へ送る。赤入れ中はゲームへの入力を止める (`IInputGate`)。Web 向けの C の橋。描画・Tela・curl・例外なし (curl の送信は `ergo_live_review_http`)。既定 OFF | — |
-| `ergo_live_review_ui` / `_surface` / `_input` | ライブレビューの UI (ツールバーと赤入れのツール、ホストの入力を先に受ける `ReviewUi`、焼き込みと JPEG 化)、それを CPU で描いた面 (premultiplied BGRA8、変わったフレームだけ描く)、`ergo_input` に対する入力の遮断。UI と面は Tela (隣の checkout か `ERGO_TELA_SOURCE_DIR`) があるときだけ作る | — |
+| `ergo_live_review` | ライブレビューの core: アプリを止めて (停止の要求) 赤入れ・選択・配置の指摘を付け、`pf-live-review/1` として未送信の保管から Praeforma へ送る。赤入れ中はゲームへの入力を止める (`IInputGate`)。Web 向けの C の橋。描画・Tela・curl・例外なし。付随ターゲット: curl の送信 (`_http`)、UI (`_ui`: ツールバーと赤入れのツール、焼き込みと JPEG 化)、それを CPU で描いた面 (`_surface`)、`ergo_input` の遮断 (`_input`)、`ergo_ui_kit` の部品の境界と配置 (`_ui_kit`)、`ergo_render` に重ねて描くレイヤーとフレームの取り込み・GLFW の入力の横取り (`_overlay`)。UI 系は Tela (隣の checkout か `ERGO_TELA_SOURCE_DIR`) があるときだけ作る。既定 OFF。手で試す窓は `examples/live_review_demo/` | — |
 
 ### actor-character
 
@@ -182,6 +181,7 @@ Ergo のモジュールに対応しないプラグインもある: `render_pipel
 | 名前 | 概要 | ツール |
 |---|---|---|
 | `ergo_tela_graph` | Ergo 可視化の共通出口。 配置済み関係図 → Tela `TELA_GRAPH 1` (検査付き) / `tela::Graph` | (外部: Tela `tela_view --graph`) |
+| `ergo_tela_layer` | Tela の runtime を Tela の GPU 描画で描く `ergo_render` のレイヤー (`TelaLayer`)。Studio の窓とライブレビューのオーバーレイが使う。Tela::Gpu・Pictor・GLFW があるときだけ作る | — |
 | `ergo_graph_layout` | 汎用の層別配置 (抽象グラフ → 配置済み関係図、 決定的) | — |
 | `ergo_render_viz` | Pictor 描画パイプライン (パス・アタッチメント・ポストプロセス・CPU 段・GPU 時間) の Tela 可視化 | CLI `ergo_render_viz` (pictor があるとき) |
 | `ergo_package_model` | resolved.json / CMake File API codemodel v2 のリーダ (帰属・層・PKG-17 宣言漏れ)、 P4 の入力 (watch の報告・status.json) のリーダ | — |

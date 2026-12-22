@@ -437,7 +437,7 @@ modules:
     status: preview
 
   - name: ergo_live_review
-    summary: "ライブレビューの core: 停止の要求・赤入れの入力遮断 (IInputGate)・選択 / 赤ペン / 配置の指摘・pf-live-review/1 の本文・outbox から Praeforma へ送信・Web 向けの C の橋。描画 / Tela / curl / 例外なし。curl の送信は ergo_live_review_http (ERGO_BUILD_HTTP のとき)。既定 OFF"
+    summary: "ライブレビューの core: 停止の要求・赤入れの入力遮断 (IInputGate)・選択 / 赤ペン / 配置の指摘・pf-live-review/1 の本文・outbox から Praeforma へ送信・Web 向けの C の橋。描画 / Tela / curl / 例外なし。付随ターゲット: curl の送信 (_http)、UI (_ui、Tela)、CPU で描いた面 (_surface)、ergo_input の遮断 (_input)、ergo_ui_kit の境界と配置 (_ui_kit)、ergo_render のレイヤーと取り込み・GLFW の入力 (_overlay)。既定 OFF"
     category: システム
     domain: observability
     header_dir: include/ergo/live_review/
@@ -446,45 +446,7 @@ modules:
     spec:       spec/feature/module/live_review.md
     cmake_option: ERGO_BUILD_LIVE_REVIEW
     depends:    [ergo_world_time, ergo_common, ergo_io]
-    tool_plugins: []
-    status: preview
-
-  - name: ergo_live_review_ui
-    summary: "ライブレビューの UI: ReviewUi (set_viewport / on_pointer / on_key / on_text / tick)、ツールバー (再生・停止・修正・ジャンプ・提出・試し置き N 件と全部元に戻す)、赤入れのツール (クレバー選択・赤ペン・消しゴム・配置の 8 つのつまみと矢印キー)、指摘ごとの注釈、焼き込みと JPEG 化 (IShotEncoder)。赤入れ中は入力を全部取る (EG-LR-4)。Tela Core / Raster (C++20 は中だけ、公開ヘッダーは C++17)。描画 API なし。Tela が無ければ作らない"
-    category: UI
-    domain: observability
-    header_dir: include/ergo/live_review/
-    source_dir: src/live_review_ui/
-    test_dir:   tests/live_review/
-    spec:       spec/feature/module/live_review.md
-    cmake_option: ERGO_BUILD_LIVE_REVIEW
-    depends:    [ergo_live_review]
-    tool_plugins: []
-    status: preview
-
-  - name: ergo_live_review_surface
-    summary: "ライブレビューの UI を CPU で描いた面 (premultiplied BGRA8、Tela の PictorSurface)。版の番号が変わらないフレームは描き直さず (EG-LR-8)、引いている最中の線は面に入れない。フォントが読めない・描画器が例外を投げたときは UI を出さず理由を 1 行記録する。Tela::Pictor (pictor のターゲット) が無ければ作らない"
-    category: UI
-    domain: observability
-    header_dir: include/ergo/live_review/
-    source_dir: src/live_review_surface/
-    test_dir:   tests/live_review/
-    spec:       spec/feature/module/live_review.md
-    cmake_option: ERGO_BUILD_LIVE_REVIEW
-    depends:    [ergo_live_review_ui]
-    tool_plugins: []
-    status: preview
-
-  - name: ergo_live_review_input
-    summary: "ergo_input の InputSystem に対する IInputGate の実装 (InputSystemGate)。赤入れのあいだ遮断の要求を 1 件だけ持ち、外すときと破棄で離す。他の要求には触らない"
-    category: システム
-    domain: observability
-    header_dir: include/ergo/live_review/
-    source_dir: src/live_review_input/
-    test_dir:   tests/live_review/
-    spec:       spec/feature/module/live_review.md
-    cmake_option: ERGO_BUILD_LIVE_REVIEW
-    depends:    [ergo_live_review, ergo_input]
+    extra_targets: [{name: ergo_live_review_http, cmake_option: null}, {name: ergo_live_review_ui, cmake_option: null}, {name: ergo_live_review_surface, cmake_option: null}, {name: ergo_live_review_input, cmake_option: null}, {name: ergo_live_review_ui_kit, cmake_option: null}, {name: ergo_live_review_overlay, cmake_option: null}]   # 依存先 (curl / Tela / Pictor / ergo_input / ergo_ui_kit / ergo_render) があるときだけ作る。同じ include/ergo/live_review/ と tests/live_review/ を使う
     tool_plugins: []
     status: preview
 
@@ -527,6 +489,19 @@ modules:
     extra_targets: [{name: ergo_tela_graph_tela, cmake_option: null}]   # Tela::Graph ターゲット検出時のみ (C++20)
     tool_plugins: []
     status: preview   # ファイルの Tela 受理はテスト済。 Tela 画面での見え方は未確認
+
+  - name: ergo_tela_layer
+    summary: "Tela の runtime を Tela の GPU 描画 (tela::GpuRenderer) で描く ergo_render のレイヤー (TelaLayer)。Studio の窓とライブレビューのオーバーレイが使う。毎フレーム描き直すか、頼まれたフレームだけ描き直すかを選べる。Tela::Gpu・Pictor・GLFW が無ければ作らない (C++20)"
+    category: UI
+    domain: rendering
+    header_dir: include/ergo/tela_layer/
+    source_dir: src/tela_layer/
+    test_dir:   tests/tela_layer/
+    spec:       spec/module/tela_layer.md
+    cmake_option: ERGO_BUILD_TELA_LAYER
+    depends:    [ergo_render]
+    tool_plugins: []
+    status: preview
 
   - name: ergo_render_viz
     summary: "Pictor 描画パイプライン (パス / アタッチメント / ポストプロセス / CPU 段 / GPU 時間) を Tela の関係図にする可視化層 + CLI"

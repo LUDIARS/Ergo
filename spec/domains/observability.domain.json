@@ -1,6 +1,6 @@
 {
   "name": "observability",
-  "description": "【AI 案・人の承認前】実行中のアプリを観測・調整する。 ログ (log)・フレーム数と FPS (frame)・性能タイムライン (profile)・変数のライブ公開 (bind)・遠隔テスト用のアプリ内ブリッジ (custos)・ゲームロジックの共有ライブラリの差し替えと設定のライブ反映 (hot_reload。ホットモジュールを作る cmake/ErgoHotModule.cmake は build-packages)・試遊の記録 (ergo-scenario-v1) と再生検証でモジュールをまたぐイベントの食い違いを示す統合検査 (scenario)・アプリを止めて赤入れの指摘を Praeforma へ送るライブレビュー (live_review)。",
+  "description": "【AI 案・人の承認前】実行中のアプリを観測・調整する。 ログ (log)・フレーム数と FPS (frame)・性能タイムライン (profile)・変数のライブ公開 (bind)・遠隔テスト用のアプリ内ブリッジ (custos)・ゲームロジックの共有ライブラリの差し替えと設定のライブ反映 (hot_reload。ホットモジュールを作る cmake/ErgoHotModule.cmake は build-packages)・試遊の記録 (ergo-scenario-v1) と再生検証でモジュールをまたぐイベントの食い違いを示す統合検査 (scenario)・アプリを止めて赤入れの指摘を Praeforma へ送るライブレビュー (live_review。ergo_ui_kit の部品の境界と配置・ergo_render に重ねるレイヤーとフレームの取り込みを含む)。",
   "presetRules": [],
   "templateRules": [],
   "specRefs": [
@@ -102,6 +102,12 @@
     },
     {
       "pathPattern": "(^|/)src/live_review_input/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)src/live_review_ui_kit/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)src/live_review_overlay/(?:.*/)?[^/]+$"
     },
     {
       "pathPattern": "(^|/)include/ergo/live_review/(?:.*/)?[^/]+$"

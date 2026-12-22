@@ -62,6 +62,7 @@ GPU・Pictor には依存しない。
 - `UIContext::feed_input(PointerInput)`: 次の `update` でヒットテストとイベント発火に使う
 - `UIContext::on(path, EventKind, handler)`: PointerEnter / Exit / Down / Up / Click
 - `UIContext::animate(path, AnimProp, to, duration, easing)` / `stop_anim(path)`
+- `UIContext::set_rect_override(path, Rect)` / `clear_rect_override(path)` / `clear_rect_overrides()`: 矩形の上書き (下記)
 
 ### 出力
 
@@ -73,7 +74,20 @@ GPU・Pictor には依存しない。
 ### タスク
 
 `UIContext::update(dt)` が 1 フレームの処理をすべて行う。 順番はアニメーションを進める →
-レイアウトを解決する → 入力をディスパッチする → 描画リストを作る。 スレッドは持たない。
+レイアウトを解決する → 矩形の上書きを当てる → 入力をディスパッチする → 描画リストを作る。 スレッドは持たない。
+
+### 矩形の上書き
+
+ライブレビューの配置のツール (`ergo_live_review_ui_kit`) が、 部品を試しに動かすために使う。
+上書きはプロセスの中だけのもので、 文書 (`uidoc.json`) には書かない。
+
+- キーはノードのパス (`find` と同じ `Root/hud/hp_bar` の形)。 同じパスにもう一度置くと値を置き換える。
+- 当てるのはレイアウトを解決した後。 上書きしたノードは指定の矩形 (ビューポートの座標) に置き、
+  その子孫はその矩形の中でレイアウトし直す (auto-layout も constraints も)。
+- 祖先の上書きから先に当てる (置いた順によらない)。 子孫の上書きは祖先を動かした後の位置で勝つ。
+- 見つからないパスと、 非表示のノードの上書きは持ったまま当てない (ツリーが変わって現れたら当たる)。
+- 上書きが 1 件も無いときは、 今までとまったく同じ結果になる。
+- ヒットテストと描画リストは上書き後の矩形を使う。
 
 ## テスト
 
@@ -85,3 +99,5 @@ GPU・Pictor には依存しない。
 - 書き出して読み直すと同じツリーになる
 - 不透明度のアニメーションが目標値まで進む
 - クリックがノードに届き、 親へバブリングする
+
+`tests/ui_kit/test_ui_kit_overrides.cpp` (矩形の上書き): 上書きが無いと同じ結果、 ノードと子孫が動く、 auto-layout の子が新しい枠の中に並ぶ、 祖先が先 (置いた順によらない)、 同じパスは最後の値、 消すと元に戻る、 知らないパスは何も変えない、 ヒットテストが上書きに従う。

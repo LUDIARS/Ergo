@@ -20,9 +20,11 @@ Ergo のモジュールを名前付きの組で選ぶ。目的は、ゲームロ
 `live_review` は core だけが組の保証に入る (描画・Tela・curl・例外なし、EG-LR-7)。curl の送信 `ergo_live_review_http` は `http` を外すので作られない。
 Tela をリンクする `ergo_live_review_ui` / `_surface` / `_overlay` は、Tela が見つかればこの組でも作られるが、
 `ergo_module_set_verify()` の検査の対象から外す (`ERGO_MECHANICS_VERIFY_SKIP`)。`ergo_live_review_input` は `input` (この組にある) だけに依存する。
+`ergo_live_review_ui_kit` は `ui_kit`、`ergo_live_review_overlay` は `render` と `tela_layer` が要るので、この組では
+`ERGO_BUILD_UI_KIT` / `ERGO_BUILD_RENDER` / `ERGO_BUILD_TELA_LAYER` を ON にしたときだけ作られる (`examples/live_review_demo` も同じ)。
 
 外したもの: `render` / `particle` / `gpu_particle` / `ui` / `ui_kit` / `ui_layout` / `vector` /
-`tela_graph` / `render_viz` / `graph_layout` (描画・可視化)、`audio` / `sound` (音声)、`bind` / `actor` /
+`tela_graph` / `tela_layer` / `render_viz` / `graph_layout` (描画・可視化)、`audio` / `sound` (音声)、`bind` / `actor` /
 `cast` / `scene` / `custos` / `http` と付随の `*_link` / `log_live` (ネットワーク・Studio 連携)、`studio`、
 `profile` / `perf`、`package_*`、`shuriken_migrator`。
 
