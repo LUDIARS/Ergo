@@ -409,6 +409,48 @@
       ]
     },
     {
+      "file": "src/world_time/world_time.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/world_time"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/world_time/pause_requests.cpp",
+      "standard": "c++17",
+      "includes": ["include", "src/world_time"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/world_time/world_time_dummy.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/world_time/test_world_time.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/world_time/test_world_time_dummy.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/render/frame_context.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
       "file": "examples/compose_loop/main.cpp",
       "standard": "c++17",
       "includes": [

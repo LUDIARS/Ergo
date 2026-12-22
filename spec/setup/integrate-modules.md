@@ -35,7 +35,7 @@ build/examples/ergo_example_compose_loop --trace compose_loop.trace.json
 | 2 | `ergo_bind` | `bind::Engine::instance().apply_pending_writes()` | 先頭 (シミュレーションより前) | — | — | メイン (WS 受信は worker スレッド) |
 | 3 | `ergo_input` | `keyboard()->injectKeyState(...)` などの `inject*` | `beginFrame` より前 | — | — | メイン (`ThreadMode::MainSync`) |
 | 4 | `ergo_input` | `InputSystem::beginFrame()` | 入力を読む前 | — | — | メイン |
-| 5 | `ergo_world_time` | `world_dt = world_time::Engine::instance().update(real_dt)` | シミュレーションの直前 | real → world | 秒 | メイン |
+| 5 | `ergo_world_time` | `times = world_time::Engine::instance().advance(real_dt)` → `world_dt = times.world_dt` | シミュレーションの直前 | real → world (停止中は 0) | 秒 | メイン |
 | 6 | `ergo_actor` / `ergo_character` / `ergo_health` | `dt = actor.scaled_dt(world_dt)` → `BrainBase::update(dt)` / `Health::tick(dt)` | シミュレーション | world × actor の `time_scale` | 秒 | メイン |
 | 7 | `ergo_timing_judge` → `ergo_combo_counter` → `ergo_score` → `ergo_blackboard` | `judge(target_ms, now_ms, windows)` → `hit()` / `break_()` → `add(base, combo)` → `Property::set` | ゲームルール | 判定は **real** | ms (`int64_t`) | メイン |
 | 8 | `ergo_profile` | `ERGO_PROFILE_SCOPE("...")` / `ERGO_PROFILE_COUNTER("...", v)` | 任意 | — | µs | 任意 (スレッドローカル記録) |
@@ -55,19 +55,32 @@ build/examples/ergo_example_compose_loop --trace compose_loop.trace.json
 
 ## 時間の流れ: real_dt → world_time → Actor::scaled_dt
 
+**UI・計測・ライブレビューは real、シミュレーションと演出は world** で動かす。
+`ergo_world_time` がワールド時間の基本実装で、停止の要求 (`acquire_pause`) が
+1 件でもあれば world は止まる。
+
 ```
 real_dt (ホストの時計 / frame::dt_seconds())
-  │  ├─ UI アニメ・リズム判定・オーディオ同期 … real のまま使う
+  │  ├─ UI アニメ・リズム判定・オーディオ同期・計測・ライブレビュー … real のまま使う
   ▼
-world_dt = world_time::Engine::update(real_dt)   … HitStop 中は 0、HitSlow 中は縮む
+world_dt = world_time::Engine::advance(real_dt).world_dt
+                                                 … 停止中・HitStop 中は 0、HitSlow 中は縮む
   ▼
 dt = actor.scaled_dt(world_dt)                    … Actor ごとの time_scale (0 で個別停止)
   ├─ BrainBase::update(dt)   (位置 += 速度 × dt)
   └─ Health::tick(dt)        (自然回復)
 ```
 
-- `world_time::Engine::update` は **1 フレームに 1 回だけ** 呼ぶ。2 回呼ぶと
-  HitStop の残り時間が 2 倍速で減る。
+- `world_time::Engine::advance` (と薄い包みの `update`) は **1 フレームに 1 回だけ**
+  呼ぶ。2 回呼ぶと HitStop の残り時間が 2 倍速で減る。
+- アニメーション (`ctx.anim`) を自分で進めるホストは `world_dt` を渡す。
+  `ergo::render::FrameContext::dt` もワールド時間の経過として詰める。
+- 停止の要求は要求元ごとに token を持つ (`acquire_pause(reason)` / `release_pause(token)`)。
+  全部の token が解放されるまで world は止まったまま。停止中は HitStop / HitSlow も
+  凍結され、再開したフレームから続きを進める。
+- 音は止まらない。BGM を止めたいホストは `ITimeScaleTarget` で実効倍率を受けて決める。
+- 例では frame 40〜44 に停止の要求を持ち、`--check` で「停止中は位置・HP・スコアが
+  変わらず、再開後に続きから進む」ことを確かめている。
 - リズム判定 (`timing_judge::judge`) には **world 時間を使わない**。
   HitStop が判定窓をずらしてしまうため、曲頭からの実時間 (ms) を渡す。
   例では `round_time_s += real_dt` を ms に丸めている (オーディオ再生位置が

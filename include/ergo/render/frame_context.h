@@ -22,7 +22,9 @@ namespace ergo::render {
 
 /// 毎フレーム可変のフレームデータ。 FrameComposer が組み立てて各レイヤーへ渡す。
 struct FrameContext {
-    /// 直前フレームからの経過秒数。
+    /// 直前フレームからのワールド時間の経過秒数 (ergo_world_time を使うホストは
+    /// `advance(real_dt).world_dt`。 停止中は 0)。 実時間が要るレイヤーは
+    /// ここを読まず、 自分の tick(real_dt) で受け取る。
     float dt = 0.0f;
 
     /// 描画ターゲットの解像度 (通常は swapchain extent)。

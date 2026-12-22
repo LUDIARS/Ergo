@@ -1,5 +1,7 @@
 #include "ergo/world_time/world_time.h"
 
+#include "pause_requests.h"
+
 #include <algorithm>
 #include <vector>
 
@@ -7,7 +9,10 @@ namespace ergo::world_time {
 
 struct Engine::Impl {
     Phase phase = Phase::None;
-    float time_scale = 1.0f;
+    float time_scale = 1.0f;   // effect scale (HitStop / HitSlow only)
+
+    detail::PauseRequests pauses;
+    double                world_seconds = 0.0;
 
     // HitStop
     float hit_stop_remaining = 0.0f;
@@ -30,9 +35,12 @@ struct Engine::Impl {
         slow_elapsed = 0.0f;
     }
 
-    float advance(float real_dt) {
-        if (real_dt < 0.0f) real_dt = 0.0f;
+    float effective_scale() const {
+        return pauses.any() ? 0.0f : time_scale;
+    }
 
+    // Advances the effect only; callers handle pause and clamping.
+    float advance_effect(float real_dt) {
         if (!is_hit_slow && hit_stop_remaining <= 0.0f) {
             // No active effect.
             phase = Phase::None;
@@ -111,8 +119,8 @@ Engine& Engine::instance() {
     return e;
 }
 
-Engine::Engine()  : impl_(new Impl()) {}
-Engine::~Engine() { delete impl_; }
+Engine::Engine()  : impl_(std::make_unique<Impl>()) {}
+Engine::~Engine() = default;
 
 void Engine::hit_stop(float duration_seconds) {
     if (!(duration_seconds > 0.0f)) return;
@@ -142,14 +150,32 @@ void Engine::hit_slow(float duration_seconds,
 
 void Engine::force_stop() {
     impl_->reset_to_idle();
-    impl_->notify(1.0f);
+    impl_->notify(impl_->effective_scale());   // 0 while paused (EG-WT-4)
 }
 
-float Engine::update(float real_dt) {
-    float effective = impl_->advance(real_dt);
-    impl_->notify(impl_->time_scale);
-    return effective;
+PauseToken Engine::acquire_pause(std::string_view reason) {
+    return impl_->pauses.acquire(reason);
 }
+
+void Engine::release_pause(PauseToken token) { impl_->pauses.release(token); }
+
+bool        Engine::is_paused()   const { return impl_->pauses.any(); }
+std::size_t Engine::pause_count() const { return impl_->pauses.count(); }
+
+FrameTimes Engine::advance(float real_dt) {
+    if (real_dt < 0.0f) real_dt = 0.0f;
+    FrameTimes out{real_dt, 0.0f, 0.0f, impl_->pauses.any()};
+    if (!out.paused) {
+        // Unpaused path is the pre-pause behaviour, unchanged (EG-WT-3).
+        out.world_dt   = impl_->advance_effect(real_dt);
+        out.time_scale = impl_->time_scale;
+        impl_->world_seconds += static_cast<double>(out.world_dt);
+    }
+    impl_->notify(out.time_scale);
+    return out;
+}
+
+float Engine::update(float real_dt) { return advance(real_dt).world_dt; }
 
 void Engine::register_target(ITimeScaleTarget* target) {
     if (target == nullptr) return;
@@ -165,7 +191,9 @@ void Engine::unregister_target(ITimeScaleTarget* target) {
 }
 
 Phase Engine::current_phase()      const { return impl_->phase; }
-float Engine::current_time_scale() const { return impl_->time_scale; }
+float Engine::current_time_scale() const { return impl_->effective_scale(); }
+float Engine::effect_time_scale()  const { return impl_->time_scale; }
+double Engine::world_time_seconds() const { return impl_->world_seconds; }
 
 bool Engine::is_hit_stop() const {
     return impl_->phase == Phase::HitStopActive;

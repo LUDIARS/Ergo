@@ -3,6 +3,8 @@
 #include "gtest/gtest.h"
 
 #include <cmath>
+#include <string>
+#include <vector>
 
 using ergo::world_time::Engine;
 using ergo::world_time::Ease;
@@ -31,8 +33,6 @@ protected:
         Engine::instance().force_stop();
     }
 };
-
-constexpr float EPS = 1e-5f;
 
 bool near_eq(float a, float b, float eps = 1e-4f) {
     return std::fabs(a - b) <= eps;
@@ -188,4 +188,207 @@ TEST_F(WorldTimeTest, null_target_register_is_ignored) {
     auto& e = Engine::instance();
     e.register_target(nullptr);
     EXPECT_EQ(e.target_count(), 0u);
+}
+
+// --- pause requests (EG-WT-1..5) ---------------------------------------------
+
+namespace {
+
+/// Releases every token it handed out so the singleton is clean for the next
+/// test even when an expectation fails midway.
+class PauseTest : public WorldTimeTest {
+protected:
+    ergo::world_time::PauseToken acquire(const char* reason) {
+        auto t = Engine::instance().acquire_pause(reason);
+        held_.push_back(t);
+        return t;
+    }
+    void TearDown() override {
+        for (auto t : held_) Engine::instance().release_pause(t);
+        WorldTimeTest::TearDown();
+    }
+
+private:
+    std::vector<ergo::world_time::PauseToken> held_;
+};
+
+} // namespace
+
+TEST_F(PauseTest, no_request_advance_matches_update) {
+    auto& e = Engine::instance();
+    EXPECT_FALSE(e.is_paused());
+    EXPECT_EQ(e.pause_count(), 0u);
+    const auto ft = e.advance(0.016f);
+    EXPECT_TRUE(near_eq(ft.real_dt, 0.016f));
+    EXPECT_TRUE(near_eq(ft.world_dt, 0.016f));
+    EXPECT_TRUE(near_eq(ft.time_scale, 1.0f));
+    EXPECT_FALSE(ft.paused);
+    EXPECT_TRUE(near_eq(e.effect_time_scale(), 1.0f));
+}
+
+TEST_F(PauseTest, paused_advance_returns_zero_world_dt) {
+    auto& e = Engine::instance();
+    const auto t = acquire("review");
+    EXPECT_NE(t, 0u);
+    EXPECT_TRUE(e.is_paused());
+    EXPECT_EQ(e.pause_count(), 1u);
+    EXPECT_TRUE(near_eq(e.current_time_scale(), 0.0f));
+    EXPECT_TRUE(near_eq(e.effect_time_scale(), 1.0f));
+
+    const auto ft = e.advance(0.016f);
+    EXPECT_TRUE(near_eq(ft.real_dt, 0.016f));
+    EXPECT_TRUE(near_eq(ft.world_dt, 0.0f));
+    EXPECT_TRUE(near_eq(ft.time_scale, 0.0f));
+    EXPECT_TRUE(ft.paused);
+    EXPECT_TRUE(near_eq(e.update(0.016f), 0.0f));
+
+    e.release_pause(t);
+    EXPECT_FALSE(e.is_paused());
+    EXPECT_TRUE(near_eq(e.update(0.016f), 0.016f));
+}
+
+TEST_F(PauseTest, negative_real_dt_is_clamped_while_paused) {
+    auto& e = Engine::instance();
+    acquire("review");
+    const auto ft = e.advance(-1.0f);
+    EXPECT_TRUE(near_eq(ft.real_dt, 0.0f));
+    EXPECT_TRUE(near_eq(ft.world_dt, 0.0f));
+}
+
+TEST_F(PauseTest, hit_stop_is_frozen_while_paused_and_resumes) {
+    auto& e = Engine::instance();
+    e.hit_stop(0.1f);
+    EXPECT_TRUE(near_eq(e.update(0.05f), 0.0f));   // remaining 0.05
+
+    const auto t = acquire("review");
+    for (int i = 0; i < 10; ++i) e.advance(0.05f);  // 0.5 s of real time
+    EXPECT_TRUE(e.is_hit_stop());                   // remaining not consumed
+    EXPECT_EQ(e.current_phase(), Phase::HitStopActive);
+    EXPECT_TRUE(near_eq(e.effect_time_scale(), 0.0f));
+    e.release_pause(t);
+
+    // Continues from remaining 0.05: one more 0.04 frame stays frozen,
+    // the next one releases.
+    EXPECT_TRUE(near_eq(e.update(0.04f), 0.0f));
+    EXPECT_TRUE(e.is_hit_stop());
+    EXPECT_TRUE(near_eq(e.update(0.02f), 0.02f));
+    EXPECT_FALSE(e.is_hit_stop());
+}
+
+TEST_F(PauseTest, hit_slow_is_frozen_while_paused_and_resumes) {
+    auto& e = Engine::instance();
+    // duration 1.0, hold 0.4, transition 0.3 each, linear.
+    e.hit_slow(1.0f, 0.0f, 0.2f, 0.4f, Ease::Linear);
+    e.update(0.15f);   // elapsed 0.15, mid In: 0.6
+    EXPECT_TRUE(near_eq(e.effect_time_scale(), 0.6f, 1e-3f));
+
+    const auto t = acquire("review");
+    for (int i = 0; i < 20; ++i) e.advance(0.1f);   // 2 s real, longer than the effect
+    EXPECT_EQ(e.current_phase(), Phase::HitSlowIn);
+    EXPECT_TRUE(near_eq(e.effect_time_scale(), 0.6f, 1e-3f));
+    EXPECT_TRUE(near_eq(e.current_time_scale(), 0.0f));
+    e.release_pause(t);
+
+    // Elapsed resumes from 0.15: +0.30 -> 0.45 (mid Loop).
+    e.update(0.30f);
+    EXPECT_EQ(e.current_phase(), Phase::HitSlowLoop);
+    EXPECT_TRUE(near_eq(e.current_time_scale(), 0.2f, 1e-3f));
+}
+
+TEST_F(PauseTest, requests_are_independent) {
+    auto& e = Engine::instance();
+    const auto a = acquire("review");
+    const auto b = acquire("debugger");
+    EXPECT_NE(a, b);
+    EXPECT_EQ(e.pause_count(), 2u);
+
+    e.release_pause(a);
+    EXPECT_TRUE(e.is_paused());
+    EXPECT_EQ(e.pause_count(), 1u);
+
+    e.release_pause(a);   // idempotent: must not release b
+    EXPECT_TRUE(e.is_paused());
+    EXPECT_EQ(e.pause_count(), 1u);
+
+    e.release_pause(0);   // invalid token: no-op
+    e.release_pause(0xFFFFFFFFu);
+    EXPECT_EQ(e.pause_count(), 1u);
+
+    e.release_pause(b);
+    EXPECT_FALSE(e.is_paused());
+    EXPECT_EQ(e.pause_count(), 0u);
+}
+
+TEST_F(PauseTest, long_reason_is_accepted) {
+    auto& e = Engine::instance();
+    const std::string reason(300, 'x');
+    const auto t = acquire(reason.c_str());
+    EXPECT_NE(t, 0u);
+    EXPECT_TRUE(e.is_paused());
+}
+
+TEST_F(PauseTest, force_stop_keeps_pause_requests) {
+    auto& e = Engine::instance();
+    acquire("review");
+    e.hit_stop(1.0f);
+    e.force_stop();
+    EXPECT_EQ(e.current_phase(), Phase::None);
+    EXPECT_TRUE(e.is_paused());
+    EXPECT_EQ(e.pause_count(), 1u);
+    EXPECT_TRUE(near_eq(e.effect_time_scale(), 1.0f));
+    EXPECT_TRUE(near_eq(e.current_time_scale(), 0.0f));
+}
+
+TEST_F(PauseTest, force_stop_while_paused_notifies_zero) {
+    auto& e = Engine::instance();
+    CapturingTarget t;
+    e.register_target(&t);
+
+    e.hit_slow(1.0f, 0.0f, 0.2f, 0.4f, Ease::Linear);
+    acquire("review");
+    e.force_stop();
+    EXPECT_EQ(t.calls, 1);
+    EXPECT_TRUE(near_eq(t.last_scale, 0.0f));   // never 1.0 while paused
+
+    e.unregister_target(&t);
+}
+
+TEST_F(PauseTest, observer_receives_effective_scale_while_paused) {
+    auto& e = Engine::instance();
+    CapturingTarget t;
+    e.register_target(&t);
+
+    const auto token = acquire("review");
+    e.advance(0.016f);
+    EXPECT_EQ(t.calls, 1);
+    EXPECT_TRUE(near_eq(t.last_scale, 0.0f));
+
+    e.release_pause(token);
+    e.advance(0.016f);
+    EXPECT_EQ(t.calls, 2);
+    EXPECT_TRUE(near_eq(t.last_scale, 1.0f));
+
+    e.unregister_target(&t);
+}
+
+TEST_F(PauseTest, world_time_seconds_accumulates_world_dt_only) {
+    auto& e = Engine::instance();
+    const double start = e.world_time_seconds();
+
+    e.advance(0.5f);
+    EXPECT_NEAR(e.world_time_seconds() - start, 0.5, 1e-6);
+
+    const auto t = acquire("review");
+    e.advance(1.0f);
+    e.advance(-1.0f);
+    EXPECT_NEAR(e.world_time_seconds() - start, 0.5, 1e-6);   // no growth while paused
+    e.release_pause(t);
+
+    e.hit_slow(1.0f, 0.0f, 0.5f, 1.0f, Ease::Linear);   // pure hold at 0.5
+    const auto ft = e.advance(0.2f);
+    EXPECT_TRUE(near_eq(ft.world_dt, 0.1f));
+    EXPECT_NEAR(e.world_time_seconds() - start, 0.6, 1e-6);
+
+    e.advance(-1.0f);   // negative real dt never decreases it
+    EXPECT_NEAR(e.world_time_seconds() - start, 0.6, 1e-6);
 }

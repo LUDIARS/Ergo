@@ -239,7 +239,7 @@ modules:
     status: preview
 
   - name: ergo_world_time
-    summary: "グローバル time-scale コンポーザ (HitStop / HitSlow)。Foundation/WorldTimeScale の C++ ポート"
+    summary: "グローバル time-scale コンポーザ (HitStop / HitSlow + 停止の要求)。ワールド時間の基本実装。Foundation/WorldTimeScale の C++ ポート"
     category: システム
     domain: gameplay-rules
     header_dir: include/ergo/world_time/

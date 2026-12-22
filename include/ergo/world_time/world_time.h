@@ -12,10 +12,22 @@
 /// Single-active-effect model: a fresh `hit_stop` / `hit_slow` overrides
 /// any in-progress effect. Use `force_stop` to cancel without starting a
 /// new one.
+///
+/// Pause requests sit on top of the effect:
+///
+///     effective scale = paused ? 0 : effect scale
+///
+/// World time is paused while at least one request acquired with
+/// `acquire_pause` is still held. While paused the effect is frozen (the
+/// HitStop remaining time and the HitSlow elapsed time do not advance) and
+/// resumes where it left off on the first unpaused frame.
 
 #include "ergo/world_time/easing.h"
 
 #include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string_view>
 
 namespace ergo::world_time {
 
@@ -28,10 +40,24 @@ enum class Phase {
     HitSlowOut,      ///< center_time_scale -> 1.0 (eased)
 };
 
+/// Times produced by one `Engine::advance` call.
+struct FrameTimes {
+    float real_dt;      ///< host real dt, clamped to >= 0
+    float world_dt;     ///< real_dt * time_scale (0 while paused)
+    float time_scale;   ///< effective scale for this frame
+    bool  paused;       ///< at least one pause request was held
+};
+
+/// Handle for one pause request. 0 is never a valid token: the disabled
+/// build (`world_time_dummy.cpp`) returns 0 to mean "cannot pause".
+using PauseToken = std::uint32_t;
+
 /// Subscriber that wants to receive per-frame time-scale notifications.
 ///
-/// `Engine::update` calls `on_time_scale_update(scale)` for every
-/// registered target after computing the new scale. Targets must remain
+/// `Engine::advance` / `update` call `on_time_scale_update(scale)` for every
+/// registered target after computing the new scale. The scale is always the
+/// effective one (0 while paused), including the immediate notification
+/// from `force_stop`. Targets must remain
 /// alive while registered; null entries are detected and pruned, but
 /// dangling pointers are undefined behavior — call `unregister_target`
 /// in your destructor.
@@ -78,15 +104,35 @@ public:
                   float center_hold_time,
                   Ease  e = Ease::InOutQuad);
 
-    /// Cancel any active effect immediately and notify observers with
-    /// scale = 1.0 once.
+    /// Cancel any active effect immediately and notify observers once with
+    /// the effective scale (1.0, or 0 while paused). Pause requests are not
+    /// touched.
     void force_stop();
+
+    // ---- Pause requests --------------------------------------------------
+
+    /// Add one request to stop world time and return its token (never 0).
+    /// Requests are independent: world time stays paused until every
+    /// token has been released. `reason` is kept for diagnostics, cut to
+    /// 64 bytes.
+    PauseToken acquire_pause(std::string_view reason);
+
+    /// Release one request. Idempotent: 0, unknown and already released
+    /// tokens are ignored. Never releases another request.
+    void release_pause(PauseToken token);
+
+    /// True while at least one pause request is held.
+    bool        is_paused()   const;
+    std::size_t pause_count() const;
 
     // ---- Per-frame -------------------------------------------------------
 
-    /// Advance the composer by `real_dt` seconds (negative is treated as
-    /// 0). Returns the simulation dt (`real_dt * current_time_scale`).
-    /// Also notifies every registered observer.
+    /// Advance by `real_dt` seconds (negative is treated as 0) and notify
+    /// every registered observer with the effective scale. While paused,
+    /// `world_dt` is 0 and the effect does not advance. Call once a frame.
+    FrameTimes advance(float real_dt);
+
+    /// Thin wrapper kept for existing hosts: `advance(real_dt).world_dt`.
     float update(float real_dt);
 
     // ---- Observers -------------------------------------------------------
@@ -100,7 +146,13 @@ public:
     // ---- Queries ---------------------------------------------------------
 
     Phase       current_phase()     const;
+    /// Effective scale: 0 while paused, otherwise `effect_time_scale()`.
     float       current_time_scale() const;
+    /// Scale from HitStop / HitSlow only, ignoring pause requests.
+    float       effect_time_scale()  const;
+    /// Sum of every `world_dt` returned so far. Never decreases and does
+    /// not grow while paused.
+    double      world_time_seconds() const;
     bool        is_hit_stop()       const;
     bool        is_hit_slow()       const;
     std::size_t target_count()      const;
@@ -109,7 +161,7 @@ private:
     Engine();
     ~Engine();
     struct Impl;
-    Impl* impl_;
+    std::unique_ptr<Impl> impl_;
 };
 
 } // namespace ergo::world_time

@@ -5,8 +5,9 @@
 ///
 /// A scripted 120-frame round stands in for a game: the host "presses" keys
 /// (OS events -> inject*), a character walks forward, taps are judged against
-/// a rhythm chart, one hit costs HP and triggers a hit-stop, and a HUD reads
-/// score / combo / HP from the blackboard by name only.
+/// a rhythm chart, one hit costs HP and triggers a hit-stop, a pause request
+/// (as a live review would hold) stops world time for a few frames, and a HUD
+/// reads score / combo / HP from the blackboard by name only.
 ///
 ///   ergo_example_compose_loop [--check]   120 fixed-dt frames, verify the end state (default)
 ///   ergo_example_compose_loop --connect [host] [port]
@@ -62,24 +63,31 @@ constexpr int          kWalkUntil      = 90;            // forward key up
 constexpr int          kHitFrame       = 70;            // the character takes a hit
 constexpr std::int32_t kHitDamage      = 20;
 constexpr float        kHitStopSeconds = 0.04f;         // 2 frozen frames at 60 Hz
+constexpr int          kPauseFrom      = 40;            // acquire_pause (while walking)
+constexpr int          kPauseUntil     = 45;            // release_pause -> 5 paused frames
 constexpr std::int64_t kNotesMs[]      = {250, 500, 750, 1000, 1250, 1500, 1750};
 constexpr int          kTapFrames[]    = {15, 31, 48, 66, 75, 105};  // 1500 ms is missed
 
 // Expected end of one --check round, derived from the script above:
-//   walk : frames 10..89 = 80, minus the 2 hit-stop frames = 78 world frames
-//          x 4 u/s x 1/60 s                                       -> z = 5.2
+//   walk : frames 10..89 = 80, minus the 2 hit-stop frames and the 5 paused
+//          frames = 73 world frames x 4 u/s x 1/60 s             -> z = 4.8667
+//   pause: frames 40..44 hold a pause request; position / HP / score stay
+//          as they were before frame 40 and frame 45 walks on from there.
+//          No note falls in that window (the chart is judged on real time,
+//          which keeps running while world time is paused)
 //   hp   : 100 - 20 = 80; regen 4/s heals 1 HP per 15 world frames, at
-//          world frames 75 / 90 / 105 after the hit               -> 83
+//          world frames 75 / 90 / 105 (the hit lands at world frame 66) -> 83
 //   lane : taps at 0 / +17 / +50 / +100 / 0 / 0 ms and one miss
 //          -> PERFECT x4, GREAT, GOOD, MISS. The hit (frame 70) and the miss
 //          break the combo; with combo_factor 0.25 the score is
 //          300*1.25 + 300*1.5 + 200*1.75 + 100*2 + 300*1.25 + 300*1.25 -> 2125
-constexpr float        kExpectZ       = 5.2f;
+constexpr float        kExpectZ       = 73.0f * 4.0f / 60.0f;
 constexpr std::int32_t kExpectHp      = 83;
 constexpr std::int64_t kExpectScore   = 2125;
 constexpr std::int32_t kExpectCombo   = 1;
 constexpr std::int32_t kExpectPeak    = 4;
-constexpr int          kExpectFrozen  = 2;
+constexpr int          kExpectFrozen  = 2;              // hit-stop frames
+constexpr int          kExpectPaused  = kPauseUntil - kPauseFrom;
 constexpr int          kExpectTally[] = {4, 1, 1, 1};  // PERFECT / GREAT / GOOD / MISS
 
 volatile std::sig_atomic_t g_stop = 0;
@@ -325,7 +333,17 @@ int main(int argc, char** argv) {
     ergo::score::Score score{ergo::score::Config{true, 0.25f, 0.0f}};
     Lane lane;
     int  tally[4]      = {};
-    int  frozen_frames = 0;
+    int  frozen_frames = 0;   // world_dt == 0 from the hit-stop
+    int  paused_frames = 0;   // world_dt == 0 from the pause request
+
+    // Pause request held over frames kPauseFrom..kPauseUntil-1, and what
+    // the round looked like when it was taken (must not change while held).
+    ergo::world_time::PauseToken pause_token = 0;
+    float        paused_z       = 0.0f;
+    std::int32_t paused_hp      = 0;
+    std::int64_t paused_score   = 0;
+    int          pause_changed  = 0;   // paused frames where z / hp / score moved
+    bool         resumed_moved  = false;
 
     GameplayFeed feed;
     feed.hp.set(player.hp.hp());
@@ -358,6 +376,8 @@ int main(int argc, char** argv) {
 
     double round_time_s = 0.0;   // real seconds since the round started
     const auto start_round = [&] {
+        world_time.release_pause(pause_token);   // idempotent; live mode replays rounds
+        pause_token = 0;
         lane = Lane{};
         combo.reset();
         score.reset();
@@ -411,9 +431,23 @@ int main(int argc, char** argv) {
             // 4. Latch input for this frame (poll + double-buffer swap).
             input.beginFrame();
 
-            // 5. World time: hit-stop / hit-slow scale the simulation dt.
-            const float world_dt = world_time.update(real_dt);
-            if (world_dt == 0.0f && real_dt > 0.0f) ++frozen_frames;
+            // 5. World time: hit-stop / hit-slow scale the simulation dt, and
+            //    any held pause request stops it (world_dt = 0). UI, timing
+            //    and live review keep using real_dt.
+            if (f == kPauseFrom) {
+                pause_token  = world_time.acquire_pause("compose_loop");
+                paused_z     = player.pose.position.z;
+                paused_hp    = player.hp.hp();
+                paused_score = score.score();
+            }
+            if (f == kPauseUntil) {
+                world_time.release_pause(pause_token);
+                pause_token = 0;
+            }
+            const ergo::world_time::FrameTimes times = world_time.advance(real_dt);
+            const float world_dt = times.world_dt;
+            if (times.paused) ++paused_frames;
+            else if (world_dt == 0.0f && real_dt > 0.0f) ++frozen_frames;
 
             // 6. Actors: input -> character; Actor::scaled_dt feeds brain + HP.
             player.move.set_move_input(to_ground_xz(read_move_stick(kb)));
@@ -427,6 +461,12 @@ int main(int argc, char** argv) {
                 lane.update(now_ms, kb.isKeyPressed(KeyCode::Space), on_judge);
                 if (f == kHitFrame) player.hp.apply_damage(kHitDamage);
             }
+            if (times.paused &&
+                (player.pose.position.z != paused_z || player.hp.hp() != paused_hp ||
+                 score.score() != paused_score)) {
+                ++pause_changed;
+            }
+            if (f == kPauseUntil && player.pose.position.z > paused_z) resumed_moved = true;
 
             // 8. Profile counters (markers are free when profiling is off).
             ERGO_PROFILE_COUNTER("player.z", player.pose.position.z);
@@ -449,16 +489,19 @@ int main(int argc, char** argv) {
 
     // ---- Shutdown ---------------------------------------------------------
     if (opt.live) bind.disconnect();
+    world_time.release_pause(pause_token);
 
     // Unloading the stage releases the producer's category; the HUD's by-name
     // subscriptions (category "hud") are closed with it.
     board.release("stage");
     const bool hud_detached = !hud.attached();
 
-    report("frames=%llu z=%.3f hp=%d score=%lld combo=%d peak=%d judged=%d/%d/%d/%d frozen=%d",
+    report("frames=%llu z=%.3f hp=%d score=%lld combo=%d peak=%d judged=%d/%d/%d/%d frozen=%d "
+           "paused=%d world=%.3fs",
            static_cast<unsigned long long>(ergo::frame::count()), player.pose.position.z,
            player.hp.hp(), static_cast<long long>(score.score()), combo.count(), combo.peak(),
-           tally[0], tally[1], tally[2], tally[3], frozen_frames);
+           tally[0], tally[1], tally[2], tally[3], frozen_frames, paused_frames,
+           world_time.world_time_seconds());
 
     int        failures = 0;
     const auto expect   = [&](const char* what, long long got, long long want) {
@@ -469,6 +512,10 @@ int main(int argc, char** argv) {
     if (!opt.live) {
         expect("frames", static_cast<long long>(ergo::frame::count()), kRoundFrames);
         expect("frozen frames", frozen_frames, kExpectFrozen);
+        expect("paused frames", paused_frames, kExpectPaused);
+        expect("paused frames that moved z / hp / score", pause_changed, 0);
+        expect("walks on after resume", resumed_moved ? 1 : 0, 1);
+        expect("pause requests left", static_cast<long long>(world_time.pause_count()), 0);
         expect("hp", player.hp.hp(), kExpectHp);
         expect("score", score.score(), kExpectScore);
         expect("combo", combo.count(), kExpectCombo);

@@ -123,6 +123,11 @@ hook を持つ:
 毎フレーム値が変わるデータ struct: `float dt` / `VkExtent2D extent` /
 camera `view[16]`・`proj[16]` 行列 / `uint64_t frame_index`。
 
+`dt` は **ワールド時間の経過** (秒) と定義する。ホストが `ergo_world_time` を使うなら
+`Engine::advance(real_dt).world_dt` を入れる (停止中は 0、HitStop / HitSlow で縮む)。
+実時間が要るレイヤー (UI・計測・ライブレビュー) は `FrameContext` から読まず、
+自分の `tick(real_dt)` で受け取る。`ergo_render` は `ergo_world_time` に依存しない。
+
 カメラ math もこのモジュールに同梱:
 
 - `deg_to_rad()` / `mat4_identity()`

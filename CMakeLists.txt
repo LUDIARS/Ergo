@@ -867,7 +867,9 @@ endfunction()
 # ergo_world_time — global time-scale composer for hit-stop / hit-slow
 # ---------------------------------------------------------------------------
 if(ERGO_BUILD_WORLD_TIME)
-    add_library(ergo_world_time src/world_time/world_time.cpp)
+    add_library(ergo_world_time
+        src/world_time/world_time.cpp
+        src/world_time/pause_requests.cpp)
     target_include_directories(ergo_world_time PUBLIC include)
 
     if(ERGO_BUILD_DUMMY)
@@ -879,6 +881,11 @@ if(ERGO_BUILD_WORLD_TIME)
         add_executable(test_world_time tests/world_time/test_world_time.cpp)
         target_link_libraries(test_world_time PRIVATE ergo_world_time ergo_gtest_main)
         add_test(NAME test_world_time COMMAND test_world_time)
+        if(ERGO_BUILD_DUMMY)
+            add_executable(test_world_time_dummy tests/world_time/test_world_time_dummy.cpp)
+            target_link_libraries(test_world_time_dummy PRIVATE ergo_world_time_dummy ergo_gtest_main)
+            add_test(NAME test_world_time_dummy COMMAND test_world_time_dummy)
+        endif()
     endif()
 endif()
 

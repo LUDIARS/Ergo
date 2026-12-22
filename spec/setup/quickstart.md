@@ -40,7 +40,7 @@ cmake --build build --target ergo_example_compose_loop
 build/examples/ergo_example_compose_loop          # 既定は --check
 ```
 
-`[compose_loop F000120] frames=120 z=5.200 hp=83 score=2125 ...` が出て終了コード
+`[compose_loop F000120] frames=120 z=4.867 hp=83 score=2125 ...` が出て終了コード
 0 なら成功。キー入力の注入 → キャラクタ移動 → ヒットストップ → 判定 → コンボ →
 スコア → blackboard 経由の HUD 更新、までを 1 本のフレームループで回している
 (順序の説明は [integrate-modules.md](integrate-modules.md))。
