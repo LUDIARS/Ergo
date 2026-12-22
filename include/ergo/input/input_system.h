@@ -6,9 +6,12 @@
 #include "ergo/input/gamepad_device.h"
 #include "ergo/input/usb_device.h"
 #include "ergo/input/polling_thread.h"
+#include "ergo/input/block_registry.h"
+#include "ergo/input/block_token.h"
 #include <functional>
 #include <vector>
 #include <memory>
+#include <string_view>
 
 namespace ergo::input {
 
@@ -43,6 +46,18 @@ public:
 
     const InputConfig& config() const;
 
+    // --- Blocking the game's input (live review red-pen mode, D14) ---
+    // Each call adds one independent request; the block holds while at least
+    // one token is alive (EG-IN-4). The switch takes effect at the next
+    // beginFrame(), also with ThreadMode::Independent, so a frame never sees
+    // the state change halfway. Devices keep polling and connection
+    // notifications keep flowing while blocked.
+    [[nodiscard]] BlockToken requestBlock(std::string_view reason);
+    /// Block state of the current frame (as of the last beginFrame()).
+    bool isBlocked() const;
+    /// Live requests right now (may differ from isBlocked() until beginFrame()).
+    std::size_t blockRequestCount() const;
+
 private:
     InputConfig config_;
     std::unique_ptr<MouseDevice> mouse_;
@@ -50,6 +65,8 @@ private:
     std::unique_ptr<GamepadDevice> gamepad_;
     std::unique_ptr<UsbDevice> usb_;
     std::unique_ptr<PollingThread> pollingThread_;
+    std::shared_ptr<BlockRegistry> blockRegistry_ = std::make_shared<BlockRegistry>();
+    bool blocked_ = false;
 
     struct ConnectionSub {
         SubscriptionHandle handle;

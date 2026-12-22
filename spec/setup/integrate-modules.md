@@ -108,6 +108,8 @@ input.gamepad()->injectAxis(/*left x*/ 0, x);
   そのフレームの `isKeyDown` / `isKeyPressed` (立ち上がり) が確定する。
 - デバイスは `setConnected(true)` するまで読み出しが常に false になる。
   見つけたデバイスはホストが接続済みにする。
+- 遮断の要求 (`InputSystem::requestBlock`、`input.md`「ゲームへの入力の遮断」) が生きている間も、
+  ホストは `inject*` をいつもどおり呼んでよい。止めるのは `ergo_input` の側で、切り替えは次の `beginFrame()` から効く。
 
 ## 型の変換
 

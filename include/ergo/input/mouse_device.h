@@ -4,6 +4,8 @@
 #include "ergo/input/double_buffer.h"
 #include "ergo/input/input_buffer.h"
 #include "ergo/input/observer.h"
+#include "ergo/input/block_gate.h"
+#include "ergo/input/held_suppression.h"
 #include <bitset>
 
 namespace ergo::input {
@@ -40,6 +42,11 @@ public:
     void injectScroll(Vec2f scroll, DeviceIndex index = 0);
     void setConnected(bool connected, DeviceIndex index = 0);
 
+    // Block the game's view of this device (EG-IN-1..3). Takes effect at the
+    // next swapBuffers(); InputSystem drives it from its block requests.
+    void setBlocked(bool blocked);
+    bool isBlocked() const;
+
     static constexpr DeviceIndex kMaxDevices = 4;
 
 private:
@@ -52,7 +59,9 @@ private:
 
     struct DeviceData {
         DoubleBuffer<State> buffer;
-        State prevState;
+        State visible;      // what the game reads this frame (raw, filtered by the block)
+        State prevState;    // `visible` of the previous frame
+        HeldSuppression held;
         bool connected = false;
         bool cursorLocked = false;
         Vec2f lockedPosition{};
@@ -61,7 +70,11 @@ private:
     DeviceData devices_[kMaxDevices];
     Observer observer_;
     InputBuffer inputBuffer_;
+    BlockGate gate_;
     bool initialized_ = false;
+
+    void emit(DeviceIndex index, EventType type, uint8_t button);
+    void emitReleasesOf(DeviceIndex index, uint8_t buttons);
 };
 
 } // namespace ergo::input

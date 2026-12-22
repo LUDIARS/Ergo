@@ -4,6 +4,8 @@
 #include "ergo/input/double_buffer.h"
 #include "ergo/input/input_buffer.h"
 #include "ergo/input/observer.h"
+#include "ergo/input/block_gate.h"
+#include "ergo/input/held_suppression.h"
 #include <vector>
 #include <unordered_map>
 
@@ -43,6 +45,11 @@ public:
     void injectButton(uint32_t button, bool state, DeviceIndex index = 0);
     void setConnected(bool connected, DeviceIndex index = 0);
 
+    // Block the game's view of this device (EG-IN-1..3): empty report, axes 0,
+    // buttons up. Takes effect at the next swapBuffers(); InputSystem drives it.
+    void setBlocked(bool blocked);
+    bool isBlocked() const;
+
     static constexpr DeviceIndex kMaxDevices = 8;
 
 private:
@@ -54,6 +61,8 @@ private:
 
     struct DeviceData {
         DoubleBuffer<State> buffer;
+        State visible;      // what the game reads this frame (raw, filtered by the block)
+        HeldSuppression held;
         bool connected = false;
         HidDescriptor descriptor;
     };
@@ -61,8 +70,11 @@ private:
     DeviceData devices_[kMaxDevices];
     Observer observer_;
     InputBuffer inputBuffer_;
+    BlockGate gate_;
     bool initialized_ = false;
     static const std::vector<uint8_t> emptyReport_;
+
+    void emitReleasesOf(DeviceIndex index, const State& state);
 };
 
 } // namespace ergo::input

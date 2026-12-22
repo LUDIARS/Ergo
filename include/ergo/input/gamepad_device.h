@@ -4,6 +4,8 @@
 #include "ergo/input/double_buffer.h"
 #include "ergo/input/input_buffer.h"
 #include "ergo/input/observer.h"
+#include "ergo/input/block_gate.h"
+#include "ergo/input/held_suppression.h"
 #include <array>
 
 namespace ergo::input {
@@ -49,6 +51,12 @@ public:
     void setConnected(bool connected, DeviceIndex index = 0);
     VibrationParams lastVibration(DeviceIndex index = 0) const;
 
+    // Block the game's view of this device (EG-IN-1..3). Entering the block
+    // stops vibration, and setVibration() is ignored while blocked. Takes
+    // effect at the next swapBuffers(); InputSystem drives it.
+    void setBlocked(bool blocked);
+    bool isBlocked() const;
+
     static constexpr DeviceIndex kMaxDevices = 8;
     static constexpr uint8_t kMaxAxes = 6;
 
@@ -60,7 +68,9 @@ private:
 
     struct DeviceData {
         DoubleBuffer<State> buffer;
-        State prevState;
+        State visible;      // what the game reads this frame (raw, filtered by the block)
+        State prevState;    // `visible` of the previous frame
+        HeldSuppression held;
         bool connected = false;
         bool wireless = false;
         float batteryLevel = 1.0f;
@@ -71,8 +81,11 @@ private:
     DeviceData devices_[kMaxDevices];
     Observer observer_;
     InputBuffer inputBuffer_;
+    BlockGate gate_;
     bool initialized_ = false;
 
+    void emit(DeviceIndex index, EventType type, uint16_t button);
+    void emitReleasesOf(DeviceIndex index, uint32_t buttons);
     float applyDeadZone(float value, float dz) const;
 };
 

@@ -57,22 +57,29 @@ void InputSystem::shutdown() {
 }
 
 void InputSystem::beginFrame() {
+    // The block switches only here, at the frame boundary (see requestBlock()).
+    const bool blocked = blockRegistry_->count() > 0;
     if (mouse_) {
         mouse_->poll();
+        mouse_->setBlocked(blocked);
         mouse_->swapBuffers();
     }
     if (keyboard_) {
         keyboard_->poll();
+        keyboard_->setBlocked(blocked);
         keyboard_->swapBuffers();
     }
     if (gamepad_) {
         gamepad_->poll();
+        gamepad_->setBlocked(blocked);
         gamepad_->swapBuffers();
     }
     if (usb_) {
         usb_->poll();
+        usb_->setBlocked(blocked);
         usb_->swapBuffers();
     }
+    blocked_ = blocked;
 }
 
 void InputSystem::endFrame() {
@@ -119,5 +126,13 @@ void InputSystem::notifyDeviceDisconnected(DeviceType type, DeviceIndex index) {
 const InputConfig& InputSystem::config() const {
     return config_;
 }
+
+BlockToken InputSystem::requestBlock(std::string_view reason) {
+    return BlockToken(blockRegistry_, blockRegistry_->acquire(reason));
+}
+
+bool InputSystem::isBlocked() const { return blocked_; }
+
+std::size_t InputSystem::blockRequestCount() const { return blockRegistry_->count(); }
 
 } // namespace ergo::input

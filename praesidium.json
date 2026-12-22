@@ -5648,6 +5648,90 @@
         "WIN32_LEAN_AND_MEAN"
       ],
       "packages": []
+    },
+    {
+      "file": "src/input/block_registry.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/input/block_token.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/input/block_gate.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/input/held_suppression.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/input/mouse_device.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/input/keyboard_device.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/input/gamepad_device.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/input/usb_device.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/input/input_system.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "src/input/input_system_dummy.cpp",
+      "standard": "c++17",
+      "includes": ["include"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/input/test_input_block.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tests/input/test_input_block_dummy.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
     }
   ],
   "web": []

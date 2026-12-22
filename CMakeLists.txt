@@ -247,6 +247,10 @@ if(ERGO_BUILD_INPUT)
         src/input/keyboard_device.cpp
         src/input/gamepad_device.cpp
         src/input/usb_device.cpp
+        src/input/block_registry.cpp
+        src/input/block_token.cpp
+        src/input/block_gate.cpp
+        src/input/held_suppression.cpp
         src/input/input_system.cpp
     )
     target_include_directories(ergo_input PUBLIC include)
@@ -272,11 +276,17 @@ if(ERGO_BUILD_INPUT)
         foreach(NAME
                 test_double_buffer test_input_buffer test_observer test_polling_thread
                 test_mouse_device test_keyboard_device test_gamepad_device test_usb_device
-                test_input_system)
+                test_input_system test_input_block)
             add_executable(${NAME} tests/input/${NAME}.cpp)
             target_link_libraries(${NAME} PRIVATE ergo_input ergo_gtest_main)
             add_test(NAME ${NAME} COMMAND ${NAME})
         endforeach()
+        if(ERGO_BUILD_DUMMY)
+            # EG-IN-5: the disabled build's block calls (the dummy factories need ergo_input).
+            add_executable(test_input_block_dummy tests/input/test_input_block_dummy.cpp)
+            target_link_libraries(test_input_block_dummy PRIVATE ergo_input_dummy ergo_input ergo_gtest_main)
+            add_test(NAME test_input_block_dummy COMMAND test_input_block_dummy)
+        endif()
     endif()
 endif()
 
