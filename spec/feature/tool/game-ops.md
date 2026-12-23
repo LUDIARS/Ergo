@@ -24,6 +24,9 @@ JSON 1 ファイルで 1 ワークスペース (`tools/studio/plugins/common/wor
 - 読めないファイルは health の `profile_errors` に出す
 - プラグインが使うのは **ランチャーで開いたプロジェクトのプロフィールだけ** (`IProfileSource`、[ergo.md](ergo.md) の「ランチャー」)。
   上の 2 か所はランチャーの一覧の元。プロジェクトを開いていない間、プラグインから見えるプロフィールは無い
+- `"situation"` (省略可): `{"dir": "data/situation", "scenes": "data", "assets": "assets"}`。`situation` プラグインが
+  読み書きする 3 つのフォルダ (シチュエーションの置き場・シーンの置き場・アセットの置き場)。
+  仕様は [situation.md](situation.md)
 - `"style"` (省略可): `unity` / `cpp-ludiars` / `cpp-other` / `other`。省くと root から判定する (ランチャーに出す)
 - `"domain"` (省略可、文字列): 用途 (`lesson` / `game` / `cglive` / `industrial` など任意)。ランチャーに出して記録するだけで解釈しない
 

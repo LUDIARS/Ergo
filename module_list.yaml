@@ -157,7 +157,7 @@ modules:
     cmake_option: ERGO_BUILD_SITUATION
     depends:    [ergo_common]
     extra_targets: [{name: ergo_situation_stage, cmake_option: ERGO_BUILD_SITUATION_STAGE}, {name: ergo_situation_link, cmake_option: ERGO_BUILD_SITUATION_LINK}]
-    tool_plugins: []
+    tool_plugins: [situation]
     status: preview
 
   - name: ergo_sound

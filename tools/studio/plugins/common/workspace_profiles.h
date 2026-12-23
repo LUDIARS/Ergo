@@ -18,6 +18,9 @@
 ///     "assets":   [{"name": "Models", "path": "games/september/models"}]  (asset folders, read only)
 ///     "import":   "assets/incoming",                (optional; incoming FBX folder)
 ///     "play":     [{"name": "game", "run": {...}, "window": "Game"}]  (play plugin; read there, play_target.h)
+///     "situation": {"dir": "data/situation", "scenes": "data", "assets": "assets"}
+///                                                     (optional; the situation plugin's three folders:
+///                                                      the situation set, the scene root and the asset root)
 ///   }
 /// Paths are relative to `root`; "${NAME}" expands an environment variable (a
 /// missing one makes the profile invalid, not silently empty). Profiles are
@@ -47,6 +50,13 @@ struct ProfilePlugin {
     std::string source;   ///< plugin_source.h form ("" = built in, or install it by hand)
 };
 
+/// The folders of the situation plugin ("situation"); an empty path = not given.
+struct SituationDirs {
+    std::filesystem::path dir;      ///< the situation set (set.json, situations/, stages/ ...); absolute
+    std::filesystem::path scenes;   ///< root of the scene files a stage recipe names; absolute
+    std::filesystem::path assets;   ///< root of the files the asset lock names; absolute
+};
+
 struct WorkspaceProfile {
     std::string                                  name;
     std::filesystem::path                        source;    ///< the file it came from
@@ -64,6 +74,7 @@ struct WorkspaceProfile {
     JsonValue                                    play;      ///< the raw "play" value (null when absent)
     std::string                                  praeforma_project;
     JsonValue                                    praeforma_scenes;  ///< app -> runtime scene id -> Pf layout id
+    SituationDirs                                situation;         ///< "situation" (all empty when absent)
 };
 
 struct ProfileSet {

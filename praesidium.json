@@ -1212,7 +1212,8 @@
       "defines": [
         "NOMINMAX",
         "WIN32_LEAN_AND_MEAN",
-        "ERGO_STUDIO_HAS_ASSET_IMPORT=1"
+        "ERGO_STUDIO_HAS_ASSET_IMPORT=1",
+        "ERGO_STUDIO_HAS_SITUATION=1"
       ],
       "packages": []
     },
@@ -6543,6 +6544,83 @@
       "standard": "c++17",
       "includes": ["include", "third_party"],
       "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+      "packages": []
+    },
+    {
+      "file": "tools/studio/plugins/situation/live_games.cpp",
+      "standard": "c++17",
+      "includes": ["include", "tools/studio"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "ERGO_STUDIO_HAS_SITUATION=1"],
+      "packages": []
+    },
+    {
+      "file": "tools/studio/plugins/situation/situation_files.cpp",
+      "standard": "c++17",
+      "includes": ["include", "tools/studio"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "ERGO_STUDIO_HAS_SITUATION=1"],
+      "packages": []
+    },
+    {
+      "file": "tools/studio/plugins/situation/situation_json.cpp",
+      "standard": "c++17",
+      "includes": ["include", "tools/studio"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "ERGO_STUDIO_HAS_SITUATION=1"],
+      "packages": []
+    },
+    {
+      "file": "tools/studio/plugins/situation/situation_live_routes.cpp",
+      "standard": "c++17",
+      "includes": ["include", "tools/studio"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "ERGO_STUDIO_HAS_SITUATION=1"],
+      "packages": []
+    },
+    {
+      "file": "tools/studio/plugins/situation/situation_paths.cpp",
+      "standard": "c++17",
+      "includes": ["include", "tools/studio"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "ERGO_STUDIO_HAS_SITUATION=1"],
+      "packages": []
+    },
+    {
+      "file": "tools/studio/plugins/situation/situation_plugin.cpp",
+      "standard": "c++17",
+      "includes": ["include", "tools/studio"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "ERGO_STUDIO_HAS_SITUATION=1"],
+      "packages": []
+    },
+    {
+      "file": "tools/studio/plugins/situation/situation_store.cpp",
+      "standard": "c++17",
+      "includes": ["include", "tools/studio"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "ERGO_STUDIO_HAS_SITUATION=1"],
+      "packages": []
+    },
+    {
+      "file": "tools/studio/views/situation_view.cpp",
+      "standard": "c++17",
+      "includes": ["include", "tools/studio"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "ERGO_STUDIO_HAS_SITUATION=1"],
+      "packages": []
+    },
+    {
+      "file": "tools/studio/views/situation_view_live.cpp",
+      "standard": "c++17",
+      "includes": ["include", "tools/studio"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "ERGO_STUDIO_HAS_SITUATION=1"],
+      "packages": []
+    },
+    {
+      "file": "tools/studio/views/situation_view_model.cpp",
+      "standard": "c++17",
+      "includes": ["include", "tools/studio"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "ERGO_STUDIO_HAS_SITUATION=1"],
+      "packages": []
+    },
+    {
+      "file": "tests/studio/test_studio_situation.cpp",
+      "standard": "c++17",
+      "includes": ["include", "third_party", "tools/studio"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "ERGO_STUDIO_HAS_SITUATION=1"],
       "packages": []
     }
   ],

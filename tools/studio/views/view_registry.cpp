@@ -11,6 +11,9 @@
 #include "render_pipeline_view.h"
 #include "scene_editor_view.h"
 #include "services_view.h"
+#if defined(ERGO_STUDIO_HAS_SITUATION)
+#include "situation_view.h"
+#endif
 #include "studio_view.h"
 #include "tables_view.h"
 #include "thaleia_view.h"
@@ -38,6 +41,9 @@ std::unique_ptr<host::IPluginView> make_view(host::IPlugin& plugin, const Plugin
         if (auto* editor = dynamic_cast<plugins::scene_editor::SceneEditorPlugin*>(&plugin))
             return std::make_unique<SceneEditorView>(*editor);
     }
+#if defined(ERGO_STUDIO_HAS_SITUATION)
+    if (id == "situation") return std::make_unique<SituationView>(plugin);
+#endif
     if (id == "lookdev") return std::make_unique<LookdevView>(plugin, find ? find("variable") : nullptr);
     if (id == "musa_thaleia") return std::make_unique<ThaleiaView>(plugin);
     if (id == "musa_terpsichore") return std::make_unique<TerpsichoreView>(plugin);

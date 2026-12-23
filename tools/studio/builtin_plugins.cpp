@@ -23,6 +23,9 @@
 #include "plugins/rive/rive_plugin.h"
 #include "plugins/scene_editor/scene_editor_plugin.h"
 #include "plugins/services/services_plugin.h"
+#if defined(ERGO_STUDIO_HAS_SITUATION)
+#include "plugins/situation/situation_plugin.h"
+#endif
 #include "plugins/studio/studio_plugin.h"
 #include "plugins/tables/tables_plugin.h"
 #include "plugins/tuning/tuning_plugin.h"
@@ -101,6 +104,11 @@ std::vector<host::PluginFactory> builtin_plugins(const StudioSettings& s,
     f.push_back([cfg = s.studio, profiles](const host::LogFn& log) {
         return p::scene_editor::make_scene_editor_plugin(cfg, profiles, log);
     });
+#if defined(ERGO_STUDIO_HAS_SITUATION)
+    // Situations: edit the set of the open project and try it on the running game
+    // (spec/feature/tool/situation.md). Built when ergo_situation is (ERGO_BUILD_SITUATION).
+    f.push_back([profiles](const host::LogFn& log) { return p::situation::make_situation_plugin(profiles, log); });
+#endif
     f.push_back(&p::log::make_log_plugin);
     f.push_back(&p::profile::make_profile_plugin);
     f.push_back(&p::pictor_perf::make_pictor_perf_plugin);

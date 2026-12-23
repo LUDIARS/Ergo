@@ -2010,6 +2010,20 @@ if(ERGO_BUILD_STUDIO)
         target_link_libraries(ergo_studio_plugins PRIVATE pictor Lorica::boundary)
         target_compile_definitions(ergo_studio_plugins PUBLIC ERGO_STUDIO_HAS_ASSET_IMPORT=1)
     endif()
+    # situation plugin: edits a game's situation set and talks to ergo_situation_link
+    # (spec/feature/tool/situation.md). Needs the core (ERGO_BUILD_SITUATION).
+    if(TARGET ergo_situation)
+        target_sources(ergo_studio_plugins PRIVATE
+            tools/studio/plugins/situation/live_games.cpp
+            tools/studio/plugins/situation/situation_files.cpp
+            tools/studio/plugins/situation/situation_json.cpp
+            tools/studio/plugins/situation/situation_live_routes.cpp
+            tools/studio/plugins/situation/situation_paths.cpp
+            tools/studio/plugins/situation/situation_plugin.cpp
+            tools/studio/plugins/situation/situation_store.cpp)
+        target_link_libraries(ergo_studio_plugins PUBLIC ergo_situation)
+        target_compile_definitions(ergo_studio_plugins PUBLIC ERGO_STUDIO_HAS_SITUATION=1)
+    endif()
     ergo_hardening_mark_network(ergo_studio_plugins)
     if(MSVC)
         target_compile_options(ergo_studio_plugins PRIVATE /utf-8)
@@ -2038,6 +2052,12 @@ if(ERGO_BUILD_STUDIO)
             tests/studio/test_studio_tables.cpp
         )
         target_link_libraries(test_studio_plugins PRIVATE ergo_studio_plugins ergo_gtest_main)
+        if(TARGET ergo_situation)
+            # The tab's decisions (situation_view_model) need no window, so they are tested here.
+            target_sources(test_studio_plugins PRIVATE
+                tests/studio/test_studio_situation.cpp
+                tools/studio/views/situation_view_model.cpp)
+        endif()
         if(MSVC)
             target_compile_options(test_studio_plugins PRIVATE /utf-8)
         endif()
@@ -2079,6 +2099,12 @@ if(ERGO_BUILD_STUDIO)
         target_link_libraries(ergo_studio_views PUBLIC ergo_studio_ui ergo_studio_host ergo_studio_plugins)
         if(TARGET ergo_studio_registry)
             target_sources(ergo_studio_views PRIVATE tools/studio/views/studio_plugins_view.cpp)
+        endif()
+        if(TARGET ergo_situation)
+            target_sources(ergo_studio_views PRIVATE
+                tools/studio/views/situation_view.cpp
+                tools/studio/views/situation_view_live.cpp
+                tools/studio/views/situation_view_model.cpp)
         endif()
         if(MSVC)
             target_compile_options(ergo_studio_views PRIVATE /utf-8)

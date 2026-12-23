@@ -56,6 +56,29 @@ std::optional<fs::path> resolve(const fs::path& root, const std::string& text, c
     return p;
 }
 
+/// "situation": {"dir", "scenes", "assets"}, each an optional nonempty path under `root`.
+bool read_situation_dirs(const JsonValue& value, const fs::path& root, const ProfileEnvFn& env, SituationDirs& out,
+                         std::string& err) {
+    if (!value.is_object()) {
+        err = "\"situation\" must be an object (dir / scenes / assets)";
+        return false;
+    }
+    const std::pair<const char*, fs::path*> members[] = {
+        {"dir", &out.dir}, {"scenes", &out.scenes}, {"assets", &out.assets}};
+    for (const auto& [key, target] : members) {
+        const JsonValue* text = field(value, key);
+        if (text == nullptr) continue;
+        if (!text->is_string() || text->as_string().empty()) {
+            err = std::string("\"situation\".\"") + key + "\" must be a nonempty folder path";
+            return false;
+        }
+        const auto dir = resolve(root, text->as_string(), env, err);
+        if (!dir) return false;
+        *target = *dir;
+    }
+    return true;
+}
+
 std::optional<std::string> read_text(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
     if (!in) return std::nullopt;
@@ -218,6 +241,9 @@ std::optional<WorkspaceProfile> parse_workspace_profile(const std::string& text,
     if (const auto* layouts = field(*json, "tuningTemplates"); layouts && layouts->is_object())
         p.tuning_templates = deep_copy(*layouts);
     if (const JsonValue* play = field(*json, "play"); play != nullptr) p.play = deep_copy(*play);
+    if (const JsonValue* situation = field(*json, "situation"); situation != nullptr) {
+        if (!read_situation_dirs(*situation, p.root, env, p.situation, err)) return std::nullopt;
+    }
     return p;
 }
 

@@ -22,7 +22,8 @@
 - `ERGO_BUILD_SITUATION_LINK=ON` のとき、`ergo_situation` に `ERGO_SITUATION_DEV` が PUBLIC で付く。
   これが無いビルド (配るビルド) では、ピン留め・試し・事実の上書き・再現は何もせず `false` を返す
   (`dev_build()` で分かる)。
-- Studio 側のタブとプラグインはこのモジュールの範囲外 (`tool_plugins` は空)。
+- Studio 側のタブとプラグインは `tools/studio/plugins/situation/` にあり (`tool_plugins: [situation]`)、
+  仕様は [`spec/feature/tool/situation.md`](../tool/situation.md)。このモジュールはそれに依存しない。
 - 設計の経緯は [`spec/plan/2026-12-23-situation-tool-and-stage.md`](../../plan/2026-12-23-situation-tool-and-stage.md)、
   例は [`examples/situation_stage/`](../../../examples/situation_stage/README.md)。
 

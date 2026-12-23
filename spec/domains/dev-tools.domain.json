@@ -22,6 +22,7 @@
     "spec/feature/tool/render_pipeline.md",
     "spec/feature/tool/render_pipeline_system_b.md",
     "spec/feature/tool/scene_editor.md",
+    "spec/feature/tool/situation.md",
     "spec/feature/tool/log.md",
     "spec/feature/tool/lesson.md",
     "spec/feature/tool/sonus.md",

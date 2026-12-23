@@ -133,7 +133,7 @@ cloudflared も `tailscale serve` も 127.0.0.1 から接続してくるので�
   - 空のヘッダーは無いものとして扱う。値の中身は見ない (署名の検証は Cloudflare / Tailscale 側)。
 - 遠隔の口で断る loopback 専用の操作 (`src/studio/ingress/remote_scope.cpp`、GET / HEAD / OPTIONS 以外):
   `POST /api/launcher/add` `/api/launcher/remove` `/api/launcher/intake/create`、`/studio/*` (AI への指示・プラグインの導入)、`/lesson/*`
-  (クラスへの接続)、`/git/*`、`/asset_import/*`、`/tables/*`。`mutation_guard` を使うプラグインと `LauncherRoutes` に合わせる。
+  (クラスへの接続)、`/git/*`、`/asset_import/*`、`/tables/*`、`/situation/*`。`mutation_guard` を使うプラグインと `LauncherRoutes` に合わせる。
   ブラウザの `/shell/` は遠隔の口で開いたページを `ScreenAccess::published` にする (Host ではなく口で決める)。
 - 公開の設定 (Tunnel の経路と Access、`tailscale serve`) は Studio の外で行う。Studio は自分で変えない。
 
@@ -256,7 +256,7 @@ using PluginFactory = std::function<std::unique_ptr<IPlugin>(const LogFn& log)>;
 ## プラグイン一覧
 
 `tools/studio/builtin_plugins.cpp` に登録された組み込みプラグインの全部
-(25 個)。「供給元」はプラグインにデータを送る側で、次の 4 種類:
+(29 個)。「供給元」はプラグインにデータを送る側で、次の 4 種類:
 
 - **リポ内クライアント**: Ergo のターゲットがエンジン側から WS で接続する
 - **ホスト提供**: ホスト (ゲーム・Pictor を回すプログラム) が自分で送る / 自分で HTTP を出す。Ergo にクライアントは無い
@@ -291,6 +291,7 @@ using PluginFactory = std::function<std::unique_ptr<IPlugin>(const LogFn& log)>;
 | `lesson` | `ergo_bind` (`variable` プラグイン経由) | odeum-lesson (授業の進行) と、`variable` に接続したゲーム | REST `/lesson/api/*` (変更系は loopback の Host・同一 Origin・JSON のみ)。WS なし | [lesson.md](lesson.md) |
 | `vfx-breed` | `ergo_particle` (設定の形) | アプリのみ + 任意で LLM (方向指示) | REST `POST /vfx-breed/api/generation`、`GET /api/seeds`・`/api/genes`。WS なし | 本書「`vfx-breed`」 |
 | `scene_editor` | `ergo_scene` | リポ内クライアント: `ergo_scene_link` (`include/ergo/scene/editor_link.h`) | WS `/scene_editor/ws`: エンジンが `{op:"scene", id, json}` を送り、UI の `{op:"patch", scene_id, actor_id, field, value}` をそのシーンの持ち主へ転送。REST `GET /scene_editor/api/scenes` | [scene_editor.md](scene_editor.md) |
+| `situation` | `ergo_situation` (`ergo_situation` を組むビルドだけ) | ファイル: プロフィールの `situation` に書いた 3 つのフォルダ。リポ内クライアント: `ergo_situation_link` (`include/ergo/situation/link.h`) | REST `GET /situation/api/{set,situation,check,stages,lock,files,live}`、`POST /api/{situation,situation/delete,stage,stage/delete,lock/assign,export}` と `/api/live/{pin,unpin,preview,preview_clear,fact,stage,stage_clear,capture,reload}` (変更系は手元の口だけ)。WS `/situation/ws`: ゲームが `hello` / `state` / `ack` / `stage_report` を送り、Studio の要求を `ack` で返す | [situation.md](situation.md) |
 | `log` | `ergo_log` | リポ内クライアント: `ergo_log_live` (`include/ergo/log/live_sink.h`) | WS `/log/ws`: エンジンが `hello` と `lines` を送り、UI は接続時に `backlog`、以後 `lines`。REST `GET /log/api/apps`・`/api/lines` | [log.md](log.md) |
 | `musa_melpomene` | — (Ars-Musa Melpomene) | GitHub の REST (Issue / PR / レビュー / Actions)。設定は `<home>/.ars/melpomene/settings.json`、トークンは OS の資格情報ストア | REST `/musa_melpomene/api/{config,issues,issue,issue/update,issue/close,comments,issues/by-scene,issues/by-object,issues/near,cache-stats,notifications,pulls,reviews,runs,milestones,user}`。トークンは書き込みのみ。WS なし | 本書「`musa_melpomene`」 |
 | `musa_terpsichore` | — (Ars-Musa Terpsichore) | ファイル: `<home>/.ars/terpsichore/config.json`。コマンドサーバを Studio の中で起動・停止する | REST `/musa_terpsichore/api/{config,status,start,stop}`。WS なし | 本書「`musa_terpsichore`」 |
@@ -311,6 +312,10 @@ using PluginFactory = std::function<std::unique_ptr<IPlugin>(const LogFn& log)>;
 ### `tables`
 - 使っているプラグインが宣言したデータテーブルを、形に沿って検証しながら編集・版の保存と復元・動いているアプリとの比較をする。
   仕様は [data-tables.md](data-tables.md)
+
+### `situation`
+- 場面の定義 (条件・絵と音の値・要るアセット)・再現レシピ・アセットの対応表を編集・検査・保存し、動いているゲームをその場面にして確かめる。
+  読み書きはプロフィールの `situation` の 3 つのフォルダの下だけ。仕様は [situation.md](situation.md)
 
 ### `git`
 - プロフィールに書いたリポジトリの状態・履歴・ブランチ・コミット・pull・push。変更系はこの PC (loopback の Host) からだけ。仕様は [game-ops.md](game-ops.md)

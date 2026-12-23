@@ -758,6 +758,10 @@
       "layer": "application"
     },
     {
+      "glob": "tools/studio/plugins/situation/*",
+      "layer": "application"
+    },
+    {
       "glob": "tools/studio/plugins/log/*",
       "layer": "application"
     },

@@ -23,7 +23,7 @@ memory_links: []
 | PR | 中身 | 状態 |
 |---|---|---|
 | A | `ergo_situation` (コア)、`ergo_situation_stage` (再現)、`ergo_situation_link` (ゲームとのつなぎ)、`examples/situation_stage`、`SceneGraph::for_each_scene`、登録と仕様書 | 実装済み (`feat/situation`)。コンパイルとリンクだけ確認、テストは未実行。Revisor の審査待ち |
-| B | Studio の `situation` プラグインとタブ、用途定義と遠隔の口の登録、仕様書 | 未着手 (A のマージ後) |
+| B | Studio の `situation` プラグインとタブ、用途定義と遠隔の口の登録、仕様書 | 実装済み (`feat/situation-studio`)。コンパイルとリンクだけ確認、テストは未実行。Revisor の審査待ち |
 
 今回入れないもの: 記録と VLM の観察と区切り、Clio の解決と作成の依頼、絵と音へ当てる標準の役、提案と採用と確定の流れ。
 
