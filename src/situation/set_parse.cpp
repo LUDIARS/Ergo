@@ -337,7 +337,10 @@ jsonm::JsonValue definition_to_json(const Definition& def, bool runtime_only) {
         if (!body.find("values")) body.set("values", jsonm::JsonValue::make_object());
         (*body.o)["values"].set(kv.key, value_to_json(kv.value));
     }
-    put("channels", channels.o && !channels.o->empty(), std::move(channels));
+    // Decide before the move: the order in which call arguments are evaluated is not fixed, and
+    // a compiler that builds the by-value parameter first would see an emptied `channels` here.
+    const bool has_channels = channels.o && !channels.o->empty();
+    put("channels", has_channels, std::move(channels));
     return root;
 }
 

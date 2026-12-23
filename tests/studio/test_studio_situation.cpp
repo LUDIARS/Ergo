@@ -486,7 +486,11 @@ TEST(StudioSituation, StagesLockAndExport) {
     const auto exported = call(p, post("/api/export", "{}"));
     ASSERT_EQ(exported.status, 200);
     EXPECT_EQ(text_at(parse(exported.body), "file"), "out/situation.pack.json");
-    EXPECT_EQ(text_at(parse(read(project.dir() / "out" / "situation.pack.json")), "schema"), "ergo-situation-pack-v1");
+    const std::string pack = read(project.dir() / "out" / "situation.pack.json");
+    EXPECT_EQ(text_at(parse(pack), "schema"), "ergo-situation-pack-v1");
+    // The pack carries the values the definitions set: without them every key ships at its default.
+    // (The key list names the key as a string value; only a definition's values name it as a member.)
+    EXPECT_NE(pack.find("\"look.exposure\":"), std::string::npos);
 
     // A set with an error is not exported.
     write(project.dir() / "situations" / "storm.situation.json",
