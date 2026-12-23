@@ -6,6 +6,10 @@
 #include "fake_ws.h"
 #include "views/view_registry.h"
 #include "plugins/particle/particle_plugin.h"
+#if defined(ERGO_STUDIO_HAS_SITUATION)
+#include "plugins/situation/situation_plugin.h"
+#include "ergo/situation/load.h"
+#endif
 #include "plugins/tables/tables_plugin.h"
 #include "views/tables_view.h"
 #include "plugins/vfx_suggest/vfx_suggest_plugin.h"
@@ -18,6 +22,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <thread>
 
 using namespace ergo::studio;
@@ -516,3 +521,147 @@ TEST(StudioViews, TablesTabListsOpensEditsAndSaves) {
     ASSERT_TRUE(frames_until(app, [&] { return has_text_containing(app.draw_list(), "保存しました"); }));
     EXPECT_TRUE(std::filesystem::exists(root / "fx.jsonl"));
 }
+
+#if defined(ERGO_STUDIO_HAS_SITUATION)
+namespace {
+
+/// A game on /situation/ws: acknowledges every request, and after `reload` says `hello` again
+/// with the version it would then run.
+class SituationGame final : public net::IWsConnection {
+public:
+    explicit SituationGame(uint64_t id) : id_(id) {}
+    uint64_t id() const override { return id_; }
+    void     close(uint16_t) override {}
+    bool     is_open() const override { return true; }
+    void     send_text(const std::string& text) override {
+        plugins::JsonValue frame;
+        if (!ergo::common::jsonm::parse(text, frame)) return;
+        const plugins::JsonValue* seq = frame.find("seq");
+        if (seq == nullptr) return;
+        handlers.on_text(R"({"type": "ack", "ok": true, "error": "", "seq": )" + std::to_string(static_cast<long long>(seq->as_number())) + "}");
+        const plugins::JsonValue* type = frame.find("type");
+        if (type != nullptr && type->as_string() == "reload") hello(hash_after_reload);
+    }
+    void hello(const std::string& set_hash) {
+        handlers.on_text(R"({"type": "hello", "app": "harbor-demo", "proto": 1, "caps": ["pin", "preview", "reload"], "set_hash": ")" +
+                         set_hash + R"("})");
+    }
+
+    net::WsHandlers handlers;
+    std::string     hash_after_reload;
+
+private:
+    uint64_t id_;
+};
+
+void write_text(const std::filesystem::path& file, const std::string& text) {
+    std::filesystem::create_directories(file.parent_path());
+    std::ofstream(file, std::ios::binary) << text;
+}
+
+/// The first field that shows the placeholder `placeholder` (an empty field draws it as its text).
+const ergo::ui_kit::DrawCmd* first_field(StudioApp& app, const std::string& placeholder) { return find_text(app.draw_list(), placeholder); }
+
+} // namespace
+
+TEST(StudioViews, SituationTabEndsATryWithTheGameAndPointsOutAnotherVersion) {
+    namespace pl = ergo::studio::plugins;
+    const auto root = std::filesystem::temp_directory_path() / "ergo-situation-view";
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    const auto dir = root / "data" / "situation";
+    write_text(dir / "set.json", R"({"schema": "ergo-situation-set-v1", "unit": "tick", "layers": [{"id": "place", "title": "Place"}]})");
+    write_text(dir / "keys.json", R"({"schema": "ergo-situation-keys-v1", "keys": [
+        {"key": "look.exposure", "channel": "look", "type": "number", "min": -4, "max": 4, "default": 0, "blend": "linear"}]})");
+    write_text(dir / "facts.json", R"({"schema": "ergo-situation-facts-v1", "facts": []})");
+    write_text(dir / "assets.lock.json", R"({"schema": "ergo-situation-assets-lock-v1", "entries": []})");
+    write_text(dir / "situations" / "harbor-night.situation.json",
+               R"({"schema": "ergo-situation-v1", "id": "harbor-night", "title": "Harbor at night", "layer": "place", "priority": 10,
+                   "channels": {"look": {"values": {"look.exposure": -0.6}}}})");
+    pl::ProfileSet       set;
+    pl::WorkspaceProfile profile;
+    profile.name             = "harbor";
+    profile.root             = root;
+    profile.situation.dir    = dir;
+    profile.situation.scenes = root / "data";
+    profile.situation.assets = root / "assets";
+    set.profiles.push_back(profile);
+    auto host = host_with({[set](const host::LogFn& log) {
+        return pl::situation::make_situation_plugin(std::make_shared<pl::FixedProfiles>(set), log);
+    }});
+    auto* plugin = dynamic_cast<pl::situation::SituationPlugin*>(host->plugins().front());
+    ASSERT_NE(plugin, nullptr);
+    views::ViewRegistry reg;
+    FixedAdvanceMeasure measure;
+    StudioApp app(*host, measure, Theme{}, reg.lookup());
+    app.set_viewport(2400, 4000);
+    app.select_tab(1);
+    const auto shows   = [&app](const std::string& part) { return has_text_containing(app.draw_list(), part); };
+    const auto appears = [&](const std::string& part) { return frames_until(app, [&] { return shows(part); }); };
+    const auto goes    = [&](const std::string& part) { return frames_until(app, [&] { return !shows(part); }); };
+    const char* const kWrite = "この値を定義に書く";
+    const char* const kStale = "保存してある定義と違う版";
+    const auto type_try = [&](const std::string& text) {
+        const auto* field = first_field(app, "試す値");
+        ASSERT_NE(field, nullptr);
+        click_at(app, field->rect.x + 4, field->rect.y + field->rect.h / 2);
+        type(app, text);
+    };
+
+    ASSERT_TRUE(appears("Harbor at night  (harbor-night)"));
+    click_text(app, "Harbor at night  (harbor-night)");
+    ASSERT_TRUE(appears("詳細: harbor-night"));
+    // No game: the operations on it are lines with the reason, and nothing says "another version".
+    EXPECT_TRUE(shows("試す (ゲームへ送るだけ) (押せません: ゲームがつながっていません)"));
+    EXPECT_FALSE(shows(kStale));
+
+    // A game that loaded the definitions before the last save says another version: the tab
+    // points it out and offers the reload; after the reload the line goes.
+    const ergo::situation::LoadResult loaded = ergo::situation::load_set_from_dir(dir.u8string());
+    auto game = std::make_shared<SituationGame>(7);
+    game->hash_after_reload = ergo::situation::set_hash(*loaded.set, loaded.lock.get());
+    game->handlers          = plugin->on_open(net::HttpRequest{}, game);
+    game->hello("0123456789abcdef");
+    ASSERT_TRUE(appears(kStale));
+    EXPECT_TRUE(shows("0123456789abcdef"));
+    click_text(app, "定義を読み直す");   // the first one: the button next to the line
+    ASSERT_TRUE(appears("ゲームが定義を読み直しました"));
+    ASSERT_TRUE(goes(kStale));
+
+    // A value that is only typed was not tried: nothing is offered for writing.
+    type_try("0.6");
+    EXPECT_FALSE(shows(kWrite));
+    click_text(app, "試す (ゲームへ送るだけ)");
+    ASSERT_TRUE(appears("試しの値を送りました"));
+    ASSERT_TRUE(appears("look.exposure: -0.6 → 0.6"));
+    EXPECT_TRUE(shows(kWrite));
+
+    // Ending the try empties the field and takes the differences and the write button away.
+    click_text(app, "試しをやめる");
+    ASSERT_TRUE(appears("試しをやめました"));
+    ASSERT_TRUE(goes(kWrite));
+    EXPECT_FALSE(shows("look.exposure: -0.6 → 0.6"));
+    EXPECT_EQ(find_text(app.draw_list(), "0.6"), nullptr);
+    EXPECT_NE(first_field(app, "試す値"), nullptr);
+
+    // A try also ends when its game leaves: what it showed is gone, so it cannot be written.
+    type_try("0.6");
+    click_text(app, "試す (ゲームへ送るだけ)");
+    ASSERT_TRUE(appears(kWrite));
+    game->handlers.on_close();
+    ASSERT_TRUE(goes(kWrite));
+    EXPECT_TRUE(shows("試す (ゲームへ送るだけ) (押せません: ゲームがつながっていません)"));
+    EXPECT_FALSE(shows("look.exposure: -0.6 → 0.6"));
+
+    // The same game back on another connection starts without a try.
+    auto again = std::make_shared<SituationGame>(8);
+    again->handlers = plugin->on_open(net::HttpRequest{}, again);
+    again->hello(game->hash_after_reload);
+    ASSERT_TRUE(appears("試しをやめる"));
+    ASSERT_TRUE(frames_until(app, [&] { return find_text(app.draw_list(), "試す (ゲームへ送るだけ)") != nullptr; }));
+    EXPECT_FALSE(shows(kWrite));
+    EXPECT_FALSE(shows(kStale));
+    again->handlers.on_close();
+    std::filesystem::remove_all(root, ec);
+}
+#endif   // ERGO_STUDIO_HAS_SITUATION

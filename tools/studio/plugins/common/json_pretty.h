@@ -35,8 +35,9 @@ private:
     std::vector<std::pair<std::string, OrderedJson>> fields_;
 };
 
-/// Shortest "%.Ng" form that reads back to the same double (JS number text
-/// for the values profiles use: 1 -> "1", 0.025 -> "0.025").
+/// The shortest decimal text that reads back to the same double, laid out as JS number text:
+/// plain digits from 1e-6 up to 1e21 (1 -> "1", 0.025 -> "0.025", 50 -> "50", 1200 -> "1200"),
+/// the exponent form outside that range.
 std::string number_text(double v);
 
 } // namespace ergo::studio::plugins

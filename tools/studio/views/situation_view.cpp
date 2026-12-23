@@ -67,15 +67,20 @@ void SituationView::on_first_show() { reload_all(); }
 void SituationView::reload_all() {
     get("set", "/api/set");
     get("live", "/api/live");
-    if (!selected_.empty()) open(selected_);
+    if (!selected_.empty()) reload_selected();
 }
 
 void SituationView::open(const std::string& id) {
     selected_ = id;
     tried_.clear();
+    try_.clear();
+    reload_selected();
+}
+
+void SituationView::reload_selected() {
     chosen_.clear();
     stage_text_.clear();
-    fetch("situation", "GET", "/api/situation?id=" + url_encode(id), {}, [this](const ApiResult& r) {
+    fetch("situation", "GET", "/api/situation?id=" + url_encode(selected_), {}, [this](const ApiResult& r) {
         if (r.ok()) fresh_ = true;
     });
     touch();
@@ -102,6 +107,11 @@ void SituationView::render(ui::ViewBuilder& b) {
         return;
     }
     refresh_live();
+    // A try ends with the game it was sent to: what a game that left (or came back) was shown
+    // is not on screen any more, so it is not offered for writing either.
+    const Slot& live = slot("live");
+    if (try_.end_unless(live.loaded && live.result.ok() ? model::connection_of(live.result.json, app_) : 0)) chosen_.clear();
+    render_stale(b, set);
     render_list(b, set);
     if (!selected_.empty()) {
         take_loaded_definition();
@@ -112,6 +122,15 @@ void SituationView::render(ui::ViewBuilder& b) {
         }
     }
     render_live(b);
+}
+
+void SituationView::render_stale(ui::ViewBuilder& b, const Json& set) {
+    const Slot& live = slot("live");
+    if (!live.loaded || !live.result.ok()) return;
+    const std::string line = model::stale_set_line(set, live.result.json, app_);
+    if (line.empty()) return;
+    b.label(line, &b.theme().warn);
+    live_button(b, "定義を読み直す", "reload", [this] { reload_game(); });
 }
 
 void SituationView::render_list(ui::ViewBuilder& b, const Json& set) {
@@ -265,35 +284,47 @@ void SituationView::render_values(ui::ViewBuilder& b, const Json& set) {
     }
     ui::ViewBuilder actions = b.row(6);
     const jm::JsonValue keys_copy = *keys;
-    live_button(actions, "試す (ゲームへ送るだけ)", "preview", [this, keys_copy] {
-        Json values = Json::make_object();
-        for (const jm::JsonValue& key : *keys_copy.a) {
-            const auto text = tried_.find(text_of(key, "key"));
-            if (text == tried_.end() || text->second.empty()) continue;
-            const auto value = model::typed_value(text_of(key, "type"), text->second);
-            if (!value) {
-                set_notice(text->first + ": 値が型 (" + text_of(key, "type") + ") に合いません", false);
-                return;
-            }
-            values.set(text->first, *value);
-        }
-        Json body = Json::make_object();
-        body.set("values", values);
-        send_live("preview", body, "試しの値を送りました (ファイルは書いていません)");
+    live_button(actions, "試す (ゲームへ送るだけ)", "preview", [this, keys_copy] { send_try(keys_copy); });
+    live_button(actions, "試しをやめる", "preview_clear", [this] {
+        send_live("preview_clear", Json::make_object(), "試しをやめました", [this] {
+            for (auto& [key, text] : tried_) text.clear();   // the fields keep their strings; only the texts go
+            try_.clear();
+            chosen_.clear();
+        });
     });
-    live_button(actions, "試しをやめる", "preview_clear", [this] { send_live("preview_clear", Json::make_object(), "試しをやめました"); });
+}
+
+void SituationView::send_try(const Json& keys) {
+    Json                               values = Json::make_object();
+    std::map<std::string, std::string> sent;
+    for (const jm::JsonValue& key : *keys.a) {
+        const auto text = tried_.find(text_of(key, "key"));
+        if (text == tried_.end() || text->second.empty()) continue;
+        const auto value = model::typed_value(text_of(key, "type"), text->second);
+        if (!value) {
+            set_notice(text->first + ": 値が型 (" + text_of(key, "type") + ") に合いません", false);
+            return;
+        }
+        values.set(text->first, *value);
+        sent[text->first] = text->second;
+    }
+    if (sent.empty()) {
+        set_notice("試す値を入れてください", false);
+        return;
+    }
+    Json body = Json::make_object();
+    body.set("values", values);
+    const uint64_t conn = model::connection_of(slot("live").result.json, app_);
+    send_live("preview", body, "試しの値を送りました (ファイルは書いていません)", [this, conn, sent] { try_.took(conn, sent); });
 }
 
 void SituationView::render_tried(ui::ViewBuilder& b, const Json& set) {
     const jm::JsonValue* definition = slot("situation").result.json.find("definition");
     if (definition == nullptr) return;
-    std::map<std::string, std::string> entered;
-    for (const auto& [key, text] : tried_) {
-        if (!text.empty()) entered[key] = text;
-    }
-    const std::vector<model::TriedValue> differences = model::tried_differences(*definition, entered);
+    // Only what the game took: a text that was typed but never sent was not tried.
+    const std::vector<model::TriedValue> differences = model::tried_differences(*definition, try_.values);
     if (differences.empty()) return;
-    b.label("試した値と保存してある値の違い (書くキーを選ぶ)");
+    b.label("ゲームで試している値と保存してある値の違い (書くキーを選ぶ)");
     ui::ViewBuilder panel = b.panel(2);
     for (const model::TriedValue& d : differences) {
         const std::string key = d.key;
@@ -336,14 +367,11 @@ void SituationView::create(const Json& set) {
 void SituationView::save(const Json& definition) {
     Json body = Json::make_object();
     body.set("definition", definition);
-    const std::string id = selected_;
-    fetch("save", "POST", "/api/situation", jm::serialize(body), [this, id](const ApiResult& r) {
+    fetch("save", "POST", "/api/situation", jm::serialize(body), [this](const ApiResult& r) {
         set_notice(r.ok() ? "保存しました: " + text_of(r.json, "file") : r.error_text(), r.ok());
         if (!r.ok()) return;
         get("set", "/api/set");
-        const std::map<std::string, std::string> tried = tried_;
-        open(id);
-        tried_ = tried;   // a save does not end a try
+        reload_selected();   // a save does not end a try
     });
 }
 
@@ -368,7 +396,7 @@ void SituationView::write_tried(const Json& set) {
         return;
     }
     std::string err;
-    const auto  edited = model::with_tried_values(*definition, *keys, tried_, chosen_, err);
+    const auto  edited = model::with_tried_values(*definition, *keys, try_.values, chosen_, err);
     if (!edited) {
         set_notice(err, false);
         return;

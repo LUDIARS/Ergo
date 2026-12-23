@@ -2056,6 +2056,9 @@ if(ERGO_BUILD_STUDIO)
             # The tab's decisions (situation_view_model) need no window, so they are tested here.
             target_sources(test_studio_plugins PRIVATE
                 tests/studio/test_studio_situation.cpp
+                tests/studio/test_studio_situation_guard.cpp
+                tests/studio/test_studio_situation_live.cpp
+                tests/studio/test_studio_situation_model.cpp
                 tools/studio/views/situation_view_model.cpp)
         endif()
         if(MSVC)

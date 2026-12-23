@@ -64,12 +64,16 @@ void SituationView::live_button(ui::ViewBuilder& b, const std::string& text, con
     else b.muted(text + " (押せません: " + reason + ")");
 }
 
-void SituationView::send_live(const std::string& op, Json body, const std::string& done_text) {
+void SituationView::send_live(const std::string& op, Json body, const std::string& done_text, std::function<void()> on_done) {
     if (!app_.empty()) body.set("app", str(app_));
-    fetch("live_op", "POST", "/api/live/" + op, jm::serialize(body), [this, done_text](const ApiResult& r) {
-        set_notice(r.ok() ? done_text : r.error_text(), r.ok());
-    });
+    fetch("live_op", "POST", "/api/live/" + op, jm::serialize(body),
+          [this, done_text, on_done = std::move(on_done)](const ApiResult& r) {
+              set_notice(r.ok() ? done_text : r.error_text(), r.ok());
+              if (r.ok() && on_done) on_done();
+          });
 }
+
+void SituationView::reload_game() { send_live("reload", Json::make_object(), "ゲームが定義を読み直しました"); }
 
 void SituationView::render_stages(ui::ViewBuilder& b) {
     b.separator();
@@ -94,7 +98,7 @@ void SituationView::render_stages(ui::ViewBuilder& b) {
                 body.set("id", str(id));
                 fetch("stage_delete", "POST", "/api/stage/delete", jm::serialize(body), [this, id](const ApiResult& res) {
                     set_notice(res.ok() ? "レシピを消しました: " + id : res.error_text(), res.ok());
-                    if (res.ok()) open(selected_);
+                    if (res.ok()) reload_selected();
                 });
             }, false, true);
         }
@@ -149,9 +153,7 @@ void SituationView::save_stage_text() {
         set_notice(r.ok() ? "レシピを保存しました: " + text_of(r.json, "file") : r.error_text(), r.ok());
         if (!r.ok()) return;
         get("set", "/api/set");
-        const std::map<std::string, std::string> tried = tried_;
-        open(selected_);
-        tried_ = tried;
+        reload_selected();
     });
 }
 
@@ -234,9 +236,7 @@ void SituationView::assign(const std::string& asset, const std::string& kind) {
         set_notice(r.ok() ? "割り当てました: " + asset : r.error_text(), r.ok());
         if (!r.ok()) return;
         get("set", "/api/set");
-        const std::map<std::string, std::string> tried = tried_;
-        open(selected_);
-        tried_ = tried;
+        reload_selected();
     });
 }
 
@@ -260,7 +260,7 @@ void SituationView::render_live(ui::ViewBuilder& b) {
     }
     const jm::JsonValue* game = current_game();
     if (game == nullptr) return;
-    live_button(b, "定義を読み直す", "reload", [this] { send_live("reload", Json::make_object(), "ゲームが定義を読み直しました"); });
+    live_button(b, "定義を読み直す", "reload", [this] { reload_game(); });
     render_facts(b, *game);
 }
 

@@ -150,6 +150,40 @@ std::string blocked_reason(const JsonValue& live, const std::string& app, const 
     return "つながっているゲームが対応していません (" + cap + ")";
 }
 
+uint64_t connection_of(const JsonValue& live, const std::string& app) {
+    const JsonValue* game = find_game(live, app);
+    const JsonValue* conn = game != nullptr ? game->find("conn") : nullptr;
+    return conn != nullptr && conn->as_number() > 0.0 ? static_cast<uint64_t>(conn->as_number()) : 0;
+}
+
+std::string stale_set_line(const JsonValue& set, const JsonValue& live, const std::string& app) {
+    const JsonValue* game = find_game(live, app);
+    if (game == nullptr) return {};
+    const std::string running = text_member(*game, "set_hash");
+    const std::string saved   = text_member(set, "set_hash");
+    if (running.empty() || saved.empty() || running == saved) return {};
+    return "ゲーム (" + text_member(*game, "app") + ") は、保存してある定義と違う版で動いています (ゲーム " + running +
+           " / 保存 " + saved + ")。保存した値をゲームで見るには「定義を読み直す」を押してください";
+}
+
+void Try::took(uint64_t on_conn, const std::map<std::string, std::string>& sent) {
+    if (on_conn != conn) values.clear();
+    conn = on_conn;
+    if (conn == 0) return;   // no game to hold them
+    for (const auto& [key, text] : sent) values[key] = text;
+}
+
+bool Try::end_unless(uint64_t conn_now) {
+    if (conn == 0 || conn == conn_now) return false;
+    clear();
+    return true;
+}
+
+void Try::clear() {
+    conn = 0;
+    values.clear();
+}
+
 std::string value_text(const JsonValue& value) {
     if (value.is_string()) return value.s;
     if (value.is_bool()) return value.b ? "true" : "false";

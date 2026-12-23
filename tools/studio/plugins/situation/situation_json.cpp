@@ -158,6 +158,7 @@ JsonValue set_json(const sit::LoadResult& loaded) {
                  {"usable", jbool(loaded.ok())},
                  {"errors", count(errors)},
                  {"warnings", count(warnings)},
+                 {"set_hash", jstr(sit::set_hash(*loaded.set, loaded.lock.get()))},
                  {"layers", layers_json(*loaded.set)},
                  {"keys", keys_json(*loaded.set)},
                  {"facts", facts_json(*loaded.set)},

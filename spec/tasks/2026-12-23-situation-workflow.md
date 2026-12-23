@@ -30,7 +30,7 @@ memory_links: []
 - [x] Astra 案 `spec/plan/2026-12-23-situation-workflow-astra.md` (依頼文 `spec/tasks/2026-12-23-situation-workflow-design-request.md`)。委託の作業ブランチが自動で提出され、origin/main に入った (`576fef7`)。このブランチには写さない
 - [x] Neon のレビュー 2 件 (ブランチ `docs/situation-workflow-neon-review`・`docs/situation-workflow-neon-review-astra`。どちらも「直してから進めるべき」)
 - [ ] 統合設計 `spec/plan/2026-12-23-situation-workflow.md`: 足りないところ・VLM での定義・Clio での割り当てを書いた (人の決定 2026-12-23 の 2 回目: VLM に観察・区切り・タグ付け、画面はそのまま Claude へ、Clio はアセットの抽象化、不足は作成の依頼まで自動)。受入条件は人が認めてから書く
-- [ ] 未決事項を人が決める
+- [x] 未決事項を人が決める (2026-12-24: 統合設計 8 章の 7 件は、どれも推奨のとおり。Clio は Python のまま)
 - [ ] 実装の分割 (設計書の「実装の分割と受入条件」) を実装の依頼へ引き継ぐ
 
 実装・テストの実行・サービスの起動は、この文書の範囲に含めない。

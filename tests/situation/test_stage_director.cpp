@@ -545,6 +545,13 @@ TEST(SituationStageDirector, CaptureWritesTheStagedWorldAsARecipe) {
     EXPECT_EQ(captured.facts.size(), 2u);
     EXPECT_TRUE(captured.has_camera);
     EXPECT_EQ(captured.camera.scene, "night_pier");
+    // The scene keeps the camera as floats; the recipe gets the numbers that were staged
+    // (1.6, not 1.600000023841858).
+    EXPECT_EQ(captured.camera.pos[0], 0.0);
+    EXPECT_EQ(captured.camera.pos[1], 1.6);
+    EXPECT_EQ(captured.camera.pos[2], -4.0);
+    EXPECT_EQ(captured.camera.target[1], 1.2);
+    EXPECT_EQ(captured.camera.fov_deg, night_recipe().camera.fov_deg);
     ASSERT_EQ(captured.assets.size(), 1u);
     EXPECT_EQ(captured.assets[0], kAmbienceNight);
 

@@ -3,6 +3,8 @@
 #include "ergo/situation/stage_standard.h"
 
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <utility>
 
 namespace ergo::situation {
@@ -27,6 +29,19 @@ void eye_and_center(const Camera& camera, Vec3& eye, Vec3& center) {
     center.x = camera.position.x + camera.front.x;
     center.y = camera.position.y + camera.front.y;
     center.z = camera.position.z + camera.front.z;
+}
+
+/// A float of the scene's camera as the number a recipe holds: the shortest decimal that reads
+/// back to the same float. The camera keeps floats, so 1.6 from a recipe is 1.6f there; widening
+/// it bit for bit would hand back 1.600000023841858, and a captured recipe would show that.
+double recipe_number(float value) {
+    if (!std::isfinite(value)) return static_cast<double>(value);
+    char buf[32];
+    for (int digits = 1; digits <= 9; ++digits) {
+        std::snprintf(buf, sizeof(buf), "%.*g", digits, static_cast<double>(value));
+        if (std::strtof(buf, nullptr) == value) break;
+    }
+    return std::strtod(buf, nullptr);
 }
 
 } // namespace
@@ -58,13 +73,13 @@ bool SceneGraphStage::read_camera(const std::string& scene, CameraSpec& out) con
     Vec3 eye, center;
     eye_and_center(doc->camera(), eye, center);
     out.scene     = scene;
-    out.pos[0]    = eye.x;
-    out.pos[1]    = eye.y;
-    out.pos[2]    = eye.z;
-    out.target[0] = center.x;
-    out.target[1] = center.y;
-    out.target[2] = center.z;
-    out.fov_deg   = doc->camera().fov_deg;
+    out.pos[0]    = recipe_number(eye.x);
+    out.pos[1]    = recipe_number(eye.y);
+    out.pos[2]    = recipe_number(eye.z);
+    out.target[0] = recipe_number(center.x);
+    out.target[1] = recipe_number(center.y);
+    out.target[2] = recipe_number(center.z);
+    out.fov_deg   = recipe_number(doc->camera().fov_deg);
     return true;
 }
 

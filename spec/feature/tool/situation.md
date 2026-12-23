@@ -64,7 +64,7 @@ Studio のタブで扱う。
 | 経路 | 何をするか | 返すもの |
 |---|---|---|
 | `GET  health` | 状態 | `{ok, configured, games}` |
-| `GET  set` | レイヤー・キー・事実と、定義 1 件ごとの行 | `{configured, usable, errors, warnings, layers, keys, facts, definitions: [{id, title, layer, priority, errors, warnings, needs_missing, stages}]}` |
+| `GET  set` | レイヤー・キー・事実と、定義 1 件ごとの行 | `{configured, usable, errors, warnings, set_hash, layers, keys, facts, definitions: [{id, title, layer, priority, errors, warnings, needs_missing, stages}]}`。`set_hash` は、この置き場を今読んだゲームが `hello` で名乗る版 (`ergo::situation::set_hash`) |
 | `GET  situation?id=` | 定義 1 件 | `{definition, findings, stages, needs: [{id, asset, kind, state, file, name}]}`。無ければ 404 |
 | `POST situation` | 定義 1 件を検査して保存。体は `{definition, create?}` | `{ok, file, findings}`。断るとき 422 と `findings` |
 | `POST situation/delete` | 定義 1 件を消す。体は `{id}` | 再現レシピが指していれば 409 |
@@ -175,7 +175,17 @@ Studio のタブで扱う。
   `試す (押せません: つながっているゲームが対応していません (preview))`)。画面の部品に「押せないボタン」が無いため、
   ボタンそのものを出さない形にした。判断は `situation_view_model::blocked_reason` (`GET live` の `requires` と `caps`)。
 - 「試す」は右の欄 (試す値) を `live/preview` で送るだけで、左の欄 (保存する値) にもファイルにも触れない。
-- 「この値を定義に書く」は、試した値と保存してある値の違いの一覧から選んだキーだけを定義に書き、`POST situation` で保存する。
+- **試しは「ゲームが受け取って、今も出している値」**として持つ (`situation_view_model::Try`)。欄に入れただけで送っていない
+  値は試しに入らない。「試しをやめる」が通ると、試しと、試す値の欄と、違いの一覧が消える。試しを送った先のゲームが
+  切れたとき (つなぎ直して別の接続になったときも) も試しは終わり、違いの一覧と「この値を定義に書く」は出ない。
+  欄に入れた文字は残るので、つなぎ直したあとにもう一度「試す」で送れる。
+- 「この値を定義に書く」は、ゲームで試している値と保存してある値の違いの一覧から選んだキーだけを定義に書き、
+  `POST situation` で保存する。保存しても試しは終わらない。
+- **保存はファイルを書くだけで、ゲームには届かない。** ゲームが名乗る版 (`GET live` の `set_hash`) が、保存してある
+  定義の版 (`GET set` の `set_hash`) と違うあいだ、タブのいちばん上に「ゲーム (名前) は、保存してある定義と違う版で
+  動いています」の行と「定義を読み直す」のボタンを出す (`situation_view_model::stale_set_line`)。保存・値を定義に書く・
+  アセットの割り当てのどれで版が変わっても同じ行が出る。読み直しをタブが勝手に送ることはない (試しと保存が互いを
+  起こさないのと同じ約束)。レシピは再現のたびに Studio が中身を送るので、レシピの保存では版は変わらない。
 - 「今の状態をレシピにする」で届いたレシピは編集の欄に入るだけで、「レシピを検査して保存」を押すまでファイルにならない。
 - ゲームがつないだ・切れた・状態を送ったとき、タブは `GET live` を取り直す (`state` による取り直しは 1 秒に 5 回まで)。
 
@@ -186,7 +196,7 @@ Studio のタブで扱う。
 
 ## テスト
 
-`tests/studio/test_studio_situation.cpp`:
+`tests/studio/test_studio_situation.cpp` と `_guard`・`_live`・`_model` (共有の補助は `situation_test_support.h`。解析の時間の上限のため役割ごとに分けてある):
 
 | 見ること | 受入条件 |
 |---|---|
@@ -201,5 +211,12 @@ Studio のタブで扱う。
 | 時間切れ、ゲームが断ったとき、切れたとき | |
 | つながっていない・`caps` に無い操作の返事と、タブの「押せません」の行 | T-9 |
 | 欄から定義を組む、試した値との差、選んだキーだけ書く | T-8 の一部 |
+| `set` の `set_hash` が置き場を読んだゲームの版と同じで、値の保存で変わり、レシピの保存で変わらないこと | T-8 の一部 |
+| 保存したファイルの数字が指数の形 (`5e+01`) にならないこと | |
+| 試しは送った先の接続と一緒に終わること、版が違うときの行の文 | T-9 |
+
+`tests/studio/test_studio_views.cpp` (タブを窓なしで描いて押す): つながっていないときの「押せません」の行、版が違うときの行と
+「定義を読み直す」で行が消えること、欄に入れただけでは「この値を定義に書く」が出ないこと、「試しをやめる」で欄と
+違いの一覧が消えること、ゲームが切れると違いの一覧と「この値を定義に書く」が消えること。
 
 T-8 の通し (例のゲームを `--studio` でつないで人が操作する) は、人の指示があったときに行う。

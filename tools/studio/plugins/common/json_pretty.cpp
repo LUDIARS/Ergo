@@ -3,20 +3,39 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace ergo::studio::plugins {
 
 std::string number_text(double v) {
     if (!std::isfinite(v)) return "null";   // as JSON.stringify
     if (v == 0) return "0";                 // also -0
+    // The fewest significant digits that read back to the same double, as "d.ddde+XX".
     char buf[64];
-    for (int prec = 1; prec <= 17; ++prec) {
-        std::snprintf(buf, sizeof(buf), "%.*g", prec, v);
+    int  count = 1;
+    for (; count < 17; ++count) {
+        std::snprintf(buf, sizeof(buf), "%.*e", count - 1, v);
         if (std::strtod(buf, nullptr) == v) break;
     }
-    std::string s = buf;
-    // JS writes 1e21 as "1e+21" too; small exponents (1e-7) are rare in profiles.
-    return s;
+    std::snprintf(buf, sizeof(buf), "%.*e", count - 1, v);
+    const char* exponent = std::strchr(buf, 'e');
+    const int   exp10    = exponent != nullptr ? std::atoi(exponent + 1) : 0;
+    // Outside 1e-6 .. 1e21 JS writes the exponent form too ("1e+21"; small ones are rare in these files).
+    if (exp10 < -6 || exp10 >= 21) {
+        std::snprintf(buf, sizeof(buf), "%.*g", count, v);
+        return buf;
+    }
+    // Inside it, plain digits: 50 is "50" and 1200 is "1200", never "5e+01" or "1.2e+03". The
+    // digits are placed by hand, so a large number ends in zeros instead of the double's exact tail.
+    std::string digits;
+    for (const char* c = buf; c != exponent && *c != '\0'; ++c) {
+        if (*c >= '0' && *c <= '9') digits.push_back(*c);
+    }
+    const int   last = static_cast<int>(digits.size()) - 1;   // exp10 of the last digit is exp10 - last
+    std::string out  = v < 0 ? "-" : "";
+    if (exp10 >= last) return out + digits + std::string(static_cast<std::size_t>(exp10 - last), '0');
+    if (exp10 >= 0) return out + digits.substr(0, static_cast<std::size_t>(exp10) + 1) + "." + digits.substr(static_cast<std::size_t>(exp10) + 1);
+    return out + "0." + std::string(static_cast<std::size_t>(-exp10 - 1), '0') + digits;
 }
 
 OrderedJson OrderedJson::from(const JsonValue& v) {

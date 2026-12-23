@@ -19,6 +19,23 @@ TEST(StudioJsonPretty, MatchesJsonStringifyLayout) {
     EXPECT_EQ(number_text(0.025), "0.025");
     EXPECT_EQ(number_text(268435456), "268435456");
     EXPECT_EQ(number_text(-0.0), "0");
+    // Round numbers stay plain digits (they were "5e+01", "5e+02", "1.2e+03").
+    EXPECT_EQ(number_text(50), "50");
+    EXPECT_EQ(number_text(500), "500");
+    EXPECT_EQ(number_text(1200), "1200");
+    EXPECT_EQ(number_text(-4), "-4");
+    EXPECT_EQ(number_text(-2500), "-2500");
+    EXPECT_EQ(number_text(1.6), "1.6");
+    EXPECT_EQ(number_text(-1.1), "-1.1");
+    EXPECT_EQ(number_text(0.000001), "0.000001");
+    EXPECT_EQ(number_text(123456789012345680000.0), "123456789012345680000");
+    EXPECT_EQ(number_text(0.1 + 0.2), "0.30000000000000004");
+    EXPECT_EQ(number_text(12.5), "12.5");
+    EXPECT_EQ(number_text(-0.0625), "-0.0625");
+    EXPECT_EQ(number_text(100000000000000000000.0), "100000000000000000000");
+    // Outside 1e-6 .. 1e21 the exponent form stays, and still reads back to the same number.
+    EXPECT_EQ(number_text(1e21), "1e+21");
+    for (const double v : {1.5e-7, 2.5e300, -3e-9}) EXPECT_EQ(std::strtod(number_text(v).c_str(), nullptr), v);
     OrderedJson o = OrderedJson::object();
     o.add("b", OrderedJson::from(jnum(1))).add("a", OrderedJson::from(JsonValue::make_array()));
     OrderedJson arr = OrderedJson::array();
