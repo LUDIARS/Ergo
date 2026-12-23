@@ -61,7 +61,7 @@ Praeforma のコア / ビジネスドメインとの対応・古い処理の一�
 | `ui-layout` | `ui` / `ui_kit` / `ui_layout` / `vector` |
 | `resource-io` | `resource` / `io` / `http` |
 | `actor-character` | `actor` / `character` |
-| `scene-composition` | `scene` / `cast` |
+| `scene-composition` | `scene` / `cast` / `situation` |
 | `gameplay-rules` | `health` / `score` / `combo_counter` / `timing_judge` / `world_time` / `blackboard` |
 | `vendored-third-party` | `third_party/` |
 | `legacy` | `shuriken_migrator`・`tools/shuriken_migrator/` (削除するかを人が決めるまで分けて見せる) |

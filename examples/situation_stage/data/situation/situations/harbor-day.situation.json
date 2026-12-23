@@ -1,0 +1,17 @@
+{
+  "schema": "ergo-situation-v1",
+  "id": "harbor-day",
+  "title": "Harbor by day",
+  "layer": "place",
+  "priority": 10,
+  "describe": {"summary": "Daytime at the harbor, market stalls open, gulls", "tags": ["outdoor", "harbor", "day"]},
+  "when": {"all": [
+    {"fact": "area.name", "op": "eq", "value": "harbor"},
+    {"fact": "clock.hour", "op": "in", "value": {"from": 5, "to": 19}}
+  ]},
+  "needs": [{"id": "amb", "asset": "asset:harbor-day/ambience", "kind": "sound.ambience"}],
+  "channels": {
+    "look": {"values": {"look.exposure": 0.2, "look.lut": "day_warm"}},
+    "sound": {"values": {"sound.music.state": "harbor_bright"}}
+  }
+}

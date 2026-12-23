@@ -47,6 +47,7 @@ ctest `test_module_catalog` (`tests/test_module_catalog.cmake`) は、
 | `ERGO_BUILD_ACTOR` | ON | `ergo_actor` | `BIND` | スキップ (STATUS) |
 | `ERGO_BUILD_CAST` | ON | `ergo_cast` | `ACTOR` + `BIND` | スキップ (STATUS) |
 | `ERGO_BUILD_SCENE` | ON | `ergo_scene` | — | — |
+| `ERGO_BUILD_SITUATION` | ON | `ergo_situation` と、テスト ON なら `test_situation_condition` / `_selection` / `_blend` / `_load_check` ([situation.md](../feature/module/situation.md))。`ERGO_MODULE_SET=mechanics` では OFF | — | — |
 | `ERGO_BUILD_SOUND` | ON | `ergo_sound` | — | — |
 | `ERGO_BUILD_FRAME` | ON | `ergo_frame` | — | — |
 | `ERGO_BUILD_PROFILE` | ON | `ergo_profile` | — | — |
@@ -88,6 +89,8 @@ ctest `test_module_catalog` (`tests/test_module_catalog.cmake`) は、
 | **付随ターゲット** | | | | |
 | `ERGO_BUILD_PARTICLE_LINK` | ON | `ergo_particle_link` (`particle` プラグインから設定を受け取る受信専用の WS フィーダー) と `test_editor_link` | `PARTICLE` | 宣言されない |
 | `ERGO_BUILD_SCENE_LINK` | ON | `ergo_scene_link` (`scene_editor` プラグインのエンジン側クライアント) と `test_scene_editor_link` | `SCENE` | 宣言されない |
+| `ERGO_BUILD_SITUATION_STAGE` | ON | `ergo_situation_stage` (再現レシピから世界をその場面にする `StageDirector` と標準の役) と `test_situation_stage_plan` / `test_situation_stage_director` | `SITUATION` + `SCENE` + `CAST` + `BLACKBOARD` + `RESOURCE` | スキップ (STATUS) |
+| `ERGO_BUILD_SITUATION_LINK` | ON | `ergo_situation_link` (`situation` プラグインのゲーム側クライアント) と `test_situation_link`。ON のとき `ergo_situation` に `ERGO_SITUATION_DEV` が付き、ピン留め・試し・事実の上書き・再現が効く。**配るビルドは OFF にする** (これらは何もしなくなる) | `SITUATION` + `SITUATION_STAGE` | 宣言されない (`SITUATION_STAGE` が無いときは STATUS) |
 | `ERGO_BUILD_LOG_LIVE` | ON | `ergo_log_live` (`LiveSink`: `ergo_log` の行を `log` プラグインへ WS で送る) と `test_live_sink` | `LOG` | 宣言されない |
 | `ERGO_BUILD_PACKAGE_CLI` | ON | CLI `ergo_pkg` (ターゲット `ergo_pkg_cli`): `init` / `list` / `doctor` / `fetch` / `add` / `remove` / `update` / `status`。`outdated` / `watch` は `PACKAGE_WATCH`、Revisor / Concordia の読み手は `HTTP` があるときだけ | `PACKAGE_MANAGER` | スキップ (STATUS) |
 | **モジュール固有ノブ** | | | | |

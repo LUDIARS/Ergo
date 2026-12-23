@@ -190,6 +190,10 @@
       "layer": "infrastructure"
     },
     {
+      "glob": "include/ergo/situation/*",
+      "layer": "application"
+    },
+    {
       "glob": "include/ergo/sound/*",
       "layer": "presentation"
     },
@@ -348,6 +352,10 @@
     {
       "glob": "src/shuriken_migrator/*",
       "layer": "infrastructure"
+    },
+    {
+      "glob": "src/situation/*",
+      "layer": "application"
     },
     {
       "glob": "src/sound/*",
@@ -535,6 +543,10 @@
     },
     {
       "glob": "tests/shuriken_migrator/*",
+      "layer": "shared"
+    },
+    {
+      "glob": "tests/situation/*",
       "layer": "shared"
     },
     {

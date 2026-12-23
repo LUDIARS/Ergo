@@ -97,7 +97,12 @@ float[16] を返す。 入力からカメラを動かす `update` は持たな�
 複数の `Scene` を id で mount / unmount し、 1 つのアクターグラフとして
 見せる実行時コンポジタ。 `mount` (id 空・重複は拒否) / `unmount` /
 `is_mounted` / `find_scene` / `find_actor` (mount 順で最初の一致) /
-`for_each_actor`。
+`for_each_actor` / `for_each_scene`。
+
+`for_each_scene(visitor)` は mount 済みのシーンを mount 順に 1 つずつ渡す。
+アクターを持たないシーンも渡す (`for_each_actor` はアクターごとに呼ぶので、
+空のシーンは出てこない)。 visitor の中で mount / unmount をしてはいけない。
+mount 済みのシーンの一覧が要る利用側 (`ergo_situation_stage` など) が使う。
 
 ## パッチ API — `Scene::apply_patch`
 
@@ -232,7 +237,8 @@ link.poll(*scene);
 - `test_scene`: 空シーンの既定値 / load してアクターを id で引ける /
   save → 再 load の round-trip / 重複 id 拒否と削除時の子の切り離し /
   旧 `objects` キーの読み込み / components・vars・instanceOf・overrides の
-  round-trip / `SceneGraph` の mount・unmount・横断 / orbit カメラと射影行列
+  round-trip / `SceneGraph` の mount・unmount・横断 / `for_each_scene` が
+  空のシーンも mount 順に渡すこと / orbit カメラと射影行列
 - `test_scene_patch`: フィールドごとに apply_patch → `to_json` → `load_json`
   の round-trip / 回転の正規化 / 未知のアクター・フィールド、 型・要素数の
   不一致、 旧 `transform.rot.xyz` の拒否 (シーン不変) / parent の自己参照・

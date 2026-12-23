@@ -1,0 +1,13 @@
+{
+  "schema": "ergo-situation-stage-v1",
+  "id": "ferry-arrival/quay",
+  "situation": "ferry-arrival",
+  "title": "The ferry comes alongside at dusk",
+  "scenes": [{"file": "harbor.scene.json"}, {"file": "night_pier.scene.json"}],
+  "cast": [{"scene": "dock", "active": true, "actors": {"gull": false, "lamp": true, "ferry": true}}],
+  "blackboard": {"clock.hour": 21, "harbor.crowd": 12},
+  "facts": {"area.name": "harbor", "clock.hour": 21, "weather.kind": "fog", "event.ferry": true},
+  "camera": {"scene": "night_pier", "pos": [3, 2, -5], "target": [0, 1, 2], "fov_deg": 40},
+  "assets": ["asset:ferry/horn", "asset:harbor-night/ambience"],
+  "pin": true
+}

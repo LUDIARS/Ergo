@@ -532,4 +532,10 @@ void SceneGraph::for_each_actor(const std::function<void(const Scene&, const Act
     }
 }
 
+void SceneGraph::for_each_scene(const std::function<void(const Scene&)>& visitor) const {
+    for (const auto& s : scenes_) {
+        visitor(*s);
+    }
+}
+
 } // namespace ergo::scene

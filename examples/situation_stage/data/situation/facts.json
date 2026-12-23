@@ -1,0 +1,9 @@
+{
+  "schema": "ergo-situation-facts-v1",
+  "facts": [
+    {"fact": "area.name", "type": "string", "title": "Area", "source": "host"},
+    {"fact": "clock.hour", "type": "number", "title": "Hour of the day", "source": "blackboard", "ref": "clock.hour"},
+    {"fact": "weather.kind", "type": "string", "title": "Weather", "source": "host"},
+    {"fact": "event.ferry", "type": "bool", "title": "The ferry is arriving", "source": "host"}
+  ]
+}

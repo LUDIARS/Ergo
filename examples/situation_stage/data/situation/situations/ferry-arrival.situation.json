@@ -1,0 +1,14 @@
+{
+  "schema": "ergo-situation-v1",
+  "id": "ferry-arrival",
+  "title": "The ferry arrives",
+  "layer": "event",
+  "priority": 1,
+  "describe": {"summary": "The evening ferry comes alongside the quay", "tags": ["event", "ferry"]},
+  "when": {"fact": "event.ferry", "op": "eq", "value": true},
+  "enter": {"hold": 2},
+  "needs": [{"id": "horn", "asset": "asset:ferry/horn", "kind": "sound.se"}],
+  "channels": {
+    "sound": {"values": {"sound.music.state": "ferry_theme"}}
+  }
+}

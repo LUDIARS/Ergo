@@ -1,0 +1,24 @@
+{
+  "schema": "ergo-situation-v1",
+  "id": "harbor-night",
+  "title": "Harbor at night",
+  "layer": "place",
+  "priority": 10,
+  "describe": {"summary": "Night at the harbor, one person on the pier, quiet", "tags": ["outdoor", "harbor", "night"]},
+  "when": {"all": [
+    {"fact": "area.name", "op": "eq", "value": "harbor"},
+    {"any": [
+      {"fact": "clock.hour", "op": "ge", "value": 19},
+      {"fact": "clock.hour", "op": "lt", "value": 5}
+    ]}
+  ]},
+  "transition": {"in_ms": 800, "out_ms": 600},
+  "needs": [
+    {"id": "amb", "asset": "asset:harbor-night/ambience", "kind": "sound.ambience"},
+    {"id": "look", "asset": "asset:harbor-night/look", "kind": "look.preset"}
+  ],
+  "channels": {
+    "look": {"values": {"look.exposure": -0.6, "look.lut": "night_teal"}},
+    "sound": {"values": {"sound.bus.ambience.gain_db": -3, "sound.music.state": "harbor_calm"}}
+  }
+}

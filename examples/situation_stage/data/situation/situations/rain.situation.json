@@ -1,0 +1,13 @@
+{
+  "schema": "ergo-situation-v1",
+  "id": "rain",
+  "title": "Rain",
+  "layer": "weather",
+  "priority": 5,
+  "describe": {"summary": "Steady rain", "tags": ["weather", "rain"]},
+  "when": {"fact": "weather.kind", "op": "eq", "value": "rain"},
+  "needs": [{"id": "loop", "asset": "asset:rain/loop", "kind": "sound.ambience"}],
+  "channels": {
+    "look": {"values": {"look.exposure": -0.2, "fx.rain": true}}
+  }
+}

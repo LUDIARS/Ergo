@@ -83,6 +83,7 @@ option(ERGO_BUILD_CHARACTER    "Build ergo_character (TCC-style character contro
 option(ERGO_BUILD_MATH         "Build ergo_math (C++20 generic math: vec/mat/batch/pool)" ON)
 option(ERGO_BUILD_PHYSICS2D    "Build ergo_physics2d (2D rigid body, Box2D-like)" ON)
 option(ERGO_BUILD_RESOURCE     "Build ergo_resource (tag-driven resource selection & loading)" ON)
+option(ERGO_BUILD_SITUATION    "Build ergo_situation (situation definitions: conditions, layered selection, key blending)" ON)
 # ergo_http needs the managed libcurl, which is a fetched/opt-in dependency, so
 # this module is OFF by default (keeps the plain build offline + light).
 option(ERGO_BUILD_HTTP         "Build ergo_http (libcurl-backed HTTP client; forces ERGO_WITH_CURL)" OFF)
@@ -1087,6 +1088,95 @@ if(ERGO_BUILD_RESOURCE)
             target_link_libraries(test_resource_${NAME} PRIVATE ergo_resource ergo_gtest_main)
             add_test(NAME test_resource_${NAME} COMMAND test_resource_${NAME})
         endforeach()
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# ergo_situation — situation definitions: three-valued conditions, layered
+# selection, key blending, load / check / export (spec/feature/module/situation.md).
+#   ergo_situation_stage — puts the world into a situation from a recipe
+#     (scenes / cast / blackboard / camera / assets), reusing what it parsed and loaded.
+#   ergo_situation_link  — game-side client of Ergo Studio's `situation` plugin.
+# ERGO_BUILD_SITUATION_LINK also decides ERGO_SITUATION_DEV: a shipping build turns
+# it OFF and pin / preview / fact overrides / staging stop working.
+# ---------------------------------------------------------------------------
+if(ERGO_BUILD_SITUATION)
+    option(ERGO_BUILD_SITUATION_STAGE "Build ergo_situation_stage (stage a situation from a recipe; needs ergo_scene / ergo_cast / ergo_blackboard / ergo_resource)" ON)
+    option(ERGO_BUILD_SITUATION_LINK "Build ergo_situation_link (WS client for the situation plugin) and define ERGO_SITUATION_DEV" ON)
+
+    add_library(ergo_situation
+        src/situation/check.cpp
+        src/situation/condition.cpp
+        src/situation/condition_json.cpp
+        src/situation/definition.cpp
+        src/situation/facts.cpp
+        src/situation/json_util.cpp
+        src/situation/load.cpp
+        src/situation/lock.cpp
+        src/situation/pack.cpp
+        src/situation/runtime.cpp
+        src/situation/set_parse.cpp
+        src/situation/stage_recipe.cpp
+        src/situation/value.cpp)
+    target_include_directories(ergo_situation PUBLIC include)
+    target_link_libraries(ergo_situation PUBLIC ergo_common)
+    if(ERGO_BUILD_SITUATION_LINK)
+        target_compile_definitions(ergo_situation PUBLIC ERGO_SITUATION_DEV=1)
+    endif()
+
+    if(ERGO_BUILD_TESTS)
+        foreach(NAME condition selection blend load_check)
+            add_executable(test_situation_${NAME} tests/situation/test_${NAME}.cpp)
+            target_link_libraries(test_situation_${NAME} PRIVATE ergo_situation ergo_gtest_main)
+            add_test(NAME test_situation_${NAME} COMMAND test_situation_${NAME})
+        endforeach()
+    endif()
+
+    set(_ergo_situation_stage_missing "")
+    foreach(_tgt ergo_scene ergo_cast ergo_blackboard ergo_resource)
+        if(NOT TARGET ${_tgt})
+            list(APPEND _ergo_situation_stage_missing ${_tgt})
+        endif()
+    endforeach()
+    if(ERGO_BUILD_SITUATION_STAGE AND _ergo_situation_stage_missing)
+        list(JOIN _ergo_situation_stage_missing ", " _ergo_situation_stage_missing)
+        message(STATUS "ergo_situation_stage: not built (no ${_ergo_situation_stage_missing})")
+    elseif(ERGO_BUILD_SITUATION_STAGE)
+        add_library(ergo_situation_stage
+            src/situation/stage_blackboard.cpp
+            src/situation/stage_cache.cpp
+            src/situation/stage_cast.cpp
+            src/situation/stage_director.cpp
+            src/situation/stage_files.cpp
+            src/situation/stage_plan.cpp
+            src/situation/stage_report.cpp
+            src/situation/stage_scene_graph.cpp)
+        target_include_directories(ergo_situation_stage PUBLIC include)
+        target_link_libraries(ergo_situation_stage
+            PUBLIC ergo_situation ergo_scene ergo_cast ergo_blackboard ergo_resource)
+        if(ERGO_BUILD_TESTS)
+            foreach(NAME stage_plan stage_director)
+                add_executable(test_situation_${NAME} tests/situation/test_${NAME}.cpp)
+                target_link_libraries(test_situation_${NAME} PRIVATE ergo_situation_stage ergo_gtest_main)
+                add_test(NAME test_situation_${NAME} COMMAND test_situation_${NAME})
+            endforeach()
+        endif()
+    endif()
+
+    if(ERGO_BUILD_SITUATION_LINK AND NOT TARGET ergo_situation_stage)
+        message(STATUS "ergo_situation_link: not built (no ergo_situation_stage)")
+    elseif(ERGO_BUILD_SITUATION_LINK)
+        add_library(ergo_situation_link
+            src/situation/link.cpp
+            src/situation/link_frames.cpp)
+        target_include_directories(ergo_situation_link PUBLIC include)
+        target_link_libraries(ergo_situation_link
+            PUBLIC ergo_situation ergo_situation_stage PRIVATE ergo_common_ws)
+        if(ERGO_BUILD_TESTS)
+            add_executable(test_situation_link tests/situation/test_link.cpp)
+            target_link_libraries(test_situation_link PRIVATE ergo_situation_link ergo_gtest_main)
+            add_test(NAME test_situation_link COMMAND test_situation_link)
+        endif()
     endif()
 endif()
 

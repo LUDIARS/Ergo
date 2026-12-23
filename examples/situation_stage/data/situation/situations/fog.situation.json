@@ -1,0 +1,13 @@
+{
+  "schema": "ergo-situation-v1",
+  "id": "fog",
+  "title": "Fog",
+  "layer": "weather",
+  "priority": 3,
+  "describe": {"summary": "Thick sea fog", "tags": ["weather", "fog"]},
+  "when": {"fact": "weather.kind", "op": "eq", "value": "fog"},
+  "channels": {
+    "look": {"values": {"look.exposure": -0.1}},
+    "sound": {"values": {"sound.bus.ambience.gain_db": -6}}
+  }
+}

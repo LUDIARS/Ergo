@@ -1,0 +1,15 @@
+{
+  "schema": "ergo-situation-keys-v1",
+  "keys": [
+    {"key": "look.exposure", "channel": "look", "type": "number", "min": -4, "max": 4,
+     "default": 0, "blend": "linear", "apply": "frame", "title": "Exposure"},
+    {"key": "look.lut", "channel": "look", "type": "string", "default": "",
+     "blend": "step", "apply": "swap", "title": "Colour table"},
+    {"key": "fx.rain", "channel": "look", "type": "bool", "default": false,
+     "blend": "step", "apply": "frame", "title": "Rain streaks"},
+    {"key": "sound.bus.ambience.gain_db", "channel": "sound", "type": "number", "min": -60, "max": 6,
+     "default": 0, "blend": "linear", "apply": "frame", "title": "Ambience gain"},
+    {"key": "sound.music.state", "channel": "sound", "type": "string", "default": "",
+     "blend": "step", "apply": "swap", "title": "Music state"}
+  ]
+}

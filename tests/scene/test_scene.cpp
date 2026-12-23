@@ -262,6 +262,33 @@ TEST(SceneGraphTest, MountUnmountAndTraversal) {
     EXPECT_FALSE(graph.unmount("nonexistent"));
 }
 
+TEST(SceneGraphTest, ForEachSceneVisitsEmptyScenesInMountOrder) {
+    SceneGraph graph;
+    int visits = 0;
+    graph.for_each_scene([&](const Scene&) { ++visits; });
+    EXPECT_EQ(visits, 0);
+
+    // "empty" has no actor, so for_each_actor never reports it.
+    ASSERT_TRUE(graph.mount(Scene::load_json(R"JSON({"version":1,"id":"empty","actors":[]})JSON")));
+    ASSERT_TRUE(graph.mount(Scene::load_json(R"JSON({"version":1,"id":"props","actors":[{"id":"crate"}]})JSON")));
+
+    std::vector<std::string> ids;
+    graph.for_each_scene([&](const Scene& scene) { ids.push_back(scene.id()); });
+    ASSERT_EQ(ids.size(), 2u);
+    EXPECT_EQ(ids[0], "empty");
+    EXPECT_EQ(ids[1], "props");
+
+    int actors = 0;
+    graph.for_each_actor([&](const Scene&, const ActorSpec&) { ++actors; });
+    EXPECT_EQ(actors, 1);
+
+    EXPECT_TRUE(graph.unmount("empty"));
+    ids.clear();
+    graph.for_each_scene([&](const Scene& scene) { ids.push_back(scene.id()); });
+    ASSERT_EQ(ids.size(), 1u);
+    EXPECT_EQ(ids[0], "props");
+}
+
 TEST(SceneCamera, OrbitAndProjectionMatricesAreUsable) {
     Camera camera;
     camera.mode = CameraMode::Orbit;

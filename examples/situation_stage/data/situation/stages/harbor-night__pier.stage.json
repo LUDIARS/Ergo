@@ -1,0 +1,12 @@
+{
+  "schema": "ergo-situation-stage-v1",
+  "id": "harbor-night/pier",
+  "situation": "harbor-night",
+  "title": "Night, alone on the pier",
+  "scenes": [{"file": "harbor.scene.json"}, {"file": "night_pier.scene.json"}],
+  "cast": [{"scene": "dock", "active": true, "actors": {"gull": false, "lamp": true, "ferry": false}}],
+  "blackboard": {"clock.hour": 23, "harbor.crowd": 1},
+  "facts": {"area.name": "harbor", "clock.hour": 23, "weather.kind": "clear", "event.ferry": false},
+  "camera": {"scene": "night_pier", "pos": [0, 1.6, -4], "target": [0, 1.2, 0], "fov_deg": 50},
+  "pin": true
+}

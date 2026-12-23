@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "id": "day_market",
+  "actors": [{"id": "fish_stall"}, {"id": "fruit_stall"}, {"id": "awning"}]
+}

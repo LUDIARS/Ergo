@@ -1,0 +1,12 @@
+{
+  "schema": "ergo-situation-set-v1",
+  "unit": "tick",
+  "layers": [
+    {"id": "place", "title": "Place"},
+    {"id": "weather", "title": "Weather"},
+    {"id": "event", "title": "Event"}
+  ],
+  "enter_hold": 0,
+  "exit_hold": 1,
+  "transition": {"in_ms": 400, "out_ms": 400}
+}

@@ -201,3 +201,39 @@ else()
                              WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
     endif()
 endif()
+
+# situation_stage — situations and staging on a fictional harbor, without a window
+# (examples/situation_stage/README.md): a fixed list of facts through ergo_situation's runtime, then
+# three stage recipes staged twice with their reports side by side. --studio connects to Ergo Studio
+# when ergo_situation_link is built.
+set(_situation_stage_needs ergo_situation ergo_situation_stage ergo_scene ergo_cast ergo_blackboard)
+set(_situation_stage_missing "")
+foreach(_tgt IN LISTS _situation_stage_needs)
+    if(NOT TARGET ${_tgt})
+        list(APPEND _situation_stage_missing ${_tgt})
+    endif()
+endforeach()
+if(_situation_stage_missing)
+    list(JOIN _situation_stage_missing ", " _situation_stage_missing_str)
+    message(STATUS "skip example situation_stage: needs ${_situation_stage_missing_str}")
+else()
+    add_executable(ergo_example_situation_stage
+        situation_stage/main.cpp
+        situation_stage/harbor_world.cpp
+        situation_stage/session.cpp
+        situation_stage/scripted_run.cpp
+        situation_stage/studio_mode.cpp)
+    target_link_libraries(ergo_example_situation_stage PRIVATE ${_situation_stage_needs})
+    target_compile_definitions(ergo_example_situation_stage PRIVATE
+        "SITUATION_EXAMPLE_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/situation_stage/data\"")
+    if(TARGET ergo_situation_link)
+        target_link_libraries(ergo_example_situation_stage PRIVATE ergo_situation_link)
+        target_compile_definitions(ergo_example_situation_stage PRIVATE SITUATION_EXAMPLE_HAS_LINK=1)
+    endif()
+    if(MSVC)
+        target_compile_options(ergo_example_situation_stage PRIVATE /utf-8)
+    endif()
+    if(ERGO_BUILD_TESTS)
+        add_test(NAME example_situation_stage_check COMMAND ergo_example_situation_stage --check)
+    endif()
+endif()

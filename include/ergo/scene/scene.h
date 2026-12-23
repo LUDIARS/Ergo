@@ -209,6 +209,10 @@ public:
     /// Call visitor(scene, actor) for every actor in every mounted scene.
     void for_each_actor(const std::function<void(const Scene&, const ActorSpec&)>& visitor) const;
 
+    /// Call visitor(scene) for every mounted scene in mount order, including scenes without
+    /// actors (which for_each_actor never reports). The visitor must not mount or unmount.
+    void for_each_scene(const std::function<void(const Scene&)>& visitor) const;
+
 private:
     std::vector<std::unique_ptr<Scene>> scenes_;
 };

@@ -1,0 +1,12 @@
+{
+  "schema": "ergo-situation-stage-v1",
+  "id": "harbor-day/market",
+  "situation": "harbor-day",
+  "title": "Noon at the market",
+  "scenes": [{"file": "harbor.scene.json"}, {"file": "day_market.scene.json"}],
+  "cast": [{"scene": "dock", "active": true, "actors": {"gull": true, "lamp": false, "ferry": false}}],
+  "blackboard": {"clock.hour": 12, "harbor.crowd": 30},
+  "facts": {"area.name": "harbor", "clock.hour": 12, "weather.kind": "clear", "event.ferry": false},
+  "camera": {"scene": "day_market", "pos": [0, 1.6, -6], "target": [0, 1.2, 0], "fov_deg": 55},
+  "pin": true
+}
