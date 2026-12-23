@@ -13,6 +13,10 @@
 `IPluginView` (タブ「サウンド」) を持ち、WS の経路は持たない (画面とスクリプトは state をポーリングする。
 ゲームからの入力はライブリンクで届くので、Studio のサーバに受け口が要らない)。
 
+Excubitor のカタログ (`excubitor.catalog.yaml`) の `ergo-studio`・`ergo-studio-remote` のビルドは Sonus を取り込む
+(`-DERGO_WITH_SONUS=ON -DERGO_SONUS_DIR=${ARS_ROOT}/Sonus`。Ergo の隣に Sonus の checkout が要る。Sonus は既定で
+libopus をビルドするので、サブモジュール `third_party/opus` も取得しておく。空だと構成エラーになる)。
+
 Sonus のツールの核 (`Sonus::tool_core`、D-101) は C++20 なので、Sonus に触る 1 ファイルを別のターゲットに
 分け、Studio 本体とプラグインの残りは C++17 のまま保つ。
 
@@ -69,6 +73,22 @@ Sonus のツールの核 (`Sonus::tool_core`、D-101) は C++20 なので、Sonu
 
 health (`/api/health` の `sonus`): `{ok, state, target, project}`。`ok` はプロジェクトにエラーが無いこと
 (接続していなくても `true`)。
+
+### ゲームがつながっていないとき {#SPEC-ergo-sonus-no-game}
+
+- **起動時はつながない**: プラグインは作られた時点では未接続で、ネットワークに触らない。接続を始めるのは
+  タブの「接続」か `POST /sonus/api/connect` だけ。定期更新のスレッドは、接続を開いていない間は何もせずに待つ。
+  Studio の起動は、ゲームが動いているかどうかに左右されない。
+- **接続先に誰もいないとき**: 「接続」はすぐ返り (`200 {ok}`)、状態は「接続を試しています」のままになる。
+  Sonus のライブリンクのクライアントが自分のスレッドで同じ接続先を試し続け、ゲームが起動すればつながる。
+  試すのをやめるのは「切断」だけ (試している最中の 1 回が終わるのを待つので、Sonus の接続の待ち時間 =
+  長くて 1 秒ほどかかることがある)。
+- **ほかへの影響が無い**: 待つのも試すのもプラグイン自身のスレッドと Sonus のスレッドの中で、Studio のサーバ・
+  ほかのプラグインのタブと経路は止まらない。`/api/health` の `sonus` の `ok` は接続の状態を見ないので、
+  未接続でも、試し続けていても、全体の `ok` を `false` にしない (`state` に今の状態が出る)。
+- `ERGO_SONUS_PROJECT` が無いときは、つながってもミキサーにバスは出ない (プロファイラは動く。
+  [接続先](#SPEC-ergo-sonus-target))。Excubitor のカタログは `ERGO_SONUS_*` の env を足していないので、
+  カタログから起動した Studio は既定の接続先 (`127.0.0.1:27460`)・プロジェクト無しで動く。
 
 ## Studio のサーバの経路 {#SPEC-ergo-sonus-http}
 

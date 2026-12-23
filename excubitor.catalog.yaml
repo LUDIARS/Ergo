@@ -10,6 +10,7 @@
 # Web サーバは Portus C++ (ERGO_PORTUS_SOURCE_DIR、OpenSSL 3 が要る)。窓はランチャーで、「リモート開発サーバ起動」で
 # 開いたプロジェクトを PORT (手元の口) で配信する。遠隔の口 (ERGO_STUDIO_REMOTE_PORT) は既定で無効
 # (cloudflared / tailscale serve の転送先にするときだけ env で足す。spec/feature/tool/ergo.md「口と入口」)。
+# タブ「サウンド」(sonus プラグイン) のために Sonus も取り込む (ERGO_WITH_SONUS / ERGO_SONUS_DIR。隣に Sonus の checkout がサブモジュール third_party/opus 込みで要る、spec/feature/tool/sonus.md)。
 # GUI なので自動起動・自動 respawn はしない。
 services:
   - code: ergo-lesson-game
@@ -48,7 +49,7 @@ services:
       - ${ARS_ROOT}/Amicii/tools/studio_pack/amicii.studio.json
       - --remote-port
       - '5176'
-    build_command: cmake -S . -B build -DERGO_PACKAGES=pictor -DERGO_PACKAGES_FETCH=ON -DERGO_ODEUM_SOURCE_DIR=${ARS_ROOT}/Odeum -DERGO_TELA_SOURCE_DIR=${ARS_ROOT}/Tela -DERGO_PORTUS_SOURCE_DIR=${ARS_ROOT}/Portus/cpp -DERGO_STUDIO_REQUIRE_WEB=ON && cmake --build build --config Release --target ergo_studio
+    build_command: cmake -S . -B build -DERGO_PACKAGES=pictor -DERGO_PACKAGES_FETCH=ON -DERGO_ODEUM_SOURCE_DIR=${ARS_ROOT}/Odeum -DERGO_TELA_SOURCE_DIR=${ARS_ROOT}/Tela -DERGO_PORTUS_SOURCE_DIR=${ARS_ROOT}/Portus/cpp -DERGO_STUDIO_REQUIRE_WEB=ON -DERGO_WITH_SONUS=ON -DERGO_SONUS_DIR=${ARS_ROOT}/Sonus && cmake --build build --config Release --target ergo_studio
     env:
       # 手元の口 (全操作)。窓の ergo-studio (5170) とぶつけない。
       PORT: '5175'
@@ -71,7 +72,7 @@ services:
     app_kind: native
     cwd: ${ARS_ROOT}/Ergo
     exec: ${ARS_ROOT}/Ergo/build/studio/ergo_studio.exe
-    build_command: cmake -S . -B build -DERGO_PACKAGES=pictor -DERGO_PACKAGES_FETCH=ON -DERGO_ODEUM_SOURCE_DIR=${ARS_ROOT}/Odeum -DERGO_TELA_SOURCE_DIR=${ARS_ROOT}/Tela -DERGO_PORTUS_SOURCE_DIR=${ARS_ROOT}/Portus/cpp -DERGO_STUDIO_REQUIRE_WEB=ON && cmake --build build --config Release --target ergo_studio
+    build_command: cmake -S . -B build -DERGO_PACKAGES=pictor -DERGO_PACKAGES_FETCH=ON -DERGO_ODEUM_SOURCE_DIR=${ARS_ROOT}/Odeum -DERGO_TELA_SOURCE_DIR=${ARS_ROOT}/Tela -DERGO_PORTUS_SOURCE_DIR=${ARS_ROOT}/Portus/cpp -DERGO_STUDIO_REQUIRE_WEB=ON -DERGO_WITH_SONUS=ON -DERGO_SONUS_DIR=${ARS_ROOT}/Sonus && cmake --build build --config Release --target ergo_studio
     env:
       # Pictor の FontLoader が TTC (meiryo.ttc) を読めない間の暫定 (Actio f127eb73)。
       # 直ったらこの行を消し、既定の <Windows>\Fonts\meiryo.ttc に戻す。
