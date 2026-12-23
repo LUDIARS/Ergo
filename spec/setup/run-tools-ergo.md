@@ -46,10 +46,11 @@ cmake --build build --config Release --target ergo_studio
 LUDIARS の環境では手で起動せず、Excubitor のサービス `ergo-studio`
 (`excubitor.catalog.yaml`) から起動する。Excubitor 経由のビルド (`ergo-studio`・`ergo-studio-remote` の
 `build_command`) は Pictor・Odeum・Tela・Portus に加えて Sonus を取り込み
-(`-DERGO_WITH_SONUS=ON -DERGO_SONUS_DIR=${ARS_ROOT}/Sonus`)、タブ「サウンド」
+(`-DERGO_WITH_SONUS=ON -DERGO_SONUS_DIR=${ARS_ROOT}/Sonus -DSND_CODEC_OPUS=OFF`)、タブ「サウンド」
 ([`../feature/tool/sonus.md`](../feature/tool/sonus.md)) が入る。そのため Ergo の隣 (`${ARS_ROOT}/Sonus`) に
 Sonus の checkout が要る (無ければ構成エラー。Ergo は Sonus を取得も同梱もしない)。Sonus は既定で libopus を
-ビルドするので、Sonus のサブモジュール `third_party/opus` も取得しておく (空だと構成エラー)。
+ビルドするが、このビルドは Opus のコーデックを入れない (`-DSND_CODEC_OPUS=OFF`)。Sonus のサブモジュール
+`third_party/opus` が空でも構成できる。
 
 ## 設定キー
 

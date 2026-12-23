@@ -14,8 +14,8 @@
 ゲームからの入力はライブリンクで届くので、Studio のサーバに受け口が要らない)。
 
 Excubitor のカタログ (`excubitor.catalog.yaml`) の `ergo-studio`・`ergo-studio-remote` のビルドは Sonus を取り込む
-(`-DERGO_WITH_SONUS=ON -DERGO_SONUS_DIR=${ARS_ROOT}/Sonus`。Ergo の隣に Sonus の checkout が要る。Sonus は既定で
-libopus をビルドするので、サブモジュール `third_party/opus` も取得しておく。空だと構成エラーになる)。
+(`-DERGO_WITH_SONUS=ON -DERGO_SONUS_DIR=${ARS_ROOT}/Sonus -DSND_CODEC_OPUS=OFF`。Ergo の隣に Sonus の checkout が要る。
+Opus のコーデックは入れないので、Sonus のサブモジュール `third_party/opus` が空でも構成できる)。
 
 Sonus のツールの核 (`Sonus::tool_core`、D-101) は C++20 なので、Sonus に触る 1 ファイルを別のターゲットに
 分け、Studio 本体とプラグインの残りは C++17 のまま保つ。
