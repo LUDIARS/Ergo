@@ -1,0 +1,21 @@
+{
+  "bind": {
+    "channel": "sound",
+    "key": "ambience.bed"
+  },
+  "constraints": {
+    "license": ["owned", "cc0"],
+    "loop": true,
+    "min_seconds": 20
+  },
+  "evidence": ["run-01/shots/00001860.png", "run-01/shots/00002040.png", "run-01/shots/00002280.png"],
+  "id": "boathouse-night/ambience",
+  "intent": "夜の舟小屋の環境音。木のきしみ",
+  "kind": "sound.ambience",
+  "origin": "vlm",
+  "schema": "clio-asset-request-v1",
+  "tags": {
+    "must": ["indoor", "boathouse"],
+    "want": ["creaking_wood", "night", "quiet"]
+  }
+}

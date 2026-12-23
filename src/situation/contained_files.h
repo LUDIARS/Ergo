@@ -1,6 +1,7 @@
 #pragma once
 
-// Internal: the only way ergo_situation_stage reaches the file system (STG-INV-03).
+// Internal: files below one root folder, and nothing outside it. Staging (STG-INV-03), the trace
+// writer and the analysis reach the file system through these.
 
 #include <cstddef>
 #include <cstdint>

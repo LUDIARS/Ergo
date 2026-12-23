@@ -1,0 +1,48 @@
+{
+  "agree": {
+    "activity": {
+      "hit": 2,
+      "ratio": 1,
+      "total": 2
+    },
+    "indoor": {
+      "hit": 2,
+      "ratio": 1,
+      "total": 2
+    },
+    "place": {
+      "hit": 2,
+      "ratio": 1,
+      "total": 2
+    },
+    "tension": {
+      "hit": 2,
+      "ratio": 1,
+      "total": 2
+    },
+    "time": {
+      "hit": 2,
+      "ratio": 1,
+      "total": 2
+    },
+    "weather": {
+      "hit": 2,
+      "ratio": 1,
+      "total": 2
+    }
+  },
+  "condition": null,
+  "evidence": ["run-01/shots/00002640.png", "run-01/shots/00002760.png"],
+  "id": "tension-3",
+  "schema": "ergo-situation-work-v1",
+  "segments": [
+    {
+      "t0": 2640,
+      "t1": 2880
+    }
+  ],
+  "state": "draft",
+  "values": {
+    "obs.tension": 3
+  }
+}

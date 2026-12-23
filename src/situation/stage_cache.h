@@ -6,7 +6,7 @@
 
 #include "ergo/resource/loader.h"
 #include "ergo/scene/scene.h"
-#include "stage_files.h"
+#include "contained_files.h"
 
 #include <cstddef>
 #include <cstdint>

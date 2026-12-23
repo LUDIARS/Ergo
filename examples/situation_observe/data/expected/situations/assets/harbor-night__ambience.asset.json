@@ -1,0 +1,21 @@
+{
+  "bind": {
+    "channel": "sound",
+    "key": "ambience.bed"
+  },
+  "constraints": {
+    "license": ["owned", "cc0"],
+    "loop": true,
+    "min_seconds": 20
+  },
+  "evidence": ["run-01/shots/00001100.png", "run-01/shots/00002400.png", "run-01/shots/00003360.png"],
+  "id": "harbor-night/ambience",
+  "intent": "夜の港の環境音。波、遠くの船のエンジン",
+  "kind": "sound.ambience",
+  "origin": "vlm",
+  "schema": "clio-asset-request-v1",
+  "tags": {
+    "must": ["outdoor", "harbor"],
+    "want": ["waves", "distant_engine", "night", "lonely", "quiet"]
+  }
+}

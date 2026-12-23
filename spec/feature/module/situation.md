@@ -7,13 +7,18 @@
 `Runtime` がレイヤーごとに有効な定義を 1 つ選び、キーの値を重ね合わせて、ホストが当てる指示 (`Directive`) を出す。
 絵や音へ実際に当てるのはホストで、このモジュールは Pictor にも Sonus にも依存しない。
 
-ターゲットは 3 つに分かれる。
+ターゲットは 5 つと、コマンド 1 つに分かれる。
 
 | ターゲット | オプション | 役割 | リンクするもの |
 |---|---|---|---|
 | `ergo_situation` | `ERGO_BUILD_SITUATION` | 形式の読み書き、三値の条件、選択、重ね合わせと遷移、検査、配る用の書き出し | `ergo_common` |
 | `ergo_situation_stage` | `ERGO_BUILD_SITUATION_STAGE` | **再現**。再現レシピから、遊んでそこまで進めずに世界をその場面にする | `ergo_situation`・`ergo_scene`・`ergo_cast`・`ergo_blackboard`・`ergo_resource` |
 | `ergo_situation_link` | `ERGO_BUILD_SITUATION_LINK` | Ergo Studio の `situation` プラグインとつなぐゲーム側のクライアント | `ergo_situation`・`ergo_situation_stage`・`ergo_common_ws` |
+| `ergo_situation_trace` | `ERGO_BUILD_SITUATION_TRACE` | 遊んだ**記録** (画面・事実・音) の書き手と読み手。開発用 | `ergo_situation` |
+| `ergo_situation_observe` | `ERGO_BUILD_SITUATION_OBSERVE` | 記録と観察カードから区間・条件の候補・下書きを出す。開発用で、ゲームには入れない | `ergo_situation`・`ergo_situation_trace` |
+| `ergo_situation_cli` (コマンド) | `ERGO_BUILD_SITUATION_OBSERVE` | 上をファイルからファイルへ通す (`tools/situation_cli/`) | `ergo_situation_observe` |
+
+記録からの切り出し (下の 3 つ) の形・規則・テストは [`situation_observe.md`](situation_observe.md) にある。この文書はコアと再現とつなぎを書く。
 
 - 公開ヘッダは全部 `include/ergo/situation/`、ソースは全部 `src/situation/`。
 - コア (`ergo_situation`) は他のモジュールに依存しない。シーン・キャスト・変数・アセットに触れるのは
@@ -310,5 +315,5 @@
 
 - 準備を別のスレッドで行うことはしていない。境目ごとの時間の上限で分ける方法だけがある。
 - 絵 (Pictor) と音 (Sonus) へ指示を当てる標準の役は無い。指示を出すところまでで、当てるのはホスト。
-- 再現レシピを記録から自動で作ることはしていない。
+- 再現レシピを記録から自動で作ることはしていない (記録から作るのは定義と欲しいアセットの下書きまで)。
 - 行き先の口とアセットの口には標準の実装が無い (ホストごとに違う)。

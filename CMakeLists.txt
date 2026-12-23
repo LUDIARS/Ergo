@@ -1097,17 +1097,24 @@ endif()
 #   ergo_situation_stage — puts the world into a situation from a recipe
 #     (scenes / cast / blackboard / camera / assets), reusing what it parsed and loaded.
 #   ergo_situation_link  — game-side client of Ergo Studio's `situation` plugin.
+#   ergo_situation_trace — keeps a trace while the game runs (screen / facts / sound at one time);
+#     writes nothing without ERGO_SITUATION_DEV.
+#   ergo_situation_observe — trace + observation cards -> segments, conditions, drafts. A development
+#     tool: a game never links it. ergo_situation_cli runs it from files to files.
 # ERGO_BUILD_SITUATION_LINK also decides ERGO_SITUATION_DEV: a shipping build turns
 # it OFF and pin / preview / fact overrides / staging stop working.
 # ---------------------------------------------------------------------------
 if(ERGO_BUILD_SITUATION)
     option(ERGO_BUILD_SITUATION_STAGE "Build ergo_situation_stage (stage a situation from a recipe; needs ergo_scene / ergo_cast / ergo_blackboard / ergo_resource)" ON)
     option(ERGO_BUILD_SITUATION_LINK "Build ergo_situation_link (WS client for the situation plugin) and define ERGO_SITUATION_DEV" ON)
+    option(ERGO_BUILD_SITUATION_TRACE "Build ergo_situation_trace (trace writer / reader)" ON)
+    option(ERGO_BUILD_SITUATION_OBSERVE "Build ergo_situation_observe (segments and drafts from a trace) and ergo_situation_cli" ON)
 
     add_library(ergo_situation
         src/situation/check.cpp
         src/situation/condition.cpp
         src/situation/condition_json.cpp
+        src/situation/contained_files.cpp
         src/situation/definition.cpp
         src/situation/facts.cpp
         src/situation/json_util.cpp
@@ -1147,7 +1154,6 @@ if(ERGO_BUILD_SITUATION)
             src/situation/stage_cache.cpp
             src/situation/stage_cast.cpp
             src/situation/stage_director.cpp
-            src/situation/stage_files.cpp
             src/situation/stage_plan.cpp
             src/situation/stage_report.cpp
             src/situation/stage_scene_graph.cpp)
@@ -1176,6 +1182,68 @@ if(ERGO_BUILD_SITUATION)
             add_executable(test_situation_link tests/situation/test_link.cpp)
             target_link_libraries(test_situation_link PRIVATE ergo_situation_link ergo_gtest_main)
             add_test(NAME test_situation_link COMMAND test_situation_link)
+        endif()
+    endif()
+
+    if(ERGO_BUILD_SITUATION_TRACE)
+        add_library(ergo_situation_trace
+            src/situation/contained_write.cpp
+            src/situation/json_text.cpp
+            src/situation/trace_reader.cpp
+            src/situation/trace_row.cpp
+            src/situation/trace_writer.cpp)
+        target_include_directories(ergo_situation_trace PUBLIC include)
+        target_link_libraries(ergo_situation_trace PUBLIC ergo_situation)
+        if(ERGO_BUILD_TESTS)
+            add_executable(test_situation_trace tests/situation/test_trace.cpp)
+            target_link_libraries(test_situation_trace PRIVATE ergo_situation_trace ergo_gtest_main)
+            add_test(NAME test_situation_trace COMMAND test_situation_trace)
+        endif()
+    endif()
+
+    if(ERGO_BUILD_SITUATION_OBSERVE AND NOT TARGET ergo_situation_trace)
+        message(STATUS "ergo_situation_observe: not built (no ergo_situation_trace)")
+    elseif(ERGO_BUILD_SITUATION_OBSERVE)
+        add_library(ergo_situation_observe
+            src/situation/analysis.cpp
+            src/situation/analysis_config.cpp
+            src/situation/analysis_files.cpp
+            src/situation/analysis_report.cpp
+            src/situation/asset_draft.cpp
+            src/situation/boundary_answers.cpp
+            src/situation/card_summary.cpp
+            src/situation/condition_candidates.cpp
+            src/situation/definition_draft.cpp
+            src/situation/draft_text.cpp
+            src/situation/drafts.cpp
+            src/situation/observation.cpp
+            src/situation/predicate.cpp
+            src/situation/segment.cpp
+            src/situation/timeline.cpp
+            src/situation/vocabulary.cpp)
+        target_include_directories(ergo_situation_observe PUBLIC include)
+        target_link_libraries(ergo_situation_observe PUBLIC ergo_situation ergo_situation_trace)
+        add_executable(ergo_situation_cli
+            tools/situation_cli/cli_args.cpp
+            tools/situation_cli/main.cpp)
+        target_link_libraries(ergo_situation_cli PRIVATE ergo_situation_observe)
+        # Where --check finds its example when no --root is given. In the binary only.
+        target_compile_definitions(ergo_situation_cli PRIVATE
+            "ERGO_SITUATION_CLI_EXAMPLE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/examples/situation_observe/data\"")
+        if(MSVC)
+            target_compile_options(ergo_situation_observe PRIVATE /utf-8)
+            target_compile_options(ergo_situation_cli PRIVATE /utf-8)
+        endif()
+        if(ERGO_BUILD_TESTS)
+            foreach(NAME observation segment condition_candidates drafts analysis)
+                add_executable(test_situation_${NAME} tests/situation/test_${NAME}.cpp)
+                target_link_libraries(test_situation_${NAME} PRIVATE ergo_situation_observe ergo_gtest_main)
+                if(MSVC)
+                    target_compile_options(test_situation_${NAME} PRIVATE /utf-8)
+                endif()
+                add_test(NAME test_situation_${NAME} COMMAND test_situation_${NAME})
+            endforeach()
+            add_test(NAME situation_cli_check COMMAND ergo_situation_cli --check)
         endif()
     endif()
 endif()

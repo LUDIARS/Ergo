@@ -1,0 +1,86 @@
+{
+  "agree": {
+    "activity": {
+      "hit": 15,
+      "ratio": 0.8824,
+      "total": 17
+    },
+    "indoor": {
+      "hit": 17,
+      "ratio": 1,
+      "total": 17
+    },
+    "place": {
+      "hit": 17,
+      "ratio": 1,
+      "total": 17
+    },
+    "tension": {
+      "hit": 15,
+      "ratio": 0.8824,
+      "total": 17
+    },
+    "time": {
+      "hit": 16,
+      "ratio": 1,
+      "total": 16
+    },
+    "weather": {
+      "hit": 13,
+      "ratio": 0.7647,
+      "total": 17
+    }
+  },
+  "condition": {
+    "accepted": true,
+    "inside": {
+      "hit": 1900,
+      "ratio": 1,
+      "total": 1900
+    },
+    "method": "facts",
+    "outside": {
+      "hit": 0,
+      "ratio": 0,
+      "total": 1580
+    },
+    "provisional": false,
+    "when": {
+      "all": [
+        {
+          "fact": "area.name",
+          "op": "eq",
+          "value": "harbor"
+        },
+        {
+          "fact": "clock.hour",
+          "op": "ge",
+          "value": 22
+        },
+        {
+          "fact": "clock.hour",
+          "op": "le",
+          "value": 23
+        }
+      ]
+    }
+  },
+  "evidence": ["run-01/shots/00001100.png", "run-01/shots/00002400.png", "run-01/shots/00003360.png"],
+  "id": "harbor-night",
+  "schema": "ergo-situation-work-v1",
+  "segments": [
+    {
+      "t0": 1100,
+      "t1": 1860
+    },
+    {
+      "t0": 2340,
+      "t1": 3480
+    }
+  ],
+  "state": "draft",
+  "values": {
+    "obs.place": "harbor",
+    "obs.time": "night"
+  }
+}

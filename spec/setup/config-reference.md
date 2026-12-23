@@ -91,6 +91,8 @@ ctest `test_module_catalog` (`tests/test_module_catalog.cmake`) は、
 | `ERGO_BUILD_SCENE_LINK` | ON | `ergo_scene_link` (`scene_editor` プラグインのエンジン側クライアント) と `test_scene_editor_link` | `SCENE` | 宣言されない |
 | `ERGO_BUILD_SITUATION_STAGE` | ON | `ergo_situation_stage` (再現レシピから世界をその場面にする `StageDirector` と標準の役) と `test_situation_stage_plan` / `test_situation_stage_director` | `SITUATION` + `SCENE` + `CAST` + `BLACKBOARD` + `RESOURCE` | スキップ (STATUS) |
 | `ERGO_BUILD_SITUATION_LINK` | ON | `ergo_situation_link` (`situation` プラグインのゲーム側クライアント) と `test_situation_link`。ON のとき `ergo_situation` に `ERGO_SITUATION_DEV` が付き、ピン留め・試し・事実の上書き・再現が効く。**配るビルドは OFF にする** (これらは何もしなくなる) | `SITUATION` + `SITUATION_STAGE` | 宣言されない (`SITUATION_STAGE` が無いときは STATUS) |
+| `ERGO_BUILD_SITUATION_TRACE` | ON | `ergo_situation_trace` (遊んだ記録の書き手と読み手、[situation_observe.md](../feature/module/situation_observe.md)) と `test_situation_trace`。書き手は `ERGO_SITUATION_DEV` が付くビルド (`SITUATION_LINK=ON`) でだけ書く。配るビルドでは何も作らない | `SITUATION` | 宣言されない |
+| `ERGO_BUILD_SITUATION_OBSERVE` | ON | `ergo_situation_observe` (記録と観察カードから区間・条件の候補・下書きを出す開発用の部品。ゲームには入れない) とコマンド `ergo_situation_cli`、`test_situation_observation` / `_segment` / `_condition_candidates` / `_drafts` / `_analysis`、`situation_cli_check` | `SITUATION` + `SITUATION_TRACE` | スキップ (STATUS) |
 | `ERGO_BUILD_LOG_LIVE` | ON | `ergo_log_live` (`LiveSink`: `ergo_log` の行を `log` プラグインへ WS で送る) と `test_live_sink` | `LOG` | 宣言されない |
 | `ERGO_BUILD_PACKAGE_CLI` | ON | CLI `ergo_pkg` (ターゲット `ergo_pkg_cli`): `init` / `list` / `doctor` / `fetch` / `add` / `remove` / `update` / `status`。`outdated` / `watch` は `PACKAGE_WATCH`、Revisor / Concordia の読み手は `HTTP` があるときだけ | `PACKAGE_MANAGER` | スキップ (STATUS) |
 | **モジュール固有ノブ** | | | | |

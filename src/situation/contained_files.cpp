@@ -1,4 +1,4 @@
-#include "stage_files.h"
+#include "contained_files.h"
 
 #include "ergo/situation/stage_recipe.h"
 

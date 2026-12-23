@@ -1,0 +1,23 @@
+{
+  "schema": "ergo-situation-boundary-answers-v1",
+  "answers": [
+    {
+      "id": "place@600",
+      "pair": [
+        "fnv1a64:cd4a145d757883d9",
+        "fnv1a64:404bbadefa1fde31"
+      ],
+      "answer": "changed",
+      "note": "市場から港へ出た"
+    },
+    {
+      "id": "place@1100",
+      "pair": [
+        "fnv1a64:404bbadefa1fde31",
+        "fnv1a64:52eef87c885cf6ac"
+      ],
+      "answer": "same",
+      "note": "同じ港で、暗くなっただけに見える"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "schema": "ergo-situation-set-v1",
+  "unit": "tick",
+  "layers": [
+    {"id": "place", "title": "場所"},
+    {"id": "weather", "title": "天気"},
+    {"id": "tension", "title": "緊張"}
+  ],
+  "enter_hold": 0,
+  "exit_hold": 1,
+  "transition": {"in_ms": 400, "out_ms": 400}
+}

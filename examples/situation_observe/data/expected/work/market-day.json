@@ -1,0 +1,77 @@
+{
+  "agree": {
+    "activity": {
+      "hit": 4,
+      "ratio": 1,
+      "total": 4
+    },
+    "indoor": {
+      "hit": 4,
+      "ratio": 1,
+      "total": 4
+    },
+    "place": {
+      "hit": 4,
+      "ratio": 1,
+      "total": 4
+    },
+    "tension": {
+      "hit": 4,
+      "ratio": 1,
+      "total": 4
+    },
+    "time": {
+      "hit": 4,
+      "ratio": 1,
+      "total": 4
+    },
+    "weather": {
+      "hit": 4,
+      "ratio": 1,
+      "total": 4
+    }
+  },
+  "condition": {
+    "accepted": true,
+    "inside": {
+      "hit": 600,
+      "ratio": 1,
+      "total": 600
+    },
+    "method": "facts",
+    "outside": {
+      "hit": 0,
+      "ratio": 0,
+      "total": 2880
+    },
+    "provisional": false,
+    "when": {
+      "all": [
+        {
+          "fact": "area.name",
+          "op": "eq",
+          "value": "market"
+        },
+        {
+          "fact": "clock.hour",
+          "op": "eq",
+          "value": 16
+        }
+      ]
+    }
+  },
+  "evidence": ["run-01/shots/00000000.png", "run-01/shots/00000240.png", "run-01/shots/00000480.png"],
+  "id": "market-day",
+  "schema": "ergo-situation-work-v1",
+  "segments": [
+    {
+      "t0": 0,
+      "t1": 600
+    }
+  ],
+  "state": "draft",
+  "values": {
+    "obs.place": "market",
+    "obs.time": "day"
+  }
+}

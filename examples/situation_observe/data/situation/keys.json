@@ -1,0 +1,7 @@
+{
+  "schema": "ergo-situation-keys-v1",
+  "keys": [
+    {"key": "look.exposure", "channel": "look", "type": "number", "min": -4, "max": 4, "default": 0, "blend": "linear", "apply": "frame", "title": "露出"},
+    {"key": "sound.bus.ambience.gain_db", "channel": "sound", "type": "number", "min": -60, "max": 6, "default": 0, "blend": "linear", "apply": "frame", "title": "環境音の音量 (dB)"}
+  ]
+}
