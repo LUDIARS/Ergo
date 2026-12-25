@@ -338,6 +338,14 @@ Actio `actio:3ce4ecf9-5b7c-4630-8453-c4c69ae941f3`。プロフィールの `"imp
 表示と撮影の POST は窓へ依頼を渡すと 202、窓がない構成では `{"status":"uncaptured"}` を返す。
 選択したモデルまたは定義の内容が変わると撮影済みの版は無効になり、窓のある構成では再撮影を依頼する。
 
+`ERGO_BUILD_ATLAS=ON` のとき、既存 asset_import のローカル POST
+`/asset_import/api/atlas` は正規化済み `ergo-atlas-input/1` JSON を受け取り、
+`ergo-atlas-package/1` の成果ファイル名・バイト列（hex）を返す。入力 2 MiB、
+512 px ページ最大 8、remote gate は拒否、既存の mutation guard を通す。
+ディスクへの書込みや自動実行はしない。C++ のファイル API で同じ形式を直接生成できる。
+glTF/GLB から当該正規化データへの変換は別途必要。
+[詳細仕様](../../module/atlas.md)。
+
 取り込みは Pictor と Lorica が有効な構成で使える。指定の Studio ビルドでは Odeum が取得する
 Lorica を共有する。モデル表示窓は Tela ランチャーのある Vulkan 構成で有効になる。
 撮影時はモデルのメッシュとマテリアル色を使う。テクスチャ参照と Visus のシェーダは詳細で確認できる。

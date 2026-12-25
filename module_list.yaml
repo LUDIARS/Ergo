@@ -464,6 +464,19 @@ modules:
     tool_plugins: []
     status: preview
 
+  - name: ergo_atlas
+    summary: "オフライン静的メッシュ結合・意味別テクスチャアトラス生成とマテリアル表"
+    category: システム
+    domain: rendering
+    header_dir: include/ergo/atlas/
+    source_dir: src/atlas/
+    test_dir:   tests/atlas/
+    spec:       spec/module/atlas.md
+    cmake_option: ERGO_BUILD_ATLAS
+    depends:    [ergo_common]
+    tool_plugins: []
+    status: preview
+
   - name: ergo_render
     summary: "Pictor 横断オーケストレーション層 (RenderContext / IRenderLayer / FrameComposer / ScreenshotBridge / カメラ math / StageRenderer)"
     category: システム

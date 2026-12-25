@@ -5,12 +5,16 @@
   "templateRules": [],
   "specRefs": [
     "spec/feature/module/render.md",
+    "spec/module/atlas.md",
     "spec/module/tela_layer.md",
     "spec/feature/module/particle.md",
     "spec/feature/module/gpu_particle.md",
     "spec/architecture/domains-and-ux.md"
   ],
   "membership": [
+    {"pathPattern": "(^|/)src/atlas/(?:.*/)?[^/]+$"},
+    {"pathPattern": "(^|/)include/ergo/atlas/(?:.*/)?[^/]+$"},
+    {"pathPattern": "(^|/)tests/atlas/(?:.*/)?[^/]+$"},
     {
       "pathPattern": "(^|/)src/render/(?:.*/)?[^/]+$"
     },

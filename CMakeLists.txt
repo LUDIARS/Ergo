@@ -61,6 +61,7 @@ option(ERGO_BUILD_UI_KIT       "Build ergo_ui_kit (retained-mode UI framework)" 
 option(ERGO_BUILD_STUDIO       "Build Ergo Studio libraries (the app itself also needs Pictor + Vulkan)" ON)
 option(ERGO_BUILD_UI_LAYOUT    "Build ergo_ui_layout (data-driven UI layout runtime)" ON)
 option(ERGO_BUILD_SHURIKEN_MIGRATOR "Build ergo_shuriken_migrator (Unity Shuriken → ergo_particle migrator + CLI)" ON)
+option(ERGO_BUILD_ATLAS        "Build ergo_atlas (offline static mesh batching and material texture atlas)" ON)
 option(ERGO_BUILD_RENDER       "Build ergo_render (Pictor 横断オーケストレーション層)" ON)
 # 実描画経路 (Pictor + Vulkan) を確保できない構成を構成エラーにする。
 # Android / iOS は ErgoRenderBackend.cmake が常に必須扱いにするため、
@@ -2009,6 +2010,10 @@ if(ERGO_BUILD_STUDIO)
             tools/studio/plugins/asset_import/source_family.cpp)
         target_link_libraries(ergo_studio_plugins PRIVATE pictor Lorica::boundary)
         target_compile_definitions(ergo_studio_plugins PUBLIC ERGO_STUDIO_HAS_ASSET_IMPORT=1)
+        if(TARGET ergo_atlas)
+            target_link_libraries(ergo_studio_plugins PRIVATE ergo_atlas)
+            target_compile_definitions(ergo_studio_plugins PRIVATE ERGO_STUDIO_HAS_ATLAS=1)
+        endif()
     endif()
     # situation plugin: edits a game's situation set and talks to ergo_situation_link
     # (spec/feature/tool/situation.md). Needs the core (ERGO_BUILD_SITUATION).
@@ -2276,6 +2281,25 @@ endif()
 # (判定は cmake/ErgoRenderBackend.cmake)。 実描画を確保できない構成は
 # STATUS で黙って通さず、 警告または構成エラーにする。
 # ---------------------------------------------------------------------------
+if(ERGO_BUILD_ATLAS)
+    add_library(ergo_atlas STATIC
+        src/atlas/atlas.cpp
+        src/atlas/atlas_validation.cpp
+        src/atlas/atlas_sampling.cpp
+        src/atlas/atlas_packing.cpp
+        src/atlas/atlas_batch.cpp
+        src/atlas/package.cpp
+        src/atlas/package_decode.cpp
+        src/atlas/package_encode.cpp)
+    target_include_directories(ergo_atlas PUBLIC include)
+    target_link_libraries(ergo_atlas PUBLIC ergo_common)
+    if(ERGO_BUILD_TESTS)
+        add_executable(test_atlas tests/atlas/test_atlas.cpp tests/atlas/test_atlas_package.cpp)
+        target_link_libraries(test_atlas PRIVATE ergo_atlas ergo_gtest_main)
+        add_test(NAME test_atlas COMMAND test_atlas)
+    endif()
+endif()
+
 if(ERGO_BUILD_RENDER)
     add_library(ergo_render STATIC
         src/render/frame_context.cpp

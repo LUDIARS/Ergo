@@ -68,6 +68,7 @@ struct ParseLimits {
     std::size_t max_input_bytes = 64 * 1024 * 1024;  // source text
     std::size_t max_values      = 1u << 20;          // values of any kind (1,048,576)
     std::size_t max_depth       = 64;                // nested arrays / objects
+    bool reject_ambiguous_syntax = false;            // duplicate keys, invalid number tokens, raw controls
 };
 
 /// Parse with the default ParseLimits. False on malformed input, an invalid

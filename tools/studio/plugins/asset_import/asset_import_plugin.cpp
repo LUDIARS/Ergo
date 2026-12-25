@@ -1,6 +1,9 @@
 #include "asset_import_plugin.h"
 
 #include "capture_request.h"
+#ifdef ERGO_STUDIO_HAS_ATLAS
+#include "ergo/atlas/package.h"
+#endif
 #include "../common/mutation_guard.h"
 #include "../common/safe_path.h"
 #include "ergo/studio/platform/http_client.h"
@@ -181,6 +184,20 @@ net::HttpResponse AssetImportPlugin::handle(const net::HttpRequest& req, const s
     try {
         const auto all = profiles_->profiles();
         if (all.profiles.empty()) return failure(404, "no project open");
+#ifdef ERGO_STUDIO_HAS_ATLAS
+        // No file paths, no remote gate, bounded pure CPU job and response. Keep
+        // the existing POST mutation guard above; no access-control changes.
+        if (req.method == "POST" && sub == "/api/atlas") {
+            if (req.gate != net::Gate::local) return failure(403, "atlas is local only");
+            if (req.body.size() > 2u * 1024u * 1024u) return failure(413, "atlas input exceeds Studio limit");
+            ergo::atlas::Options options;
+            options.max_page_edge = 512;
+            options.max_pages = 8;
+            options.max_page_texels = 2u * 1024u * 1024u;
+            const auto result = ergo::atlas::build_package(req.body, options);
+            return net::HttpResponse::json(result ? 200 : 422, ergo::atlas::package_response(result));
+        }
+#endif
         const auto& profile = all.profiles.front();
         const auto root = profile.root / kCatalogDirectory;
         FolderAssetCatalog catalog(root);

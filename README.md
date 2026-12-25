@@ -152,6 +152,7 @@ ergo/
 
 | 名前 | 概要 | ツール |
 |---|---|---|
+| `ergo_atlas` | 静的メッシュのオフライン結合、意味別アトラスとマテリアル表 ([仕様](spec/module/atlas.md)) | — |
 | `ergo_render` | Pictor 横断オーケストレーション層 (`RenderContext` / `FrameComposer` / `ScreenshotBridge` / `StageRenderer` など) | — |
 | `ergo_particle` | CPU パーティクル sim + Pictor Vulkan ビルボード描画 | `particle` / `vfx-suggest` / `vfx-breed` (任意ターゲット `ergo_particle_link` が設定を受け取る) |
 | `ergo_gpu_particle` | Shuriken 相当 GPU コンピュートパーティクル (`IGpuBackend` 抽象) | — |

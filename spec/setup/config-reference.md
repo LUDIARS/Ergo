@@ -70,6 +70,7 @@ ctest `test_module_catalog` (`tests/test_module_catalog.cmake`) は、
 | `ERGO_BUILD_UI_KIT` | ON | `ergo_ui_kit` | `IO` | 構成エラー |
 | `ERGO_BUILD_UI_LAYOUT` | ON | `ergo_ui_layout` | `IO` | 構成エラー |
 | `ERGO_BUILD_VECTOR` | ON | `ergo_vector` | — | — |
+| `ERGO_BUILD_ATLAS` | ON | `ergo_atlas` (CPU アトラス構築) と `test_atlas` | — | — |
 | `ERGO_BUILD_RENDER` | ON | `ergo_render` (Vulkan 非依存部分は常に。実描画経路は `ERGO_RENDER_REQUIRE_REAL` の行) | — | — |
 | `ERGO_BUILD_TELA_GRAPH` | ON | `ergo_tela_graph`。`Tela::Graph` ターゲットがあれば `ergo_tela_graph_tela` (C++20) も | — | — |
 | `ERGO_BUILD_TELA_LAYER` | ON | `ergo_tela_layer` (Tela の runtime を GPU で描く `ergo_render` のレイヤー、C++20) と `test_tela_layer`。Studio の窓 (`ergo_studio_tela_window`) とライブレビューのオーバーレイ (`ergo_live_review_overlay`) が使う ([tela_layer.md](../module/tela_layer.md)) | `Tela::Gpu`・`ergo_render` の実描画経路・Pictor・GLFW | STATUS を出して作らない (Studio の窓とオーバーレイも作られない) |

@@ -42,6 +42,7 @@ struct Cursor {
     lorica::input_budget&  budget;  // values (elements), containers (allocations), string bytes
     std::size_t            i   = 0;
     bool                   err = false;
+    bool                   strict = false;
 
     /// Charge one parsed value before building it.
     bool charge(std::size_t bytes, std::size_t containers) {
@@ -129,6 +130,7 @@ bool parse_string(Cursor& c, std::string& out) {
                 default: c.err = true; return false;
             }
         } else {
+            if (c.strict && static_cast<unsigned char>(ch) < 32) { c.err = true; return false; }
             out.push_back(ch);
         }
     }
@@ -142,9 +144,33 @@ bool parse_number(Cursor& c, double& out) {
                         c.peek() == '.' || c.peek() == 'e' || c.peek() == 'E' ||
                         c.peek() == '-' || c.peek() == '+')) ++c.i;
     if (start == c.i) { c.err = true; return false; }
+    if (c.strict) {
+        // RFC JSON number grammar, leaving historical permissive callers unchanged.
+        std::size_t i = start;
+        if (c.src[i] == '-') ++i;
+        if (i == c.i) { c.err = true; return false; }
+        if (c.src[i] == '0') ++i;
+        else {
+            if (c.src[i] < '1' || c.src[i] > '9') { c.err = true; return false; }
+            while (i < c.i && c.src[i] >= '0' && c.src[i] <= '9') ++i;
+        }
+        if (i < c.i && c.src[i] == '.') {
+            ++i; const auto begin = i;
+            while (i < c.i && c.src[i] >= '0' && c.src[i] <= '9') ++i;
+            if (i == begin) { c.err = true; return false; }
+        }
+        if (i < c.i && (c.src[i] == 'e' || c.src[i] == 'E')) {
+            ++i;
+            if (i < c.i && (c.src[i] == '+' || c.src[i] == '-')) ++i;
+            const auto begin = i;
+            while (i < c.i && c.src[i] >= '0' && c.src[i] <= '9') ++i;
+            if (i == begin) { c.err = true; return false; }
+        }
+        if (i != c.i) { c.err = true; return false; }
+    }
     char* endp = nullptr;
     out = std::strtod(c.src.c_str() + start, &endp);
-    if (endp == c.src.c_str() + start) { c.err = true; return false; }
+    if (endp == c.src.c_str() + start || (c.strict && endp != c.src.c_str() + c.i)) { c.err = true; return false; }
     return true;
 }
 
@@ -172,6 +198,7 @@ bool parse_object(Cursor& c, JsonValue& out, std::size_t depth) {
         if (!c.match(':')) { c.err = true; return false; }
         JsonValue v;
         if (!parse_value(c, v, depth)) return false;
+        if (c.strict && out.find(key)) { c.err = true; return false; }
         out.set(key, std::move(v));
         c.skip_ws();
         if (c.match(',')) continue;
@@ -277,7 +304,7 @@ bool parse(const std::string& src, JsonValue& out, const ParseLimits& limits) {
     if (src.size() > limits.max_input_bytes) return false;
     // Depth 0 is the top-level value; containers nest from there.
     lorica::input_budget budget({limits.max_input_bytes, limits.max_values, limits.max_values, limits.max_depth});
-    Cursor c{src, budget};
+    Cursor c{src, budget, 0, false, limits.reject_ambiguous_syntax};
     if (!parse_value(c, out, 0)) return false;
     c.skip_ws();
     if (c.err) return false;
