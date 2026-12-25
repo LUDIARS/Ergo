@@ -1,0 +1,77 @@
+{
+  "agree": {
+    "activity": {
+      "hit": 5,
+      "ratio": 1,
+      "total": 5
+    },
+    "indoor": {
+      "hit": 5,
+      "ratio": 1,
+      "total": 5
+    },
+    "place": {
+      "hit": 5,
+      "ratio": 1,
+      "total": 5
+    },
+    "tension": {
+      "hit": 5,
+      "ratio": 1,
+      "total": 5
+    },
+    "time": {
+      "hit": 5,
+      "ratio": 1,
+      "total": 5
+    },
+    "weather": {
+      "hit": 5,
+      "ratio": 1,
+      "total": 5
+    }
+  },
+  "condition": {
+    "accepted": true,
+    "inside": {
+      "hit": 480,
+      "ratio": 1,
+      "total": 480
+    },
+    "method": "facts",
+    "outside": {
+      "hit": 0,
+      "ratio": 0,
+      "total": 3000
+    },
+    "provisional": false,
+    "when": {
+      "all": [
+        {
+          "fact": "area.name",
+          "op": "eq",
+          "value": "boathouse"
+        },
+        {
+          "fact": "clock.hour",
+          "op": "eq",
+          "value": 22
+        }
+      ]
+    }
+  },
+  "evidence": ["run-01/shots/00001860.png", "run-01/shots/00002040.png", "run-01/shots/00002280.png"],
+  "id": "boathouse-night",
+  "schema": "ergo-situation-work-v1",
+  "segments": [
+    {
+      "t0": 1860,
+      "t1": 2340
+    }
+  ],
+  "state": "draft",
+  "values": {
+    "obs.place": "boathouse",
+    "obs.time": "night"
+  }
+}

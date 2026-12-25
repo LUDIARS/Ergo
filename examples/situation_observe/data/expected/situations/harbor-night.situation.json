@@ -1,0 +1,67 @@
+{
+  "describe": {
+    "activity": "walk",
+    "from": {
+      "agree": 0.9059,
+      "observations": 17
+    },
+    "mood": ["lonely", "quiet"],
+    "place": "harbor",
+    "summary": "夜の港。クレーン、人 1、歩く、さびしい、静か",
+    "tags": ["outdoor", "harbor", "night", "clear", "lonely", "quiet"],
+    "tension": 1,
+    "time": "night",
+    "weather": "clear"
+  },
+  "id": "harbor-night",
+  "layer": "place",
+  "needs": [
+    {
+      "asset": "asset:harbor-night/ambience",
+      "id": "amb",
+      "kind": "sound.ambience"
+    },
+    {
+      "asset": "asset:harbor-night/sfx-rain",
+      "id": "sfx-rain",
+      "kind": "sound.sfx"
+    },
+    {
+      "asset": "asset:harbor-night/sfx-gull",
+      "id": "sfx-gull",
+      "kind": "sound.sfx"
+    },
+    {
+      "asset": "asset:harbor-night/music",
+      "id": "music",
+      "kind": "sound.music"
+    },
+    {
+      "asset": "asset:harbor-night/look",
+      "id": "look",
+      "kind": "look.preset"
+    }
+  ],
+  "priority": 10,
+  "schema": "ergo-situation-v1",
+  "title": "夜の港",
+  "when": {
+    "all": [
+      {
+        "fact": "area.name",
+        "op": "eq",
+        "value": "harbor"
+      },
+      {
+        "fact": "clock.hour",
+        "op": "ge",
+        "value": 22
+      },
+      {
+        "fact": "clock.hour",
+        "op": "le",
+        "value": 23
+      }
+    ]
+  }
+}

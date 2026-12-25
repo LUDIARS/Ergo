@@ -1,0 +1,57 @@
+{
+  "describe": {
+    "activity": "walk",
+    "from": {
+      "agree": 0.96,
+      "observations": 5
+    },
+    "mood": ["quiet"],
+    "place": "harbor",
+    "summary": "夕方の港。クレーン、人 1、歩く、静か",
+    "tags": ["outdoor", "harbor", "evening", "clear", "quiet"],
+    "tension": 1,
+    "time": "evening",
+    "weather": "clear"
+  },
+  "id": "harbor-evening",
+  "layer": "place",
+  "needs": [
+    {
+      "asset": "asset:harbor-evening/ambience",
+      "id": "amb",
+      "kind": "sound.ambience"
+    },
+    {
+      "asset": "asset:harbor-evening/sfx-gull",
+      "id": "sfx-gull",
+      "kind": "sound.sfx"
+    },
+    {
+      "asset": "asset:harbor-evening/music",
+      "id": "music",
+      "kind": "sound.music"
+    },
+    {
+      "asset": "asset:harbor-evening/look",
+      "id": "look",
+      "kind": "look.preset"
+    }
+  ],
+  "priority": 10,
+  "schema": "ergo-situation-v1",
+  "title": "夕方の港",
+  "when": {
+    "all": [
+      {
+        "fact": "area.name",
+        "op": "eq",
+        "value": "harbor"
+      },
+      {
+        "fact": "clock.hour",
+        "op": "eq",
+        "value": 18
+      }
+    ]
+  }
+}

@@ -622,6 +622,10 @@
       "layer": "application"
     },
     {
+      "glob": "tools/situation_cli/*",
+      "layer": "application"
+    },
+    {
       "glob": "tools/shuriken_migrator/*",
       "layer": "application"
     },

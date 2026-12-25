@@ -1,0 +1,147 @@
+{
+  "layers": [
+    {
+      "absorbed_short": 0,
+      "layer": "place",
+      "segments": [
+        {
+          "assets": ["asset:market-day/ambience", "asset:market-day/music", "asset:market-day/look"],
+          "situation": "market-day",
+          "t0": 0,
+          "t1": 600,
+          "values": {
+            "obs.place": "market",
+            "obs.time": "day"
+          }
+        },
+        {
+          "assets": ["asset:harbor-evening/ambience", "asset:harbor-evening/sfx-gull", "asset:harbor-evening/music", "asset:harbor-evening/look"],
+          "situation": "harbor-evening",
+          "t0": 600,
+          "t1": 1100,
+          "values": {
+            "obs.place": "harbor",
+            "obs.time": "evening"
+          }
+        },
+        {
+          "assets": ["asset:harbor-night/ambience", "asset:harbor-night/sfx-rain", "asset:harbor-night/sfx-gull", "asset:harbor-night/music", "asset:harbor-night/look"],
+          "situation": "harbor-night",
+          "t0": 1100,
+          "t1": 1860,
+          "values": {
+            "obs.place": "harbor",
+            "obs.time": "night"
+          }
+        },
+        {
+          "assets": ["asset:boathouse-night/ambience", "asset:boathouse-night/music", "asset:boathouse-night/look"],
+          "situation": "boathouse-night",
+          "t0": 1860,
+          "t1": 2340,
+          "values": {
+            "obs.place": "boathouse",
+            "obs.time": "night"
+          }
+        },
+        {
+          "assets": ["asset:harbor-night/ambience", "asset:harbor-night/sfx-rain", "asset:harbor-night/sfx-gull", "asset:harbor-night/music", "asset:harbor-night/look"],
+          "situation": "harbor-night",
+          "t0": 2340,
+          "t1": 3480,
+          "values": {
+            "obs.place": "harbor",
+            "obs.time": "night"
+          }
+        }
+      ]
+    },
+    {
+      "absorbed_short": 1,
+      "layer": "weather",
+      "segments": [
+        {
+          "t0": 0,
+          "t1": 1560,
+          "values": {
+            "obs.weather": "clear"
+          }
+        },
+        {
+          "assets": [],
+          "situation": "rain",
+          "t0": 1560,
+          "t1": 1860,
+          "values": {
+            "obs.weather": "rain"
+          }
+        },
+        {
+          "t0": 1860,
+          "t1": 2340,
+          "values": {
+            "obs.weather": "none"
+          }
+        },
+        {
+          "t0": 2340,
+          "t1": 3480,
+          "values": {
+            "obs.weather": "clear"
+          }
+        }
+      ]
+    },
+    {
+      "absorbed_short": 0,
+      "layer": "tension",
+      "segments": [
+        {
+          "t0": 0,
+          "t1": 600,
+          "values": {
+            "obs.tension": 0
+          }
+        },
+        {
+          "t0": 600,
+          "t1": 1860,
+          "values": {
+            "obs.tension": 1
+          }
+        },
+        {
+          "t0": 1860,
+          "t1": 2340,
+          "values": {
+            "obs.tension": 0
+          }
+        },
+        {
+          "t0": 2340,
+          "t1": 2640,
+          "values": {
+            "obs.tension": 1
+          }
+        },
+        {
+          "assets": [],
+          "situation": "tension-3",
+          "t0": 2640,
+          "t1": 2880,
+          "values": {
+            "obs.tension": 3
+          }
+        },
+        {
+          "t0": 2880,
+          "t1": 3480,
+          "values": {
+            "obs.tension": 1
+          }
+        }
+      ]
+    }
+  ],
+  "schema": "ergo-situation-segments-v1"
+}

@@ -1,0 +1,19 @@
+{
+  "bind": {
+    "channel": "look",
+    "key": "preset"
+  },
+  "constraints": {
+    "license": ["owned", "cc0"]
+  },
+  "evidence": ["run-01/shots/00001100.png", "run-01/shots/00002400.png", "run-01/shots/00003360.png"],
+  "id": "harbor-night/look",
+  "intent": "夜の港の絵作り。光は薄暗い、冷たい色、月、街灯",
+  "kind": "look.preset",
+  "origin": "vlm",
+  "schema": "clio-asset-request-v1",
+  "tags": {
+    "must": [],
+    "want": ["harbor", "night", "clear", "dim", "cool", "moon", "street_lamp"]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "bind": {
+    "channel": "look",
+    "key": "preset"
+  },
+  "constraints": {
+    "license": ["owned", "cc0"]
+  },
+  "evidence": ["run-01/shots/00000000.png", "run-01/shots/00000240.png", "run-01/shots/00000480.png"],
+  "id": "market-day/look",
+  "intent": "昼の市場の絵作り。光は明るい、暖かい色、日の光",
+  "kind": "look.preset",
+  "origin": "vlm",
+  "schema": "clio-asset-request-v1",
+  "tags": {
+    "must": [],
+    "want": ["market", "day", "clear", "bright", "warm", "sun"]
+  }
+}

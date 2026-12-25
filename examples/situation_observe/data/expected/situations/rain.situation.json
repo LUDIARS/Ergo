@@ -1,0 +1,29 @@
+{
+  "describe": {
+    "activity": "walk",
+    "from": {
+      "agree": 1,
+      "observations": 3
+    },
+    "mood": ["lonely", "quiet"],
+    "place": "harbor",
+    "summary": "雨。夜の港、クレーン、人 1、歩く、さびしい、静か",
+    "tags": ["outdoor", "harbor", "night", "rain", "lonely", "quiet"],
+    "tension": 1,
+    "time": "night",
+    "weather": "rain"
+  },
+  "id": "rain",
+  "layer": "weather",
+  "priority": 10,
+  "schema": "ergo-situation-v1",
+  "title": "雨",
+  "when": {
+    "fact": "route.step",
+    "op": "in",
+    "value": {
+      "from": 3,
+      "to": 4
+    }
+  }
+}

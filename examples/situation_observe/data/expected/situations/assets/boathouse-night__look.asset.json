@@ -1,0 +1,19 @@
+{
+  "bind": {
+    "channel": "look",
+    "key": "preset"
+  },
+  "constraints": {
+    "license": ["owned", "cc0"]
+  },
+  "evidence": ["run-01/shots/00001860.png", "run-01/shots/00002040.png", "run-01/shots/00002280.png"],
+  "id": "boathouse-night/look",
+  "intent": "夜の舟小屋の絵作り。光は薄暗い、暖かい色、部屋の灯り",
+  "kind": "look.preset",
+  "origin": "vlm",
+  "schema": "clio-asset-request-v1",
+  "tags": {
+    "must": [],
+    "want": ["boathouse", "night", "dim", "warm", "room_lamp"]
+  }
+}

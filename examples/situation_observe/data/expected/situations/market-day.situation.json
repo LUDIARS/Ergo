@@ -1,0 +1,52 @@
+{
+  "describe": {
+    "activity": "walk",
+    "from": {
+      "agree": 1,
+      "observations": 4
+    },
+    "mood": ["lively"],
+    "place": "market",
+    "summary": "昼の市場。人 6、屋台、歩く、にぎやか",
+    "tags": ["outdoor", "market", "day", "clear", "lively"],
+    "tension": 0,
+    "time": "day",
+    "weather": "clear"
+  },
+  "id": "market-day",
+  "layer": "place",
+  "needs": [
+    {
+      "asset": "asset:market-day/ambience",
+      "id": "amb",
+      "kind": "sound.ambience"
+    },
+    {
+      "asset": "asset:market-day/music",
+      "id": "music",
+      "kind": "sound.music"
+    },
+    {
+      "asset": "asset:market-day/look",
+      "id": "look",
+      "kind": "look.preset"
+    }
+  ],
+  "priority": 10,
+  "schema": "ergo-situation-v1",
+  "title": "昼の市場",
+  "when": {
+    "all": [
+      {
+        "fact": "area.name",
+        "op": "eq",
+        "value": "market"
+      },
+      {
+        "fact": "clock.hour",
+        "op": "eq",
+        "value": 16
+      }
+    ]
+  }
+}

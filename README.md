@@ -61,6 +61,7 @@ ergo/
 ├── tools/
 │   ├── studio/            # 統合開発者ツール Ergo Studio (C++ ネイティブ exe ergo_studio + 組み込みプラグイン)
 │   ├── package_cli/       # ergo_pkg CLI
+│   ├── situation_cli/     # ergo_situation_cli (遊んだ記録から場面の下書きを出す)
 │   ├── package_viz/       # ergo_package_viz CLI
 │   ├── render_viz/        # ergo_render_viz CLI
 │   └── shuriken_migrator/ # (legacy) Unity Shuriken からの移行 CLI
@@ -122,7 +123,7 @@ ergo/
 |---|---|---|
 | `ergo_scene` | 保存できるルックデヴ用シーン文書 (`*.scene.json` の CRUD・パッチ適用・カメラ行列) | `scene_editor` (任意ターゲット `ergo_scene_link` がつなぐ) |
 | `ergo_cast` | Actor を名前付き Scene に束ねる軽量グルーピング層。`ergo_scene` とは別物 | — |
-| `ergo_situation` | シチュエーション (場面の条件と、絵と音への指示の定義)。条件の評価・レイヤーごとの選択・値の重ね合わせ。再現 (`ergo_situation_stage`) とツールとのつなぎ (`ergo_situation_link`) は任意ターゲット | `situation` (任意ターゲット `ergo_situation_link` がつなぐ) |
+| `ergo_situation` | シチュエーション (場面の条件と、絵と音への指示の定義)。条件の評価・レイヤーごとの選択・値の重ね合わせ。再現 (`ergo_situation_stage`)、ツールとのつなぎ (`ergo_situation_link`)、遊んだ記録 (`ergo_situation_trace`)、記録からの切り出し (`ergo_situation_observe` とコマンド `ergo_situation_cli`) は任意ターゲット | `situation` (任意ターゲット `ergo_situation_link` がつなぐ) |
 
 ### gameplay-rules
 
