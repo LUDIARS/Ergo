@@ -26,6 +26,12 @@ bool configure(const Options& o) {
         std::fprintf(stderr, "[audio:sonus] configure() ignored: call it before initialize() (or after shutdown())\n");
         return false;
     }
+    if (o.block_frames < 64 || o.block_frames > 1024 ||
+        (o.block_frames & (o.block_frames - 1)) != 0) {
+        std::fprintf(
+            stderr, "[audio:sonus] configure(): block_frames must be a power of two in 64..1024\n");
+        return false;
+    }
     if (o.max_loaded_sounds < 1 || o.max_loaded_sounds > 4096) {
         std::fprintf(stderr, "[audio:sonus] configure(): max_loaded_sounds must be 1..4096 (got %u)\n",
                      static_cast<unsigned>(o.max_loaded_sounds));
