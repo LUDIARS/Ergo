@@ -36,6 +36,9 @@ public:
     /// One play of sound `id`. `volume` in [0, 1], `pitch` > 0 (the Engine contract's
     /// clamping is the caller's). false with `error` when it cannot start.
     bool play(uint32_t id, float volume, float pitch, std::string& error);
+    /// A note must use the requested pitch exactly. Reject a ratio that would be clamped.
+    uint64_t play_note(uint32_t id, float volume, float pitch, const snd_when& when);
+    bool playing(uint64_t playback) const { return plays_.count(playback) != 0; }
     /// on_end of a playback (inside snd_update).
     void ended(snd_playback_handle playback);
     /// After snd_update(): free released buffers, retry destroys the command arena refused.
@@ -55,6 +58,7 @@ private:
         bool                                    destroyed = false;   ///< snd_destroy_user_buffer recorded
     };
     void destroy(Buffer& b);
+    uint64_t start(const Buffer& b, float volume, float pitch, const snd_when* when);
 
     snd_system*                                         sys_;
     uint32_t                                            internal_rate_;

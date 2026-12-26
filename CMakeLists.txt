@@ -726,6 +726,7 @@ if(ERGO_BUILD_AUDIO)
         # header names no Sonus type (spec/module/audio_sonus.md).
         add_library(ergo_audio
             src/audio/audio_engine_sonus.cpp
+            src/audio/sonus/instrument.cpp
             src/audio/sonus/log_text.cpp
             src/audio/sonus/result_text.cpp
             src/audio/sonus/sonus_options.cpp
@@ -805,7 +806,9 @@ if(ERGO_BUILD_AUDIO)
         if(ERGO_AUDIO_BACKEND STREQUAL "sonus")
             # The Sonus backend itself: WAV decoding, volume / pitch, buffer release, the live
             # link. Hermetic (generated WAV, Sonus' manual output device: no sound card).
-            add_executable(test_ergo_audio_sonus tests/audio/test_ergo_audio_sonus.cpp)
+            add_executable(test_ergo_audio_sonus
+                tests/audio/test_ergo_audio_sonus.cpp
+                tests/audio/test_sonus_instrument.cpp)
             target_include_directories(test_ergo_audio_sonus PRIVATE src/audio)
             target_link_libraries(test_ergo_audio_sonus PRIVATE ergo_audio ergo_gtest_main)
             # Fixtures made by other tools (tests/audio/fixtures/figmentum: a Figmentum sound).
@@ -2214,6 +2217,10 @@ if(ERGO_BUILD_STUDIO)
                 tests/studio/sonus_test_game.cpp
             )
             target_link_libraries(test_studio_sonus PRIVATE ergo_studio_sonus Sonus::sonus Sonus::tool_core ergo_gtest_main)
+            if(TARGET ergo_audio AND ERGO_AUDIO_BACKEND STREQUAL "sonus" AND NOT EMSCRIPTEN)
+                target_sources(test_studio_sonus PRIVATE tests/audio/test_sonus_instrument_link.cpp)
+                target_link_libraries(test_studio_sonus PRIVATE ergo_audio)
+            endif()
             if(TARGET ergo_studio_sonus_view)
                 target_sources(test_studio_sonus PRIVATE tests/studio/test_studio_sonus_view.cpp)
                 target_link_libraries(test_studio_sonus PRIVATE ergo_studio_sonus_view)
