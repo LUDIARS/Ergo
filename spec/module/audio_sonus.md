@@ -158,6 +158,13 @@ update();
   `SND_WHEN_GRID` で 16 分音符に揃い、予約中の `set_tempo(bpm)` にも追従する。
   グリッド上で受理されるとその時点で鳴る場合がある。トランスポートがなければグリッド指定を拒否する。
   `stop_transport()` は未発音のグリッド予約を取り消す。発音中の音と絶対時刻の予約は個別に解放する。
+- トランスポートの開始・`set_tempo`・`pause_transport`・`resume_transport`・`seek_transport` は最後の引数に `When` を取る。
+  `When::at(sample)` でそのサンプルちょうどに効くので、譜面の時間軸とグリッドを同じ式で計算できる
+  (開始は 0 小節 0 拍がそのサンプルになる)。省略時は次に描画するブロック。描画済みのサンプルを渡すと次のブロックで効くため、
+  `timing().output_latency_s` に更新間隔を足した余裕を見て先に渡す。開始と再開に `When::grid` は使えない。
+- `pause_transport()` の間、未発音のグリッド予約は消えずに待ち、再開後に残りの tick 数だけ進んで鳴る。
+  発音中の音と `When::at` の予約は止まらない。曲ごと止めるホストは、それらを `note_off` で解放する。
+  停止中に `seek_transport(bar, beat, tick)` で前の拍へ戻してから再開すると、助走を付けて続けられる。
 - `timing()` は最後の更新で得た描画サンプル時刻・Hz・Sonus の推定出力遅延を返す。
   `musical` が真なら小節・拍・tick も有効。各項目は 0 起点、四分音符は 960 tick。
   `When::at(sample)` はその端末内の `SND_WHEN_CLOCK_SAMPLE` であり、後の BPM 変更では動かない。
@@ -241,9 +248,11 @@ Emscripten のビルドでは Sonus の既定の出力が Web Audio になるの
 
 `tests/audio/test_sonus_instrument.cpp` は手動出力の PCM を検査する。発音時刻、音高、velocity、
 同音の独立した消音、ゲイン、予約の取消し、テンポ変更、時計の換算、無効な入力と古いハンドルを扱う。
+開始・テンポ変更・停止・再開・位置の移動が指定したサンプルで効くことも PCM で確かめる。
 Studio と Sonus バックエンドを一緒に組み込んだネイティブの `test_studio_sonus` では
 `tests/audio/test_sonus_instrument_link.cpp` が実際にライブリンクを接続し、押鍵と解放で
-プロファイラの発音数が 0 → 1 → 0 に変わることを確かめる。
+プロファイラの発音数が 0 → 1 → 0 に変わることを確かめる。曲を止めている間はグリッド予約の発音数が 0 のままで、
+再開後に 1 になることも同じ経路で見る。
 
 `tests/audio/test_ergo_audio_sonus.cpp` (`ERGO_AUDIO_BACKEND=sonus` の構成でだけ登録)。外のファイル・
 デバイスに頼らない: WAV はテストが一時ディレクトリに作り、出力は `Output::Manual` (テストが周期を進めるので、

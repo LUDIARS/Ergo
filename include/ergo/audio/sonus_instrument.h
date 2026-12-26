@@ -6,10 +6,33 @@
 
 namespace ergo::audio::sonus {
 
+/// Use the same absolute sample for a chart target and every voice at that
+/// instant. Grid divisions (4 = quarter, 8 = eighth, 12 = triplet eighth)
+/// are resolved by Sonus on the transport, including tempo changes.
+struct When {
+    enum class Kind { Immediate, Sample, Grid };
+    Kind kind = Kind::Immediate;
+    uint64_t value = 0;
+    static When at(uint64_t sample) { return {Kind::Sample, sample}; }
+    static When grid(uint32_t division) { return {Kind::Grid, division}; }
+};
+
 /// Sonus backend only. Call on the initialize() thread and pump Engine::update()
 /// after submitting input. One transport is shared by the game's instruments.
-bool start_transport(float bpm, uint16_t beats_per_bar = 4, uint16_t beat_unit = 4);
-bool set_tempo(float bpm);
+/// `when` places the change on an exact sample (When::at) or, for a running
+/// transport, on the next grid line; the default is the next rendered block. A
+/// sample that has already been rendered takes effect at the next block instead,
+/// so leave Timing::output_latency_s plus one update interval of headroom.
+/// With When::at the first beat of bar 0 is that sample (grid is refused here).
+bool start_transport(float bpm, uint16_t beats_per_bar = 4, uint16_t beat_unit = 4, When when = {});
+bool set_tempo(float bpm, When when = {});
+/// Holds the musical position. Grid starts that have not sounded wait and keep
+/// their distance in ticks; sounding notes and When::at starts are not affected.
+bool pause_transport(When when = {});
+/// Continues from the held position (grid is refused: a held grid never comes).
+bool resume_transport(When when = {});
+/// Zero-based, tick 0..959. Allowed while held, e.g. to run in from an earlier beat.
+bool seek_transport(int32_t bar, int32_t beat, int32_t tick = 0, When when = {});
 bool stop_transport(); // cancels pending grid starts, does not stop sounding notes
 
 struct Timing {
@@ -27,17 +50,6 @@ struct Timing {
     std::optional<double> until_ms(uint64_t target_sample) const;
 };
 Timing timing();
-
-/// Use the same absolute sample for a chart target and every voice at that
-/// instant. Grid divisions (4 = quarter, 8 = eighth, 12 = triplet eighth)
-/// are resolved by Sonus on the transport, including tempo changes.
-struct When {
-    enum class Kind { Immediate, Sample, Grid };
-    Kind kind = Kind::Immediate;
-    uint64_t value = 0;
-    static When at(uint64_t sample) { return {Kind::Sample, sample}; }
-    static When grid(uint32_t division) { return {Kind::Grid, division}; }
-};
 
 /// Keep one handle per key press, including overlapping strikes of one pitch.
 struct NoteHandle {
