@@ -148,6 +148,73 @@ TEST(SonusInstrument, GridFollowsTempoAndTransportLifetime) {
     EXPECT_FALSE(timing().musical);
 }
 
+// The transport's first beat, a tempo change, a hold and a seek all land on the sample they
+// were given, so a chart and the quantizer can share one time line.
+TEST(SonusInstrument, TransportChangesLandOnTheirSample) {
+    Capture c;
+    ASSERT_TRUE(c.start());
+    const auto h = level();
+    EXPECT_FALSE(start_transport(120, 4, 4, When::grid(4)));
+    const auto first_beat = timing().clock_sample + 5001;
+    ASSERT_TRUE(start_transport(120, 4, 4, When::at(first_beat)));
+    // The next quarter line after the start: 24000 samples at 120 BPM. At 6000 samples in
+    // (a quarter of the beat) the tempo halves, so the other 18000 take 36000.
+    ASSERT_TRUE(c.render(45));
+    ASSERT_TRUE(timing().clock_sample > first_beat);
+    ASSERT_TRUE(note_on(h, 69, 69, 127, 1, When::grid(4)));
+    ASSERT_TRUE(set_tempo(60, When::at(first_beat + 6000)));
+    ASSERT_TRUE(c.render(380));
+    EXPECT_NEAR(static_cast<double>(c.onset()), static_cast<double>(first_beat + 6000 + 36000), 1);
+}
+
+TEST(SonusInstrument, HeldGridNoteSoundsAfterResumeAtTheRemainingDistance) {
+    Capture c;
+    ASSERT_TRUE(c.start());
+    const auto h = level();
+    const auto first_beat = timing().clock_sample + 3000;
+    ASSERT_TRUE(start_transport(120, 4, 4, When::at(first_beat)));
+    ASSERT_TRUE(c.render(40));
+    ASSERT_TRUE(note_on(h, 69, 69, 127, 1, When::grid(4)));
+    ASSERT_TRUE(pause_transport(When::at(first_beat + 9000)));
+    ASSERT_TRUE(c.render(300)); // past where the beat would have been
+    EXPECT_EQ(c.onset(), c.pcm.size() / 2);
+    EXPECT_TRUE(timing().musical);
+    EXPECT_NEAR(timing().tick, 360, 1); // 9000 of 24000 samples
+    EXPECT_FALSE(resume_transport(When::grid(4)));
+    const auto again = timing().clock_sample + 4000;
+    ASSERT_TRUE(resume_transport(When::at(again)));
+    ASSERT_TRUE(c.render(200));
+    EXPECT_NEAR(static_cast<double>(c.onset()), static_cast<double>(again + 15000), 1);
+}
+
+TEST(SonusInstrument, SeekWhileHeldRunsInFromAnEarlierBeat) {
+    Capture c;
+    ASSERT_TRUE(c.start());
+    const auto h = level();
+    EXPECT_FALSE(pause_transport());
+    EXPECT_FALSE(resume_transport());
+    EXPECT_FALSE(seek_transport(0, 0));
+    ASSERT_TRUE(start_transport(120, 3));
+    ASSERT_TRUE(c.render(700)); // 89600 samples: bar 1, beat 0 and a bit
+    EXPECT_EQ(timing().bar, 1);
+    ASSERT_TRUE(pause_transport());
+    ASSERT_TRUE(c.render(8));
+    EXPECT_FALSE(seek_transport(0, 0, 960));
+    EXPECT_FALSE(seek_transport(-1, 0));
+    ASSERT_TRUE(seek_transport(0, 2));
+    ASSERT_TRUE(c.render(8));
+    EXPECT_EQ(timing().bar, 0);
+    EXPECT_EQ(timing().beat, 2);
+    EXPECT_EQ(timing().tick, 0);
+    const auto again = timing().clock_sample + 3000;
+    ASSERT_TRUE(resume_transport(When::at(again)));
+    ASSERT_TRUE(c.render(40));
+    ASSERT_TRUE(note_on(h, 69, 69, 127, 1, When::grid(4)));
+    ASSERT_TRUE(c.render(200));
+    EXPECT_NEAR(static_cast<double>(c.onset()), static_cast<double>(again + 24000), 1);
+    EXPECT_EQ(timing().bar, 1);
+}
+
 TEST(SonusInstrument, AudibleDeadlineIsSharedAcrossDifferentDevices) {
     const Timing a{48000, 100000, 0.008}, b{44100, 987654, 0.020};
     const auto first = a.sample_after_ms(500);

@@ -14,6 +14,7 @@ using sonus_detail::owner_instrument;
 bool valid_gain(float gain) { return gain >= 0 && gain <= 1; }
 bool valid_tempo(float bpm) { return bpm > 0 && bpm < 10000; } // Sonus music/transport_update
 bool valid_key(int key) { return key >= 0 && key <= 127; }
+bool valid_transport(const InstrumentState* state) { return state && state->transport.value; }
 bool valid_note(const InstrumentState* state, NoteHandle note) {
     return state && state->session == note.session && state->buffers->playing(note.playback);
 }
@@ -39,20 +40,58 @@ bool schedule(const InstrumentState& state, When when, snd_when& out) {
 
 } // namespace
 
-bool start_transport(float bpm, uint16_t beats_per_bar, uint16_t beat_unit) {
+bool start_transport(float bpm, uint16_t beats_per_bar, uint16_t beat_unit, When when) {
     auto* state = owner_instrument();
+    snd_when request{};
     if (!state || state->transport.value || !valid_tempo(bpm) || !beats_per_bar ||
-        (beat_unit != 2 && beat_unit != 4 && beat_unit != 8 && beat_unit != 16))
+        (beat_unit != 2 && beat_unit != 4 && beat_unit != 8 && beat_unit != 16) ||
+        !schedule(*state, when, request))
         return false;
-    const snd_transport_desc desc{bpm, beats_per_bar, beat_unit, 1, 0};
-    state->transport = snd_create_transport(state->sys, &desc);
-    return state->transport.value != 0;
+    const bool now = when.kind == When::Kind::Immediate;
+    const snd_transport_desc desc{bpm, beats_per_bar, beat_unit, now ? 1u : 0u, 0};
+    const auto transport = snd_create_transport(state->sys, &desc);
+    if (!transport.value) return false;
+    if (!now && snd_set_transport_state(state->sys, transport, SND_TRANSPORT_PLAYING, &request) !=
+                    SND_OK) {
+        snd_destroy_transport(state->sys, transport);
+        return false;
+    }
+    state->transport = transport;
+    return true;
 }
 
-bool set_tempo(float bpm) {
+bool set_tempo(float bpm, When when) {
     auto* state = owner_instrument();
-    return state && state->transport.value && valid_tempo(bpm) &&
-           snd_set_tempo(state->sys, state->transport, bpm, nullptr) == SND_OK;
+    snd_when request{};
+    return valid_transport(state) && valid_tempo(bpm) && schedule(*state, when, request) &&
+           snd_set_tempo(state->sys, state->transport, bpm, &request) == SND_OK;
+}
+
+bool pause_transport(When when) {
+    auto* state = owner_instrument();
+    snd_when request{};
+    return valid_transport(state) && schedule(*state, when, request) &&
+           snd_set_transport_state(state->sys, state->transport, SND_TRANSPORT_PAUSED, &request) ==
+               SND_OK;
+}
+
+bool resume_transport(When when) {
+    auto* state = owner_instrument();
+    snd_when request{};
+    return valid_transport(state) && when.kind != When::Kind::Grid &&
+           schedule(*state, when, request) &&
+           snd_set_transport_state(state->sys, state->transport, SND_TRANSPORT_PLAYING, &request) ==
+               SND_OK;
+}
+
+bool seek_transport(int32_t bar, int32_t beat, int32_t tick, When when) {
+    auto* state = owner_instrument();
+    snd_when request{};
+    if (!valid_transport(state) || bar < 0 || beat < 0 || tick < 0 || tick >= static_cast<int32_t>(SND_TICKS_PER_BEAT) ||
+        !schedule(*state, when, request))
+        return false;
+    const snd_musical_time position{bar, beat, tick};
+    return snd_seek_transport(state->sys, state->transport, &position, &request) == SND_OK;
 }
 
 bool stop_transport() {

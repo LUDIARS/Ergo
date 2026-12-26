@@ -57,4 +57,41 @@ TEST(SonusInstrument, StudioSeesPressAndRelease) {
     EXPECT_TRUE(wait_for_voices(link, 0));
     link.disconnect();
 }
+
+// What the Studio's profiler shows while a quantized key is held back by a stopped song.
+TEST(SonusInstrument, StudioSeesQuantizedPressAfterHold) {
+    AudioSession audio;
+    sonus::Options options;
+    options.output = sonus::Output::Manual;
+    options.block_frames = 128;
+    options.live_link = true;
+    for (int i = 0; i < 32 && !Engine::instance().is_initialized(); ++i) {
+        options.live_link_port = sonus_test::candidate_port(i);
+        ASSERT_TRUE(sonus::configure(options));
+        initialize();
+    }
+    ASSERT_TRUE(Engine::instance().is_initialized());
+    studio::SonusLink link;
+    ASSERT_TRUE(link.connect("127.0.0.1", options.live_link_port).empty());
+    ASSERT_TRUE(wait_for_voices(link, 0));
+    const std::vector<float> mono(48000 * 4, 0.1f);
+    const auto sample = load_sound_pcm(mono.data(), mono.size(), 48000);
+    ASSERT_TRUE(sonus::start_transport(120));
+    ASSERT_TRUE(sonus::pause_transport());
+    update();
+    ASSERT_TRUE(sonus::advance_output(8));
+    const auto note = sonus::note_on(sample, 69, 69, 100, 1, sonus::When::grid(8));
+    ASSERT_TRUE(note);
+    for (int i = 0; i < 200; ++i) { // over a quarter note of output
+        update();
+        ASSERT_TRUE(sonus::advance_output(1));
+        link.tick();
+        ASSERT_EQ(link.shown().real_voices, 0u);
+    }
+    ASSERT_TRUE(sonus::resume_transport());
+    ASSERT_TRUE(wait_for_voices(link, 1));
+    ASSERT_TRUE(sonus::note_off(note));
+    EXPECT_TRUE(wait_for_voices(link, 0));
+    link.disconnect();
+}
 } // namespace
