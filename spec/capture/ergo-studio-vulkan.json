@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "status": "manual-isolated",
+  "service_code": "ergo-studio",
+  "scene": "empty-local-launcher",
+  "renderer": "Pictor Vulkan",
+  "shell": "GLFW native, ERGO_STUDIO_HAS_SHELL without ERGO_STUDIO_HAS_TELA_WINDOW",
+  "mode": "one-shot",
+  "entry_args": [
+    "--capture-vulkan-rgba"
+  ],
+  "cwd": "fresh-private-directory",
+  "incompatible": [
+    "--headless",
+    "--project",
+    "--remote-port",
+    "ERGO_STUDIO_REMOTE_PORT"
+  ],
+  "linux_capture": {
+    "runner": "capture.py",
+    "platform": "debian-13-amd64",
+    "manifest": "SHA256SUMS",
+    "driver": "lvp_icd.json",
+    "device_type": 4,
+    "display": "Xvfb",
+    "tcp": false,
+    "timeout_seconds": 35,
+    "reap_children": true
+  },
+  "source": {
+    "frame_1_based": 5,
+    "format": "VK_FORMAT_B8G8R8A8_SRGB",
+    "color_space": "VK_COLOR_SPACE_SRGB_NONLINEAR_KHR",
+    "usage": "VK_IMAGE_USAGE_TRANSFER_SRC_BIT",
+    "stage": "after last render pass before submit",
+    "completion": "post present, graphics queue idle"
+  },
+  "output": {
+    "file": "frame.rgba",
+    "width": 1280,
+    "height": 800,
+    "stride_bytes": 5120,
+    "size_bytes": 4096000,
+    "pixel_format": "rgba",
+    "orientation": "top-down",
+    "alpha": 255,
+    "transfer": "sRGB"
+  },
+  "encode": {
+    "tool": "ffmpeg",
+    "audio": false,
+    "argv": [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-nostdin",
+      "-n",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "rgba",
+      "-video_size",
+      "1280x800",
+      "-framerate",
+      "1",
+      "-i",
+      "frame.rgba",
+      "-an",
+      "-frames:v",
+      "1",
+      "-c:v",
+      "png",
+      "-pix_fmt",
+      "rgba",
+      "-color_range",
+      "pc",
+      "-color_primaries",
+      "bt709",
+      "-color_trc",
+      "iec61966-2-1",
+      "-colorspace",
+      "rgb",
+      "-update",
+      "1",
+      "studio-vulkan.png"
+    ]
+  },
+  "verify": [
+    "exit=0",
+    "frame.rgba exact length",
+    "ffprobe PNG single frame",
+    "lossless decode cmp",
+    "manual image inspection",
+    "process cleanup"
+  ],
+  "device_evidence_required": true,
+  "verified_device_type": "VK_PHYSICAL_DEVICE_TYPE_CPU",
+  "hardware_gpu_verified": false,
+  "catalog_integration": "descriptive only, no automatic execution or changes to service startup"
+}

@@ -10,8 +10,13 @@
 
 #include <GLFW/glfw3.h>
 
+#include "ergo/live_review/overlay_capture.h"
+
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -72,6 +77,10 @@ int run_studio_window(host::PluginHost& host, const WindowConfig& cfg, const std
     FontAtlas font;
     if (!font.load(cfg.font_path, err)) return 2;
 
+#if defined(__linux__) && defined(GLFW_X11_XCB_VULKAN_SURFACE)
+    // Pictor creates an Xlib surface, so ask GLFW for that extension.
+    if (cfg.capture_launcher) glfwInitHint(GLFW_X11_XCB_VULKAN_SURFACE, GLFW_FALSE);
+#endif
     pictor::GlfwSurfaceProvider surface;
     pictor::GlfwWindowConfig wc;
     wc.width  = static_cast<uint32_t>(cfg.width);
@@ -87,7 +96,9 @@ int run_studio_window(host::PluginHost& host, const WindowConfig& cfg, const std
     glfwSetKeyCallback(win, &on_key);
 
     pictor::VulkanContext vk;
-    if (!vk.initialize(&surface)) {
+    pictor::VulkanContextConfig options;
+    options.enable_swapchain_transfer_src = cfg.capture_launcher;
+    if (!vk.initialize(&surface, options)) {
         err = "Vulkan could not start: " + vk.init_result().detail;
         return 4;
     }
@@ -121,6 +132,23 @@ int run_studio_window(host::PluginHost& host, const WindowConfig& cfg, const std
         return 6;
     }
 
+    // Capture the genuine launcher pass. No extra pass or separate renderer.
+    bool requested = false;
+    std::optional<live_review::Image> output;
+    std::unique_ptr<live_review::OverlayCapture> capture;
+    if (cfg.capture_launcher) {
+        live_review::CaptureOptions read;
+        read.swapchain_transfer_src = true;
+        read.layout_before_overlay = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        capture = std::make_unique<live_review::OverlayCapture>(rc, read);
+        composer.set_final_copy_hook([](VkCommandBuffer cmd, uint32_t index,
+                                         const render::FrameContext&, void* data) {
+            static_cast<live_review::OverlayCapture*>(data)->record_copy(cmd, index);
+        }, capture.get());
+        composer.set_post_present_hook([](uint32_t, const render::FrameContext&, void* data) {
+            static_cast<live_review::OverlayCapture*>(data)->deliver();
+        }, capture.get());
+    }
     ui::StudioApp app(host, font, ui::Theme{}, cfg.views, cfg.launcher, cfg.devserver);
     auto last = std::chrono::steady_clock::now();
     int code = 0;
@@ -154,13 +182,54 @@ int run_studio_window(host::PluginHost& host, const WindowConfig& cfg, const std
         render::FrameContext frame;
         frame.dt     = dt;
         frame.extent = {static_cast<uint32_t>(fbw), static_cast<uint32_t>(fbh)};
+        const bool take = capture && composer.frame_count() == 4;
+        // A skipped acquire leaves the request pending until the next submitted frame.
+        if (take && !requested) {
+            requested = true;
+            capture->request([&output](std::optional<live_review::Image> image) {
+                output = std::move(image);
+            });
+        }
         if (!composer.run_frame(frame)) {
             err  = std::string("frame failed: ") + render::to_string(composer.last_error());
             code = 7;
             break;
         }
+        if (take && composer.frame_count() == 5) {
+            if (!output || output->width != 1280 || output->height != 800 ||
+                output->rgba.size() != 1280u * 800 * 4 ||
+                vk.swapchain_format() != VK_FORMAT_B8G8R8A8_SRGB) {
+                err = "missing Vulkan readback or unexpected size/format";
+                code = 10;
+                break;
+            }
+            auto* file = std::fopen("frame.rgba", "wbx");
+            const auto& pixels = output->rgba;
+            const bool written = file && std::fwrite(pixels.data(), 1, pixels.size(), file) == pixels.size();
+            const bool closed = file && std::fclose(file) == 0;
+            if (!written || !closed) {
+                err = "could not create a new frame.rgba";
+                code = 11;
+                break;
+            }
+            VkPhysicalDeviceProperties props{};
+            vkGetPhysicalDeviceProperties(vk.physical_device(), &props);
+            const auto now = std::chrono::system_clock::now().time_since_epoch();
+            std::fprintf(stderr, "capture frame=5 device=%s type=%d vkFormat=%d size=%dx%d bytes=%zu epoch_ms=%lld\n",
+                         props.deviceName, int(props.deviceType), int(vk.swapchain_format()),
+                         output->width, output->height, pixels.size(),
+                         static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(now).count()));
+            break;
+        }
     }
     vk.device_wait_idle();
+    if (capture) {
+        capture->shutdown();
+        if (!code && !output) {
+            err = "window closed before readback";
+            code = 12;
+        }
+    }
     composer.shutdown();
     vk.shutdown();
     surface.destroy();

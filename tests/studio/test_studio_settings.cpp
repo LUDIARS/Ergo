@@ -37,6 +37,17 @@ TEST(StudioSettings, NoArgumentsStartsTheWindowOnTheDefaultPort) {
     EXPECT_EQ(s.bind_host, "127.0.0.1");
 }
 
+TEST(StudioSettings, VulkanCaptureIsOptInAndCannotServeAProject) {
+    EXPECT_FALSE(read({}).capture_launcher);
+    const auto s = read({"--capture-vulkan-rgba"});
+    EXPECT_TRUE(s.error.empty());
+    EXPECT_TRUE(s.capture_launcher);
+    EXPECT_FALSE(read({"--capture-vulkan-rgba", "--headless"}).error.empty());
+    EXPECT_FALSE(read({"--project=profile.json", "--capture-vulkan-rgba"}).error.empty());
+    EXPECT_FALSE(read({"--capture-vulkan-rgba", "--remote-port=5172"}).error.empty());
+    EXPECT_FALSE(read({"--capture-vulkan-rgba"}, {{"ERGO_STUDIO_REMOTE_PORT", "5172"}}).error.empty());
+}
+
 TEST(StudioSettings, HelpInBothSpellings) {
     for (const char* a : {"--help", "-h"}) {
         const auto s = read({a});

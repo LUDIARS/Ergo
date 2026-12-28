@@ -141,6 +141,13 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+#if !defined(ERGO_STUDIO_HAS_SHELL) || defined(ERGO_STUDIO_HAS_TELA_WINDOW)
+    if (settings.capture_launcher) {
+        log_line("error", "Vulkan launcher capture needs the native Pictor shell");
+        return 1;
+    }
+#endif
+
     // ERGO_PLUGIN_DIR plus the packs enabled in the Studio plugin ledger.
     const std::string pack_dirs = plugins::studio::registry_plugin_dirs(
         settings.plugin_dirs, utf8_path(settings.studio.home), settings.studio.request_timeout_ms);
@@ -282,6 +289,7 @@ int main(int argc, char** argv) {
 #elif defined(ERGO_STUDIO_HAS_SHELL)
     if (!settings.headless) {
         shell::WindowConfig wc;
+        wc.capture_launcher = settings.capture_launcher;
         wc.font_path  = settings.font_path;
         wc.shader_dir = settings.shader_dir;
         wc.views      = views.lookup();
