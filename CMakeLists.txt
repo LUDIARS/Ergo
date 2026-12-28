@@ -3215,6 +3215,9 @@ if(ERGO_BUILD_STUDIO AND TARGET ergo_studio_plugins AND TARGET ergo_studio_views
             message(FATAL_ERROR "ergo_studio: glslc not found (install the Vulkan SDK or set ERGO_GLSLC). No silent fallback.")
         endif()
         add_library(ergo_studio_shell STATIC
+            src/live_review_overlay/overlay_capture.cpp
+            src/live_review_overlay/capture_queue.cpp
+            src/live_review_overlay/frame_pixels.cpp
             src/studio/shell/font_atlas.cpp
             src/studio/shell/studio_window.cpp
             src/studio/shell/text_canvas.cpp

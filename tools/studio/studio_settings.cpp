@@ -51,7 +51,9 @@ std::string option_value(int argc, char** argv, int& i, const std::string& arg, 
 std::string read_arguments(int argc, char** argv, StudioSettings& s) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i] ? argv[i] : "";
-        if (a == "--headless") {
+        if (a == "--capture-vulkan-rgba") {
+            s.capture_launcher = true;
+        } else if (a == "--headless") {
             s.headless = true;
         } else if (a == "--help" || a == "-h") {
             s.show_help = true;
@@ -99,6 +101,9 @@ StudioSettings read_settings(const EnvFn& env, const std::filesystem::path& exe_
     if (s.remote_port && *s.remote_port == s.port && s.error.empty()) {
         s.error = "the remote port must differ from PORT (" + std::to_string(s.port) + ")";
     }
+    if (s.capture_launcher && s.error.empty() && (s.headless || s.remote_port || !s.project.empty())) {
+        s.error = "Vulkan launcher capture requires an isolated window without a served project";
+    }
     s.public_hosts  = net::parse_public_hosts(env("ERGO_STUDIO_PUBLIC_HOSTS"));
     s.tailnet_hosts = ingress::parse_tailnet_hosts(env("ERGO_STUDIO_TAILNET_HOSTS"));
     take(env, "ERGO_PLUGIN_DIR", s.plugin_dirs);
@@ -132,6 +137,7 @@ std::string studio_usage() {
            "its \"start the remote dev server\" button starts the web server. Stop it with Ctrl+C (SIGINT).\n"
            "\n"
            "options:\n"
+           "  --capture-vulkan-rgba  write frame.rgba once from the native launcher, then exit\n"
            "  --headless             no window: the web server runs from the start\n"
            "                         (a build without the window is always headless)\n"
            "  --project <path>       serve this workspace profile from the start (with --headless: how a\n"

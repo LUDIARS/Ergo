@@ -199,6 +199,7 @@ bool FrameComposer::run_frame(const FrameContext& frame) {
         vkCmdEndRenderPass(cmd);
     }
 
+    if (final_copy_.fn) final_copy_.fn(cmd, image_idx, frame, final_copy_.user);
     if (vkEndCommandBuffer(cmd) != VK_SUCCESS) {
         last_error_ = RenderBackendError::FrameSubmissionFailed;
         return false;

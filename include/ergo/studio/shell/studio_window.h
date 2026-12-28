@@ -23,6 +23,7 @@ struct WindowConfig {
     /// Runs on the window's thread once per frame (dt in seconds): other
     /// screens that share the UI thread (the browser pages) are pumped here.
     std::function<void(float)> on_frame;
+    bool capture_launcher = false;
 };
 
 /// Opens the window and runs the UI loop. Returns 0 on a normal close, or a

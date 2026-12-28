@@ -21,6 +21,7 @@ using EnvFn = std::function<std::string(const std::string&)>;
 constexpr uint16_t kDefaultPort = 5170;
 
 struct StudioSettings {
+    bool capture_launcher = false;
     std::string bind_host = "127.0.0.1";   ///< ERGO_HOST
     uint16_t    port      = kDefaultPort;  ///< PORT: the local gate (this machine)
     /// --remote-port / ERGO_STUDIO_REMOTE_PORT: the remote gate (the tunnel / tailscale serve target); nullopt = off

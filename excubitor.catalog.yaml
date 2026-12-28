@@ -63,7 +63,7 @@ services:
       type: process
   - code: ergo-studio
     name: Ergo Studio (統合環境アプリ)
-    description: LUDIARS のサービスと連携してゲームを AI と作る Ergo のデスクトップアプリ (C++ ネイティブ)。
+    description: LUDIARS のサービスと連携してゲームを AI と作る Ergo のデスクトップアプリ (C++ ネイティブ)。 ランチャーの試験撮影は隔離した Pictor シェルの --capture-vulkan-rgba で第5フレームを frame.rgba に取得し、FFmpeg で PNG 化する。条件は spec/capture/ergo-studio-vulkan.json を参照。
     tier: local-app
     project_code: Eg
     component: desktop

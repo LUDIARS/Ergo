@@ -106,6 +106,10 @@ public:
                      const FrameContext& frame, void* user),
         void* user);
 
+    /// After the last render pass, before ending the command buffer.
+    void set_final_copy_hook(void (*fn)(VkCommandBuffer, uint32_t, const FrameContext&, void*),
+                             void* user) { final_copy_ = {fn, user}; }
+
     /// present 完了の **直後** に呼ばれる hook。 スクリーンショットの読み出し
     /// (提示済み swapchain image を読む) や、 初回フレーム提示後の遅延 bake の
     /// トリガなど、 「提示後に 1 回やる」処理を積む。 `image_index` は直近に
@@ -180,6 +184,7 @@ private:
     std::vector<RenderPassDesc>      passes_;
     std::vector<FramebufferProvider> fb_providers_;
     std::vector<PrePassHook>         pre_pass_hooks_;
+    PrePassHook                      final_copy_;
     PostPresentHook                  post_present_hook_;
 
     RenderContext* ctx_           = nullptr;
