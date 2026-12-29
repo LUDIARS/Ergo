@@ -30,7 +30,7 @@ main{background:var(--deep);padding-block:16px 28px}
 .lane.voice[aria-pressed=true] svg{color:var(--hot)}
 #roll{position:relative}#head{position:absolute;top:0;bottom:0;left:126px;right:0;pointer-events:none}
 #head b{position:absolute;top:0;bottom:0;width:2px;background:var(--hot)}
-#load{color:var(--soft);margin:12px 0 0}
+#load{color:var(--hot);font-weight:700;margin:0 0 12px}
 section{padding-block:26px}#film{background:#55121f}#tone{background:var(--bg)}
 .line{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}.line.end{justify-content:flex-end;margin-top:18px}
 .big{background:var(--hot);border-color:var(--hot);color:#270610;font-weight:700;padding-inline:26px}

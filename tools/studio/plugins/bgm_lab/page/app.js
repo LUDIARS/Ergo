@@ -17,7 +17,7 @@ const PRESETS = [
   ['ガラス', { brightness_db: 4, partial_db: [0, -6, 3, 6, 4, 3, 0, 0], ring: 1.8, strike: .3, beat_cents: 3 }],
   ['遠くの部屋', { level_db: -7, brightness_db: -7, strike: 0, ring: 2.2, soften_s: .03, wander: 1.6 }]];
 
-let data, engine, ctx, out, scope, timer, frame;
+let data, engine, ctx, hush, out, scope, timer, frame;
 let current = 0, target = -1, playing = false, next = 0, marks = [], filming = false;
 let on = [], waiting = new Set(), solo = null,                 // solo -1: only the trial phrase
    tones = {};
@@ -55,9 +55,10 @@ async function boot() {
   $('who').value = names.has(data.tune) ? data.tune : [...names.keys()][0];
   if (data.opening) film();
   if (data.can_save) $('save').hidden = false;
-  $('load').hidden = true;
   show();
   knobs();
+  tell('');
+  $('play').disabled = $('begin').disabled = $('try').disabled = $('solo').disabled = false;
 }
 function sendTone(name) {
   const t = tones[name] || plain();
@@ -83,13 +84,37 @@ function pump() {
     marks.push({ end: next, song: at, beat: engine.tick() / 960, live: at < data.songs.length ? data.songs[at].parts.map((_, i) => engine.playing(at, i) === 1) : null });
   }
 }
-async function play() {
-  ctx ??= new (window.AudioContext || window.webkitAudioContext)();
-  await ctx.resume();
+// Everything up to resume() has to happen inside the tap itself, or a phone keeps the page silent.
+function wake() {
+  const Context = window.AudioContext || window.webkitAudioContext;
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';   // iPhone: heard also with the ring switch off
+  else if (!hush && /iP(hone|ad|od)/.test(navigator.userAgent)) {          // older iPhones: a silent media element does the same
+    hush = new Audio('data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQgAAACAgICAgICAgA==');
+    hush.loop = true;
+  }
+  hush?.play().catch(() => {});
+  if (ctx && ctx.state !== 'running') { ctx.close().catch(() => {}); ctx = null; }  // one the phone has interrupted never comes back
+  if (!ctx) {
+    ctx = new Context();
+    if (ctx.sampleRate < 22050 || ctx.sampleRate > 192000) { ctx.close(); ctx = new Context({ sampleRate: 48000 }); }
+    const mine = ctx;
+    mine.onstatechange = () => { if (playing && mine === ctx && mine.state !== 'running') mine.resume().catch(() => {}); };
+  }
+  ctx.resume().catch(() => {});
+}
+function tell(text) { $('load').textContent = text; $('load').hidden = !text; }
+function play() {
+  tell('');
+  try { wake(); startSound(); } catch (e) { if (playing) stop(); tell('再生できませんでした: ' + e.message); return; }
+  const mine = ctx, from = ctx.currentTime;
+  setTimeout(() => { if (playing && ctx === mine && ctx.currentTime === from) { stop(); tell('端末が音を出させてくれませんでした。もう一度 ▶ を押してください。'); } }, 1500);
+}
+function startSound() {
   out = ctx.createGain(); scope = ctx.createAnalyser(); scope.fftSize = 2048;
   out.connect(scope); scope.connect(ctx.destination);
   marks = []; next = ctx.currentTime + .08;
-  engine.start(current, mask(), ctx.sampleRate);
+  const failed = engine.start(current, mask(), Math.round(ctx.sampleRate));
+  if (failed) throw new Error(`音源を始められません (${failed}、${ctx.sampleRate} Hz)`);
   if (+$('room').value !== song().room) engine.room(+$('room').value);
   engine.speed($('speed').value / 100);
   Object.keys(tones).forEach(sendTone);
@@ -102,6 +127,7 @@ async function play() {
 function stop() {
   playing = false; filming = false; target = -1;
   clearInterval(timer); cancelAnimationFrame(frame);
+  hush?.pause();
   if (out) { const o = out; o.gain.setTargetAtTime(0, ctx.currentTime, .04); setTimeout(() => o.disconnect(), 400); }
   waiting.clear();
   $('cues').lastElementChild.style.width = 0;
@@ -156,7 +182,7 @@ function go(i) {
 }
 async function begin() {
   const o = data.opening;
-  if (!playing || current !== o.from) { if (playing) stop(); current = o.from; solo = null; show(); await play(); await new Promise(r => setTimeout(r, 4000)); if (!playing) return; }
+  if (!playing || current !== o.from) { if (playing) stop(); current = o.from; solo = null; show(); play(); await new Promise(r => setTimeout(r, 4000)); if (!playing) return; }
   if (engine.change(o.to, openingIndex(), 0, 0, 0, .8)) return;
   target = o.to; filming = true; tabs();
 }
@@ -265,9 +291,10 @@ $('try').onclick = async () => {
   if (solo !== null) unsolo();
   const was = on[current];
   solo = -1;
-  if (!playing) await play();
+  if (!playing) play();
   else song().parts.forEach((_, i) => { if (was.has(i)) push(i, false, 0); });
-  engine.audition(openingIndex() + 1);
+  if (playing) engine.audition(openingIndex() + 1);
+  else solo = null;
   state();
 };
 $('solo').onclick = () => {
@@ -279,9 +306,9 @@ $('solo').onclick = () => {
   song().parts.forEach((_, i) => { if (was.has(i) !== (i === k)) push(i, i === k, 0); });
   state();
 };
-$('play').onclick = () => { if (engine) playing ? stop() : play(); };
+$('play').onclick = () => playing ? stop() : play();
 $('begin').onclick = begin;
 $('room').onchange = () => { if (playing) engine.room(+$('room').value); };
 $('speed').oninput = () => { $('sp').textContent = $('speed').value + '%'; if (playing) engine.speed($('speed').value / 100); };
-boot().catch(e => { $('load').textContent = '始められませんでした: ' + e.message; });
+boot().catch(e => tell('始められませんでした: ' + e.message));
 }
