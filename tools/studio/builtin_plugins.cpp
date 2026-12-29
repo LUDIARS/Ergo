@@ -36,6 +36,7 @@
 #include "plugins/vfx_breed/vfx_breed_plugin.h"
 #include "plugins/vfx_suggest/vfx_suggest_plugin.h"
 #include "plugins/visus/visus_plugin.h"
+#include "plugins/weathering/weathering_plugin.h"
 #include "views/lesson_view.h"
 #if defined(ERGO_STUDIO_HAS_SONUS)
 #include "plugins/sonus/sonus_plugin.h"
@@ -65,6 +66,10 @@ std::vector<host::PluginFactory> builtin_plugins(const StudioSettings& s,
             for (const auto& v : game_variables->vars()) out.push_back({v.name, v.kind, v.meta});
             return out;
         });
+    });
+    // Procedural dirt & rust designer tuning + per-mesh UV rust placement zones (Pictor UBO bridge).
+    f.push_back([cfg = s.studio](const host::LogFn& log) {
+        return p::weathering::make_weathering_plugin(cfg, log);
     });
     // Game workspace operations (services, tuning versions, git), driven by the open project's profile.
     f.push_back([cfg = s.studio, profiles](const host::LogFn& log) {

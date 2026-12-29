@@ -1923,6 +1923,8 @@ if(ERGO_BUILD_STUDIO)
         tools/studio/plugins/lookdev/lookdev_plugin.cpp
         tools/studio/plugins/lookdev/lookdev_post.cpp
         tools/studio/plugins/lookdev/lookdev_store.cpp
+        tools/studio/plugins/weathering/weathering_plugin.cpp
+        tools/studio/plugins/weathering/weathering_store.cpp
         tools/studio/plugins/variable/variable_plugin.cpp
         tools/studio/plugins/variable/variable_registry.cpp
         tools/studio/plugins/visus/visus_plugin.cpp
@@ -2057,6 +2059,7 @@ if(ERGO_BUILD_STUDIO)
             tests/studio/test_studio_play.cpp
             tests/studio/test_studio_profile_source.cpp
             tests/studio/test_studio_tables.cpp
+            tests/studio/test_studio_weathering.cpp
         )
         target_link_libraries(test_studio_plugins PRIVATE ergo_studio_plugins ergo_gtest_main)
         if(TARGET ergo_situation)
