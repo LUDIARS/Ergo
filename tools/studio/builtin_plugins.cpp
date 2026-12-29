@@ -8,6 +8,7 @@
 #include "plugins/git/git_plugin.h"
 #include "plugins/play/play_plugin.h"
 #include "plugins/web/web_plugin.h"
+#include "plugins/bgm_lab/bgm_lab_plugin.h"
 #include "plugins/sfx_lab/sfx_lab_plugin.h"
 #include "lesson_variables.h"
 #include "plugins/lesson/lesson_plugin.h"
@@ -98,6 +99,10 @@ std::vector<host::PluginFactory> builtin_plugins(const StudioSettings& s,
     });
     // The procedural sound effect lab: a browser page that synthesizes and plays (spec/feature/tool/sfx_lab.md).
     f.push_back(&p::sfx_lab::make_sfx_lab_plugin);
+    // The BGM lab: a project's Sonus score music, its transitions and voicing (spec/feature/tool/bgm_lab.md).
+    f.push_back([dir = s.bgm_dir](const host::LogFn& log) {
+        return p::bgm_lab::make_bgm_lab_plugin(dir.empty() ? std::filesystem::path() : utf8_path(dir), log);
+    });
     // Remote play: build, run and stream the profiles' games (spec/feature/tool/play.md).
     f.push_back([profiles](const host::LogFn& log) { return p::play::make_play_plugin(profiles, log); });
     f.push_back(&p::particle::make_particle_plugin);

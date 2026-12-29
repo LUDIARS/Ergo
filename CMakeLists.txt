@@ -1906,6 +1906,7 @@ if(ERGO_BUILD_STUDIO)
         tools/studio/plugins/assets/asset_catalog.cpp
         tools/studio/plugins/assets/assets_plugin.cpp
         tools/studio/plugins/web/web_plugin.cpp
+        tools/studio/plugins/bgm_lab/bgm_lab_plugin.cpp
         tools/studio/plugins/sfx_lab/sfx_lab_plugin.cpp
         tools/studio/plugins/play/play_message.cpp
         tools/studio/plugins/play/play_plugin.cpp
@@ -1952,6 +1953,11 @@ if(ERGO_BUILD_STUDIO)
     ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_dsp_js tools/studio/plugins/sfx_lab/page/dsp.js)
     ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_app_js tools/studio/plugins/sfx_lab/page/app.js)
     ergo_embed_text(ergo_studio_plugins ergo_sfx_lab_lab_css tools/studio/plugins/sfx_lab/page/lab.css)
+    # The BGM lab (spec/feature/tool/bgm_lab.md); engine.js is the Sonus score player as WebAssembly.
+    ergo_embed_text(ergo_studio_plugins ergo_bgm_lab_index_html tools/studio/plugins/bgm_lab/page/index.html)
+    ergo_embed_text(ergo_studio_plugins ergo_bgm_lab_bgm_css tools/studio/plugins/bgm_lab/page/bgm.css)
+    ergo_embed_text(ergo_studio_plugins ergo_bgm_lab_app_js tools/studio/plugins/bgm_lab/page/app.js)
+    ergo_embed_text(ergo_studio_plugins ergo_bgm_lab_engine_js tools/studio/plugins/bgm_lab/page/engine.js)
     target_link_libraries(ergo_studio_plugins PUBLIC ergo_studio_host ergo_studio_platform ergo_studio_project)
     if(TARGET ergo_studio_registry)
         target_sources(ergo_studio_plugins PRIVATE
@@ -2047,6 +2053,7 @@ if(ERGO_BUILD_STUDIO)
             tests/studio/test_studio_game_ops.cpp
             tests/studio/test_studio_web.cpp
             tests/studio/test_studio_sfx_lab.cpp
+            tests/studio/test_studio_bgm_lab.cpp
             tests/studio/test_studio_play.cpp
             tests/studio/test_studio_profile_source.cpp
             tests/studio/test_studio_tables.cpp

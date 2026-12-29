@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BGM 調整室</title>
+<link rel="stylesheet" href="bgm.css">
+</head>
+<body>
+<header class="w"><h1 id="title">BGM 調整室</h1><p>曲を選ぶと、途切れずに次の曲へ移ります。レーンを押すとパートが出入りします。</p></header>
+<nav class="w"><div id="tunes" role="tablist" aria-label="曲"></div></nav>
+<main><div class="w">
+  <div class="bar">
+    <button id="play" aria-label="再生" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path id="glyph" d="M6 3l15 9-15 9z"/></svg></button>
+    <div><h2 id="name"></h2><small id="info"></small></div>
+    <div id="moods" role="group" aria-label="パートの組み合わせ"></div>
+  </div>
+  <p id="load" role="status">音源を読み込んでいます</p>
+  <div id="sec"></div>
+  <div id="roll"><div id="lanes"></div><div id="head"><b></b></div></div>
+</div></main>
+<section id="film" hidden><div class="w">
+  <div class="line"><h2>演出に合わせて移る</h2><button id="begin" class="big" disabled>はじめから</button></div>
+  <p id="filmnote"></p>
+  <div id="cues"><i></i></div>
+</div></section>
+<section id="tone"><div class="w">
+  <div class="line"><h2>音色を調整する</h2><select id="who" aria-label="調整するパート"></select><button id="try" class="big" disabled aria-pressed="false">試し弾き</button><button id="solo" disabled aria-pressed="false">この音だけ聴く</button></div>
+  <canvas id="scope" height="120" aria-label="鳴っている音の波形"></canvas>
+  <div id="presets" role="group" aria-label="音色の見本"></div>
+  <h3>波形（部分音の強さ）</h3>
+  <div id="partials"></div>
+  <div id="knobs"></div>
+  <div class="line end"><span id="said" role="status"></span><button id="reset">もとに戻す</button><button id="copy">調整値をコピー</button><button id="save" hidden>保存</button></div>
+</div></section>
+<footer class="w">
+  <div><label for="when">切り替わる時</label><select id="when"><option value="2">次の小節の頭</option><option value="1">次の拍</option><option value="0">すぐ</option></select></div>
+  <div><label for="way">曲のつなぎ</label><select id="way"><option value="1">つなぎの曲を挟む</option><option value="0">つなぎなし</option></select></div>
+  <div><label for="room">部屋の響き</label><select id="room"><option value="0">響きなし</option><option value="1">スタジオ</option><option value="2">室内楽の部屋</option><option value="3">ホール</option><option value="4">大聖堂</option><option value="5">洞窟</option></select></div>
+  <div><label for="speed">テンポ <span id="sp">100%</span></label><input id="speed" type="range" min="50" max="150" value="100"></div>
+  <p id="notice"></p>
+</footer>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
