@@ -105,6 +105,7 @@ StudioSettings read_settings(const EnvFn& env, const std::filesystem::path& exe_
     take(env, "VISUS_PROJECT_ROOTS", s.visus_roots);
     take(env, "ERGO_UI_LAYOUT_ROOT", s.ui_layout_root);
     take(env, "ERGO_PICTOR_PROFILE_DIR", s.pictor_profile_dir);
+    take(env, "ERGO_BGM_DIR", s.bgm_dir);
     take(env, "ERGO_VFX_BACKEND", s.vfx_backend);
     take(env, "ERGO_VFX_MODEL", s.vfx_model);
     take(env, "CLAUDE_BIN", s.claude_bin);
@@ -171,6 +172,7 @@ std::string studio_usage() {
            "  VISUS_PROJECT_ROOTS      project roots the visus plugin scans (';' separated)\n"
            "  ERGO_UI_LAYOUT_ROOT      file root of the ui_layout plugin (unset = not configured)\n"
            "  ERGO_PICTOR_PROFILE_DIR  Pictor *.profile.json directory (render_pipeline plugin)\n"
+           "  ERGO_BGM_DIR             bgm_lab plugin: folder with the game's songs.json; tones.json is saved there\n"
            "  ERGO_VFX_BACKEND         vfx_suggest / vfx_breed backend (default cli, the only one)\n"
            "  ERGO_VFX_MODEL           model name passed to the claude CLI (default haiku)\n"
            "  CLAUDE_BIN               claude CLI to run (default claude)\n"

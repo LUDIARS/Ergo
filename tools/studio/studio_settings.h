@@ -33,6 +33,7 @@ struct StudioSettings {
     std::string visus_roots;               ///< VISUS_PROJECT_ROOTS
     std::string ui_layout_root;            ///< ERGO_UI_LAYOUT_ROOT
     std::string pictor_profile_dir;        ///< ERGO_PICTOR_PROFILE_DIR
+    std::string bgm_dir;                   ///< ERGO_BGM_DIR
     std::string vfx_backend = "cli";       ///< ERGO_VFX_BACKEND
     std::string vfx_model   = "haiku";     ///< ERGO_VFX_MODEL
     std::string claude_bin  = "claude";    ///< CLAUDE_BIN
