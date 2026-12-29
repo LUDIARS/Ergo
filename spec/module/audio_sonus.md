@@ -88,7 +88,7 @@ CMake の `ERGO_AUDIO_BACKEND` で FMOD / Dummy と差し替える。
   再生待ちの列に積む (どのスレッドからでも)
 - `Engine::update()` — 初期化したスレッドから毎フレーム
 - `sonus::advance_output(periods)` — `Output::Manual` のとき、初期化したスレッドから。`periods` 周期
-  (1 周期 = Sonus のブロック 256 フレーム) を今鳴らす (`snd_advance_output`)。先に `update()` を呼ぶ
+  (1 周期 = Sonus のブロック、既定 256 フレーム) を今鳴らす (`snd_advance_output`)。先に `update()` を呼ぶ
 - `sonus_manual.h` は手動出力のネイティブ連携用。初期化スレッドで `manual_device()` を呼ぶと、借用した Sonus システムと周期、PCM のチャンネル数、サンプルレートが得られる。`advance_output(periods, pcm, capacity_frames)` は呼び出し側のバッファにインターリーブ PCM を書く。容量はフレーム数で指定する
 - `Engine::unload_sound` / `shutdown()`
 - `sonus::resume_web_audio()` (`sonus_web.h`) — ブラウザで、利用者の操作の処理の中から (下の「ブラウザ (Emscripten)」)
@@ -113,7 +113,7 @@ CMake の `ERGO_AUDIO_BACKEND` で FMOD / Dummy と差し替える。
   `Sound::release` と同じ)。中身は `snd_get_user_buffer_released` が 1 になった `update()` で捨てる。
   それまでは `max_loaded_sounds` に数える。
 - **途中の変更**: `Engine` には鳴っている再生の音量・ピッチを変える API が無い (FMOD 版も fire-and-forget)。
-  Sonus の `snd_set_playback_volume` / `snd_set_playback_pitch` は使っていない。足すときはそこにつなぐ。
+  楽器用の API では押鍵ごとの音量を変更できる。
 - **スレッド**: `snd_create` を呼んだスレッドが Sonus の所有スレッドになる。`update()` / `shutdown()` /
   `advance_output()` を別のスレッドから呼ぶと、ログに出して何もしない (Sonus の `SND_ERR_WRONG_THREAD` を
   起こさない)。`play()` / `load_sound()` / `unload_sound()` はどのスレッドからでもよい (Sonus への記録は
@@ -123,6 +123,54 @@ CMake の `ERGO_AUDIO_BACKEND` で FMOD / Dummy と差し替える。
 - **終了**: `shutdown()` で `snd_destroy` (音を止め、ゲームのメモリを参照しなくなる) → 波形を捨てる。
 - **配備**: Sonus は静的ライブラリで、OS の音声ライブラリはシステムのもの。`ergo_audio_stage_runtime()` は
   Dummy と同じく何もしない (`ERGO_AUDIO_BACKEND` プロパティは `sonus`)。
+
+### 楽器の発音と音楽時間
+
+`ERGO_AUDIO_BACKEND_SONUS` の構成では `ergo/audio/sonus_instrument.h` が使える。
+`initialize()` したスレッドで呼ぶ。初期化前、別スレッド、終了後の操作は無効。
+`Options::block_frames` は 64 / 128 / 256 (既定) / 512 / 1024。短い周期では描画に使える時間も短くなる。
+入力を受けたらその場で `update()` してコマンドを渡す。通常のフレームごとの更新も続ける。
+
+```cpp
+// 初期化後に mono float の単音を一度だけ読み込む。ここでは A4 が原音。
+using namespace ergo::audio;
+const auto sample = load_sound_pcm(pcm.data(), pcm.size(), 48000);
+const auto note = sonus::note_on(sample, 69, key, velocity, volume);
+update();
+// 対応するキーを離したとき
+if (note) sonus::note_off(note);
+update();
+```
+
+- `note_on(sample, root, key, velocity, volume, when)` は既存の WAV / PCM バッファを
+  `snd_play_user_buffer_ex` で再生する。音高比は `2^((key-root)/12)`、初期ゲインは
+  `volume * velocity / 127`。root・key は 0..127、velocity は 1..127、volume は 0..1。
+  MIDI の velocity 0 はホストで該当する押鍵の解放に変換する。音程が Sonus の比率の範囲を超えるときは
+  無効なハンドルを返す。鍵ごとに原音を用意するか、近い原音を選ぶ。
+  事前に合成済みの PCM は Sonus の static user buffer を共有する。リアルタイム合成の
+  コールバック専用の `SND_SYNTH_LOW_LATENCY` はこの再生経路には設定しない。
+- 同音を重ねる場合も押鍵ごとに `NoteHandle` を保持する。`note_off(note, fade_seconds, when)` は
+  `snd_stop` (既定 5 ms)、`set_note_gain(note, gain)` は `snd_set_playback_volume` (velocity 込みの絶対値 0..1)。
+  発音の成功は記録を受け付けたことを表す。音声スレッドでの発音は後になる。波形は末尾で自然に終わる。
+  `on_end` の後とエンジンの再初期化後は古いハンドルを使えない。
+- `when` の省略時は即時。`start_transport(bpm, beats_per_bar, beat_unit)` で楽器共通の
+  トランスポートを 1 本作る (拍子の既定は 4/4)。`When::grid(16)` なら Sonus の
+  `SND_WHEN_GRID` で 16 分音符に揃い、予約中の `set_tempo(bpm)` にも追従する。
+  グリッド上で受理されるとその時点で鳴る場合がある。トランスポートがなければグリッド指定を拒否する。
+  `stop_transport()` は未発音のグリッド予約を取り消す。発音中の音と絶対時刻の予約は個別に解放する。
+- `timing()` は最後の更新で得た描画サンプル時刻・Hz・Sonus の推定出力遅延を返す。
+  `musical` が真なら小節・拍・tick も有効。各項目は 0 起点、四分音符は 960 tick。
+  `When::at(sample)` はその端末内の `SND_WHEN_CLOCK_SAMPLE` であり、後の BPM 変更では動かない。
+- 合奏・観客には共通時計上の可聴目標時刻を配る。ホストで時計差を補正し、直近の更新時点から
+  目標までのミリ秒を `timing().sample_after_ms(delay_ms)` に渡す。出力遅延を引いた予約先が得られる。
+  未初期化・すでに遅い・範囲外なら空。通信の揺れと更新間隔を見込んで前もって予約する。
+  時刻配信・ドリフト補正・遅着時の扱いはホスト側で決める。
+- 落下表示と判定には同じ目標サンプルを使う。`timing().until_ms(target)` は聞こえるまでの推定残り時間で、
+  過ぎると負になる。ホストは更新時刻にこの値を足して `ergo::timing_judge::judge` の目標に使い、
+  実入力には同じ時計上のイベント時刻から入力遅延の補正値を引いた値を渡す。
+  出力遅延は先読み込み。ブラウザや実機の全経路を測った値ではない。
+- テスト音はメモリ内の定数波形と 440 Hz の合成信号。楽曲・収録素材は同梱しない。
+  ホストで音源の出典・権利者・許諾範囲 (改変・配布・配信) を管理する。
 
 ### Sonus に対応が無く、決められた失敗を返す機能
 
@@ -190,6 +238,12 @@ Emscripten のビルドでは Sonus の既定の出力が Web Audio になるの
   生成物の検査は `examples/sonus_web_audio/verify_web_build.mjs` (契約 C-22)。
 
 ## テスト
+
+`tests/audio/test_sonus_instrument.cpp` は手動出力の PCM を検査する。発音時刻、音高、velocity、
+同音の独立した消音、ゲイン、予約の取消し、テンポ変更、時計の換算、無効な入力と古いハンドルを扱う。
+Studio と Sonus バックエンドを一緒に組み込んだネイティブの `test_studio_sonus` では
+`tests/audio/test_sonus_instrument_link.cpp` が実際にライブリンクを接続し、押鍵と解放で
+プロファイラの発音数が 0 → 1 → 0 に変わることを確かめる。
 
 `tests/audio/test_ergo_audio_sonus.cpp` (`ERGO_AUDIO_BACKEND=sonus` の構成でだけ登録)。外のファイル・
 デバイスに頼らない: WAV はテストが一時ディレクトリに作り、出力は `Output::Manual` (テストが周期を進めるので、

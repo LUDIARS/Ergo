@@ -30,6 +30,8 @@ struct Options {
     /// Sonus releases it), 1..4096. A load beyond it fails and is logged. Plays of a sound
     /// are not limited by it (Sonus plays one buffer any number of times at once).
     uint32_t max_loaded_sounds    = 256;
+    /// Sonus block_size. A smaller period reduces queuing time and the CPU budget per block.
+    uint32_t block_frames = 256; ///< 64, 128, 256, 512 or 1024
 };
 
 /// Set before Engine::initialize(). Returns false (and logs why) when the engine is

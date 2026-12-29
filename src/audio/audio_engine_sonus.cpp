@@ -20,20 +20,18 @@
 /// Threads: initialize / update / shutdown on the owner (main) thread, as the
 /// header says for update(); load_sound / unload_sound / play from any thread.
 
-#include "ergo/audio/sonus_manual.h"
 #include "ergo/audio/audio_engine.h"
+#include "ergo/audio/sonus_manual.h"
 #include "ergo/audio/sonus_options.h"
-
+#include "snd/sonus.h"
+#include "sonus/instrument.h"
 #include "sonus/log_text.h"
 #include "sonus/result_text.h"
 #include "sonus/sound_buffers.h"
 #include "wav_pcm.h"
 
-#include <cstdint>
-
-#include "snd/sonus.h"
-
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <memory>
@@ -62,6 +60,7 @@ struct PendingPlay {
 struct Shared {
     std::mutex      mtx;
     sonus::Stats    stats;
+    sonus_detail::InstrumentState instrument;
     snd_system*     manual_sys = nullptr;   // the system while it runs Output::Manual
     std::thread::id owner;
     uint32_t        block_size = 0, channels = 0, sample_rate = 0, render_ahead_frames = 0;
@@ -92,6 +91,13 @@ const char* output_name(sonus::Output o) {
 }
 
 } // namespace
+
+sonus_detail::InstrumentState* sonus_detail::owner_instrument() {
+    Shared& sh = shared();
+    std::lock_guard<std::mutex> lk(sh.mtx);
+    if (!sh.instrument.sys || sh.owner != std::this_thread::get_id()) return nullptr;
+    return &sh.instrument;
+}
 
 struct Engine::Impl {
     std::mutex mtx;   // guards everything below
@@ -176,6 +182,7 @@ bool Engine::initialize() {
     snd_config cfg;
     snd_config_init(&cfg);
     cfg.output_kind      = output_kind(opt.output);   // Sonus' own devices (D-102); output.device stays NULL
+    cfg.block_size = opt.block_frames;
     cfg.max_user_buffers = opt.max_loaded_sounds;
     cfg.max_pitch_ratio  = SND_MAX_PITCH_RATIO;       // the widest pitch range Sonus resamples
     cfg.livelink.enabled = opt.live_link ? 1u : 0u;
@@ -207,6 +214,8 @@ bool Engine::initialize() {
         std::lock_guard<std::mutex> slk(sh.mtx);
         sh.manual_sys             = opt.output == sonus::Output::Manual ? impl_->sys : nullptr;
         sh.owner                  = impl_->owner;
+        sh.instrument = {
+            impl_->sys, impl_->buffers.get(), cfg.sample_rate, sh.instrument.session + 1, {}};
         sh.block_size             = cfg.block_size;
         sh.sample_rate            = cfg.sample_rate;
         sh.render_ahead_frames    = (1u + cfg.render_ahead_blocks) * cfg.block_size;
@@ -235,6 +244,7 @@ void Engine::shutdown() {
         Shared& sh = shared();
         std::lock_guard<std::mutex> slk(sh.mtx);
         sh.manual_sys = nullptr;   // advance_output() no longer reaches the system
+        sh.instrument = {nullptr, nullptr, 0, sh.instrument.session, {}};
     }
     snd_destroy(impl_->sys);   // stops audio; Sonus references no game memory after this
     impl_->sys = nullptr;

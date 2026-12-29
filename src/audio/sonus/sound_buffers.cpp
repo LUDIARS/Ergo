@@ -62,14 +62,25 @@ bool SoundBuffers::play(uint32_t id, float volume, float pitch, std::string& err
                      "[audio:sonus] pitch %.2f of a %u Hz sound exceeds Sonus' resampling limit (ratio %.0f); clamped\n",
                      static_cast<double>(pitch), static_cast<unsigned>(pcm.sample_rate), static_cast<double>(max_ratio_));
     }
-    const snd_playback_handle h =
-        snd_play_user_buffer_ex(sys_, it->second->handle, SND_ID_NONE, volume, p, snd_emitter_handle{0}, nullptr);
-    if (h.value == SND_HANDLE_INVALID_VALUE) {
+    if (!start(*it->second, volume, p, nullptr)) {
         error = "no free Sonus playback slot";
         return false;
     }
-    plays_.insert(h.value);
     return true;
+}
+
+uint64_t SoundBuffers::play_note(uint32_t id, float volume, float pitch, const snd_when& when) {
+    const auto it = live_.find(id);
+    if (it == live_.end() || pitch < kMinPitch || pitch > kMaxPitch) return 0;
+    if (pitch * it->second->pcm->sample_rate / internal_rate_ > max_ratio_) return 0;
+    return start(*it->second, volume, pitch, &when);
+}
+
+uint64_t SoundBuffers::start(const Buffer& b, float volume, float pitch, const snd_when* when) {
+    const auto h = snd_play_user_buffer_ex(sys_, b.handle, SND_ID_NONE, volume, pitch,
+                                           snd_emitter_handle{0}, when);
+    if (h.value != SND_HANDLE_INVALID_VALUE) plays_.insert(h.value);
+    return h.value;
 }
 
 void SoundBuffers::ended(snd_playback_handle playback) { plays_.erase(playback.value); }
