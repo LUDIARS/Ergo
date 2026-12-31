@@ -69,6 +69,22 @@ TEST(StudioVariable, EngineCloseDropsItsVarsAndActors) {
     EXPECT_EQ(field(p.snapshot(), "clients")->as_number(), 1.0);
 }
 
+// Sent when a parent actor is destroyed before its children.
+TEST(StudioVariable, RegisteringAKnownActorAgainMovesIt) {
+    variable::VariablePlugin p;
+    Client engine = open(p, 1);
+    engine.h.on_text(R"({"op":"hello","role":"engine","app":"game"})");
+    engine.h.on_text(R"({"op":"actor_register","handle":5,"parent":0,"name":"World"})");
+    engine.h.on_text(R"({"op":"actor_register","handle":6,"parent":5,"name":"Car"})");
+    engine.h.on_text(R"({"op":"actor_register","handle":6,"parent":0,"name":"Car"})");
+    engine.h.on_text(R"({"op":"actor_unregister","handle":5})");
+
+    const auto actors = p.actors();
+    ASSERT_EQ(actors.size(), 1u);
+    EXPECT_EQ(actors[0].handle, 6);
+    EXPECT_EQ(actors[0].parent, 0);
+}
+
 TEST(StudioVariable, IgnoresUnknownRolesAndGarbage) {
     variable::VariablePlugin p;
     Client c = open(p, 1);
