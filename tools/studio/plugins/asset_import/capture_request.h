@@ -32,10 +32,13 @@ struct CaptureRequest {
     // captures keep the painted texture (face off by default).
     std::optional<FaceFeatureMode> face_mode;
     std::optional<FaceFeaturePreset> face_preset;
+    // Glasses cheat on/off (?glasses=1|0). Only applies with the SDF
+    // face on; specifying it counts as specifying the shot like face.
+    std::optional<bool> glasses_correction;
     bool pose_specified() const {
         return !pose_preset.empty() || azimuth_deg || elevation_deg || fov_deg || pose_amount
             || display_mode.has_value() || face_mode.has_value()
-            || face_preset.has_value();
+            || face_preset.has_value() || glasses_correction.has_value();
     }
 };
 

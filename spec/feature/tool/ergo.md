@@ -379,6 +379,18 @@ GLB は Pictor を介さず直接読む（`plugins/asset_import/glb_preview.{h,c
 （`fillModeNonSolid` 不要）、単体時は薄い面塗りの上に線を引いて輪郭線パスを
 止める。ポーズ変形は全モードに適用される。
 
+顔フィーチャの手続き描画（`plugins/asset_import/face_feature.{h,cpp}`）は既定 OFF で、
+窓では `F`（フラグメント SDF）／`T`（+テセレーション変位、不可環境では
+フラグメントへフォールバック）、撮影 API では `?face=1|2|0` と
+`?facepreset=generic|banko|suihime` で指定する。顔テクスチャの目・鼻・口を
+肌色へ戻し、眼球中心まわりの楕円開口 SDF 等で描き直す。補正量は顔を Y 軸
+36 分割した正面 18 セクタ分を左右対称前提の 9 キー（yaw 0〜80°、10°刻み）で
+持ち補間する（近側の目は伸びるため狭め、遠側は広げて鼻寄せし横顔でフェード、
+口は部分 1/cos 補正）。眼鏡（材質名 `glasses`/`lens`）は同じセクタ表で
+耳付近の鉛直軸まわりにカメラ側へ回転＋幅スケール＋前押しして SDF の目に
+追従させる（正面では恒等、顔 OFF では無効）。窓では `G`、撮影 API では
+`?glasses=1|0` で単独に切れる。
+
 数式ワイヤーフレームは Figmentum の Eigenloft による数式近似
 （`plugins/asset_import/formula_wireframe.{h,cpp}`、Pictor/GLFW 非依存の
 純粋ロジック）。パーツ（ドロー）ごとに水平スライス（既定 dy=3mm 実寸、

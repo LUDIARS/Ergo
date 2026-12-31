@@ -102,6 +102,7 @@ struct PreviewWindow::State {
         if (request.display_mode) camera.display_mode = *request.display_mode;
         if (request.face_mode) camera.face_mode = *request.face_mode;
         if (request.face_preset) camera.face_preset = *request.face_preset;
+        if (request.glasses_correction) camera.glasses_correction = *request.glasses_correction;
         camera.weights = pose_weights_for(camera.azimuth_deg, camera.elevation_deg);
         tweening = false;
         dirty = true;
@@ -167,6 +168,8 @@ struct PreviewWindow::State {
             } else if (key == GLFW_KEY_F) {
                 self->camera.face_mode = self->camera.face_mode == FaceFeatureMode::Off
                     ? FaceFeatureMode::Fragment : FaceFeatureMode::Off;
+            } else if (key == GLFW_KEY_G) {
+                self->camera.glasses_correction = !self->camera.glasses_correction;
             } else if (key == GLFW_KEY_T) {
                 self->camera.face_mode =
                     self->camera.face_mode == FaceFeatureMode::Tessellated
@@ -182,11 +185,12 @@ struct PreviewWindow::State {
     void update_title() {
         char buffer[384];
         std::snprintf(buffer, sizeof(buffer),
-                      "Ergo Studio — Visus | %s | %s | 表示 %s (W) | %s (F/T) | 方位 %.0f° 仰角 %.0f° FOV %.0f° 変形 %.2f%s",
+                      "Ergo Studio — Visus | %s | %s | 表示 %s (W) | %s (F/T) 眼鏡%s (G) | 方位 %.0f° 仰角 %.0f° FOV %.0f° 変形 %.2f%s",
                       model_name.c_str(),
                       pose_name(camera.weights, camera.enabled, camera.amount),
                       preview_display_mode_name(camera.display_mode),
                       face_feature_mode_name(camera.face_mode),
+                      camera.glasses_correction ? "追従" : "固定",
                       camera.azimuth_deg, camera.elevation_deg, camera.fov_deg,
                       camera.amount, camera.enabled ? "" : " (OFF)");
         if (title != buffer) {
@@ -247,7 +251,8 @@ bool PreviewWindow::request(CaptureRequest request) {
                queued.pose_amount == request.pose_amount &&
                queued.display_mode == request.display_mode &&
                queued.face_mode == request.face_mode &&
-               queued.face_preset == request.face_preset;
+               queued.face_preset == request.face_preset &&
+               queued.glasses_correction == request.glasses_correction;
     });
     if (duplicate != state_->pending.end()) return true;
     if (state_->pending.size() >= 32) return false;
@@ -303,7 +308,10 @@ void PreviewWindow::pump(const fs::path& project_root) {
                     const auto frame = make_preview_frame(
                         shot, state.mesh_radius, 1.0f, state.elapsed(),
                         !request->pose_specified(), 900.0f, state.mesh.model_height,
-                        shot.face_preset.value_or(state.mesh.face_preset));
+                        shot.face_preset.value_or(state.mesh.face_preset),
+                        {state.mesh.glasses_pivot[0], state.mesh.glasses_pivot[1],
+                         state.mesh.glasses_pivot[2]},
+                        state.mesh.has_glasses);
                     const auto png = state.window->renderer->draw(
                         state.mesh, state.mesh_revision, frame, true);
                     FolderAssetCatalog catalog(catalog_root);
@@ -316,7 +324,10 @@ void PreviewWindow::pump(const fs::path& project_root) {
             const auto frame = make_preview_frame(
                 state.camera, state.mesh_radius, 1.0f, state.elapsed(), false,
                 900.0f, state.mesh.model_height,
-                state.camera.face_preset.value_or(state.mesh.face_preset));
+                state.camera.face_preset.value_or(state.mesh.face_preset),
+                {state.mesh.glasses_pivot[0], state.mesh.glasses_pivot[1],
+                 state.mesh.glasses_pivot[2]},
+                state.mesh.has_glasses);
             state.window->renderer->draw(state.mesh, state.mesh_revision, frame, false);
             state.update_title();
             state.dirty = false;

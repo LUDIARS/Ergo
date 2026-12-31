@@ -42,6 +42,8 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 face_col2;
     vec4 face_col3;
     vec4 face_col4;
+    vec4 glasses0; // rot deg, scale x, shift x, push z (face_feature.h)
+    vec4 glasses1; // pivot xyz, enabled flag
 } frame;
 
 layout(push_constant) uniform Material {

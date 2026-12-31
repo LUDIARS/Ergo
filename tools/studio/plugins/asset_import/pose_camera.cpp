@@ -281,7 +281,9 @@ std::array<float, 3> preview_light_direction(float azimuth_deg) {
 
 PreviewFrame make_preview_frame(const PoseCameraState& state, float radius, float aspect,
                                float time_seconds, bool neutral, float viewport_height_px,
-                               float model_height, FaceFeaturePreset face_preset) {
+                               float model_height, FaceFeaturePreset face_preset,
+                               const std::array<float, 3>& glasses_pivot,
+                               bool has_glasses) {
     const PoseFrame pose = make_pose_frame(state, radius, aspect, time_seconds, neutral);
     PreviewFrame frame;
     frame.mvp = pose.mvp;
@@ -331,6 +333,15 @@ PreviewFrame make_preview_frame(const PoseCameraState& state, float radius, floa
     frame.face_col2 = {fp.lash[0], fp.lash[1], fp.lash[2], 0.0f};
     frame.face_col3 = {fp.mouth[0], fp.mouth[1], fp.mouth[2], 0.0f};
     frame.face_col4 = {fp.nose[0], fp.nose[1], fp.nose[2], 0.0f};
+    // Glasses cheat: only with the SDF face (the painted texture needs
+    // no shift -- the glasses already match the painted eyes) and only
+    // when the scene actually has glasses materials.
+    const bool glasses_on = state.face_mode != FaceFeatureMode::Off
+                         && state.glasses_correction && has_glasses;
+    frame.glasses0 = {corr.glasses_rot_deg, corr.glasses_scale_x,
+                      corr.glasses_shift_x, corr.glasses_push_z};
+    frame.glasses1 = {glasses_pivot[0], glasses_pivot[1], glasses_pivot[2],
+                      glasses_on ? 1.0f : 0.0f};
     return frame;
 }
 

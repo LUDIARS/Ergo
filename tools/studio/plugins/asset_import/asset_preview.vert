@@ -52,6 +52,8 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 face_col2;
     vec4 face_col3;
     vec4 face_col4;
+    vec4 glasses0; // rot deg, scale x, shift x, push z (face_feature.h)
+    vec4 glasses1; // pivot xyz, enabled flag
 } frame;
 
 layout(push_constant) uniform Material {
@@ -60,7 +62,7 @@ layout(push_constant) uniform Material {
     vec4 line;   // rgb linear, a: line width scale (lw)
     vec4 params; // bias, rim, outline pass flag, has texture flag
     vec4 flags;  // flat, crystal, double sided, transparent
-    vec4 face_flags; // x: face material (unused here; fragment/tessellation)
+    vec4 face_flags; // x: face material, y: glasses material
 } material;
 
 float band(float h, float centre, float width) {
@@ -141,10 +143,35 @@ vec3 rotate_y(vec3 v, float angle) {
     return v;
 }
 
+// Glasses cheat (face_feature.h glasses_transform): scale x about the
+// pivot, rotate around the vertical axis through the pivot toward the
+// camera, translate. Applied in model space before the pose deformation
+// so the head twist carries the glasses with the head. Identity at
+// yaw 0; frame.glasses1.w is 0 unless the SDF face is on.
+vec3 glasses_deform(vec3 p) {
+    float rad = radians(frame.glasses0.x);
+    float c = cos(rad), s = sin(rad);
+    vec3 pivot = frame.glasses1.xyz;
+    float x = (p.x - pivot.x) * frame.glasses0.y;
+    float z = p.z - pivot.z;
+    p.x = pivot.x + x * c + z * s + frame.glasses0.z;
+    p.z = pivot.z - x * s + z * c + frame.glasses0.w;
+    return p;
+}
+
 void main() {
     float twist;
-    vec3 p = pose_deform(position, twist);
-    vNormal = normalize(rotate_y(normal, twist));
+    vec3 pos = position;
+    vec3 nrm = normal;
+    vec3 oln = outlineNormal;
+    if (material.face_flags.y > 0.5 && frame.glasses1.w > 0.5) {
+        pos = glasses_deform(pos);
+        float rad = radians(frame.glasses0.x);
+        nrm = rotate_y(nrm, rad);
+        oln = rotate_y(oln, rad);
+    }
+    vec3 p = pose_deform(pos, twist);
+    vNormal = normalize(rotate_y(nrm, twist));
     vColor = color;
     vUv = uv;
     // Barycentric corner for the wireframe modes. Draws are non-indexed
@@ -168,7 +195,7 @@ void main() {
         float k = max(1.0, frame.misc.x / 900.0);
         float w = min(1.75 * k * material.line.a * px,
                       0.0022 * material.line.a / frame.misc.z);
-        vec3 n = normalize(rotate_y(outlineNormal, twist));
+        vec3 n = normalize(rotate_y(oln, twist));
         p += n * w;
         // Reference pushes the outline slightly away from the camera.
         p -= normalize(frame.camera.xyz - p) * w * 0.12;

@@ -85,6 +85,10 @@ const char* face_feature_mode_id(FaceFeatureMode mode);
 const char* face_feature_mode_name(FaceFeatureMode mode);  // Japanese, title/logs
 // ?facepreset=generic|banko|suihime; empty/unrecognised = not specified.
 std::optional<FaceFeaturePreset> parse_face_feature_preset(const char* text);
+// ?glasses=1|on / ?glasses=0|off: the glasses cheat (below) on its own.
+// It only ever applies while the SDF face is on -- with the painted
+// texture the glasses already sit where the model put them.
+std::optional<bool> parse_glasses_correction(const char* text);
 // Resolve Auto-style selection: a file-name hint containing "banko" or
 // "suihime" picks that preset, anything else Generic.
 FaceFeaturePreset face_preset_for_hint(const char* model_hint);
@@ -137,6 +141,20 @@ struct FaceSector {
     float mouth_shift;      // mouth centre shift toward the camera
     float mouth_alpha;      // profile: small and faded
     float iris_parallax;    // iris slide toward the camera (UV)
+    // Glasses cheat, same sector keys: the SDF eyes move (far eye toward
+    // the nose, near eye narrowed), so unshifted glasses drift off the
+    // eyes as yaw grows -- measured on Banko v5, lens centre vs SDF eye
+    // centre is -29.5px (far) / -21.5px (near) at yaw 40, 512px face
+    // close-up, i.e. both lenses sit screen-left of the eyes. Rotating
+    // the glasses around a vertical axis near the ear line (pivot from
+    // the glasses bounds, preview_scene.h) toward the camera carries
+    // the whole frame to the camera side, brings the far lens forward
+    // off the cheek and keeps the temple ends near the ears; a slight
+    // x-scale counters the lens separation the rotation opens up, and a
+    // small forward push stops the bridge sinking into the nose.
+    float glasses_rot_deg;  // cheat rotation toward the camera (deg)
+    float glasses_scale_x;  // frame width scale about the pivot
+    float glasses_push;     // forward (+Z) push, normalized model units
 };
 
 // The 9 half-table keys, yaw 0..80. Exposed for tests / CPU mirror.
@@ -160,9 +178,30 @@ struct FaceCorrection {
     float mouth_shift = 0;        // signed UV u
     float mouth_alpha = 1;
     float iris_parallax = 0;      // signed UV u, applied to both irises
+    // Glasses cheat (signed for the camera side; identity at yaw 0 and
+    // faded out with the rest of the feature set toward the back).
+    float glasses_rot_deg = 0;    // + turns the frame toward +X
+    float glasses_scale_x = 1;
+    float glasses_shift_x = 0;    // signed, normalized model units
+    float glasses_push_z = 0;     // normalized model units, +Z forward
 };
 
 FaceCorrection face_correction(float yaw_deg);
+
+// CPU mirror of the vertex-shader glasses transform (asset_preview.vert):
+// scale x about the pivot, rotate around the vertical axis through the
+// pivot (positive rot turns the frame front toward +X, the camera side
+// at +yaw), then translate. Point/pivot are normalized model space.
+// Identity when the correction is (yaw 0 / faded out), so the glasses
+// sit exactly where the model put them from the front.
+std::array<float, 3> glasses_transform(const std::array<float, 3>& point,
+                                       const std::array<float, 3>& pivot,
+                                       const FaceCorrection& correction);
+// Direction version for normals / outline normals (rotation only; the
+// x-scale is close enough to 1 that ignoring it beats renormalizing a
+// sheared normal, and the shader does the same).
+std::array<float, 3> glasses_rotate_direction(const std::array<float, 3>& dir,
+                                              const FaceCorrection& correction);
 
 // --- SDF primitives (identical formulas in asset_preview.frag) ------------
 // Approximate signed distance to an axis-aligned ellipse (Inigo Quilez's

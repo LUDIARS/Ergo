@@ -89,6 +89,16 @@ std::optional<FaceFeaturePreset> parse_face_feature_preset(const char* text) {
     return std::nullopt;
 }
 
+std::optional<bool> parse_glasses_correction(const char* text) {
+    if (text_equal(text, "0") || text_equal(text, "off")
+        || text_equal(text, "false"))
+        return false;
+    if (text_equal(text, "1") || text_equal(text, "on")
+        || text_equal(text, "true"))
+        return true;
+    return std::nullopt;
+}
+
 FaceFeaturePreset face_preset_for_hint(const char* model_hint) {
     if (contains_ci(model_hint, "banko")) return FaceFeaturePreset::Banko;
     if (contains_ci(model_hint, "suihime")) return FaceFeaturePreset::Suihime;
@@ -140,17 +150,27 @@ const std::array<FaceSector, 9>& face_sectors() {
     // (1/cos)^0.5 partial compensation capped at 1.55. Width scales act
     // about the eye centre, as in the measured prototype; the shifts
     // carry the inner-corner placement. yaw 0 is the identity.
+    // Glasses columns (rot deg / scale x / push in normalized units,
+    // ~0.0019 = 3mm on Banko): fitted so the projected lens centres
+    // track the SDF eye centres (512px face close-up, lens-eye dx
+    // far/near: yaw30 -26.5/-16.0 -> -5.1/+2.9, yaw50 -29.5/-26.3 ->
+    // -9.4/+5.3, yaw70 -22.2/-30.3 -> -15.5/+4.4; the far lens keeps a
+    // small residual because the far eye itself is fading out there)
+    // and checked visually against stronger rotation (16deg at yaw30
+    // over-turns the frame) and pure sideways translation (temples
+    // leave the ears). Rotation is capped: past yaw 60 the profile
+    // reads better with the frame mostly side-on.
     static const std::array<FaceSector, 9> sectors{{
-        // yaw  farW  nearW farSh  nearSh  farA  noseA noseSh noseLen mouthW mouthSh mouthA parallax
-        { 0.0f, 1.00f, 1.00f, 0.000f,  0.000f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 0.000f, 1.00f, 0.000f},
-        {10.0f, 1.05f, 0.88f, 0.008f,  0.000f, 1.00f, 1.00f, 0.001f, 1.1f, 1.00f, 0.002f, 1.00f, 0.003f},
-        {20.0f, 1.20f, 0.78f, 0.022f,  0.000f, 1.00f, 0.95f, 0.002f, 1.2f, 1.03f, 0.004f, 1.00f, 0.006f},
-        {30.0f, 1.35f, 0.74f, 0.038f, -0.004f, 1.00f, 0.85f, 0.003f, 1.4f, 1.08f, 0.006f, 1.00f, 0.009f},
-        {40.0f, 1.45f, 0.68f, 0.055f, -0.006f, 1.00f, 0.70f, 0.004f, 1.6f, 1.15f, 0.008f, 1.00f, 0.011f},
-        {50.0f, 1.40f, 0.66f, 0.070f, -0.008f, 0.95f, 0.50f, 0.005f, 1.8f, 1.25f, 0.010f, 1.00f, 0.013f},
-        {60.0f, 1.25f, 0.64f, 0.078f, -0.010f, 0.75f, 0.35f, 0.006f, 2.0f, 1.45f, 0.012f, 0.95f, 0.014f},
-        {70.0f, 1.10f, 0.62f, 0.075f, -0.010f, 0.40f, 0.20f, 0.006f, 2.0f, 1.65f, 0.014f, 0.85f, 0.015f},
-        {80.0f, 1.00f, 0.60f, 0.080f, -0.010f, 0.12f, 0.10f, 0.006f, 2.0f, 1.55f, 0.016f, 0.75f, 0.015f},
+        // yaw  farW  nearW farSh  nearSh  farA  noseA noseSh noseLen mouthW mouthSh mouthA parallax gRot  gScale gPush
+        { 0.0f, 1.00f, 1.00f, 0.000f,  0.000f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 0.000f, 1.00f, 0.000f,  0.0f, 1.00f, 0.0000f},
+        {10.0f, 1.05f, 0.88f, 0.008f,  0.000f, 1.00f, 1.00f, 0.001f, 1.1f, 1.00f, 0.002f, 1.00f, 0.003f,  2.5f, 0.97f, 0.0003f},
+        {20.0f, 1.20f, 0.78f, 0.022f,  0.000f, 1.00f, 0.95f, 0.002f, 1.2f, 1.03f, 0.004f, 1.00f, 0.006f,  5.0f, 0.94f, 0.0006f},
+        {30.0f, 1.35f, 0.74f, 0.038f, -0.004f, 1.00f, 0.85f, 0.003f, 1.4f, 1.08f, 0.006f, 1.00f, 0.009f,  7.5f, 0.92f, 0.0009f},
+        {40.0f, 1.45f, 0.68f, 0.055f, -0.006f, 1.00f, 0.70f, 0.004f, 1.6f, 1.15f, 0.008f, 1.00f, 0.011f, 10.0f, 0.91f, 0.0013f},
+        {50.0f, 1.40f, 0.66f, 0.070f, -0.008f, 0.95f, 0.50f, 0.005f, 1.8f, 1.25f, 0.010f, 1.00f, 0.013f, 12.0f, 0.91f, 0.0016f},
+        {60.0f, 1.25f, 0.64f, 0.078f, -0.010f, 0.75f, 0.35f, 0.006f, 2.0f, 1.45f, 0.012f, 0.95f, 0.014f, 13.5f, 0.91f, 0.0019f},
+        {70.0f, 1.10f, 0.62f, 0.075f, -0.010f, 0.40f, 0.20f, 0.006f, 2.0f, 1.65f, 0.014f, 0.85f, 0.015f, 15.0f, 0.91f, 0.0019f},
+        {80.0f, 1.00f, 0.60f, 0.080f, -0.010f, 0.12f, 0.10f, 0.006f, 2.0f, 1.55f, 0.016f, 0.75f, 0.015f, 17.0f, 0.92f, 0.0019f},
     }};
     return sectors;
 }
@@ -195,7 +215,34 @@ FaceCorrection face_correction(float yaw_deg) {
     out.mouth_shift = sign * lerp(a.mouth_shift, b.mouth_shift);
     out.mouth_alpha = lerp(a.mouth_alpha, b.mouth_alpha);
     out.iris_parallax = sign * lerp(a.iris_parallax, b.iris_parallax);
+    // Glasses cheat: rotation/shift sign with the camera side, scale and
+    // push are magnitudes. All of it fades with the feature set so the
+    // back of the head keeps the modelled glasses position.
+    out.glasses_rot_deg = sign * lerp(a.glasses_rot_deg, b.glasses_rot_deg) * out.fade;
+    out.glasses_scale_x = 1.0f + (lerp(a.glasses_scale_x, b.glasses_scale_x) - 1.0f) * out.fade;
+    out.glasses_shift_x = 0.0f;  // rotation about the ear pivot carries
+                                 // the frame sideways; no extra shift
+    out.glasses_push_z = lerp(a.glasses_push, b.glasses_push) * out.fade;
     return out;
+}
+
+std::array<float, 3> glasses_transform(const std::array<float, 3>& point,
+                                       const std::array<float, 3>& pivot,
+                                       const FaceCorrection& c) {
+    const float rad = c.glasses_rot_deg * 3.14159265f / 180.0f;
+    const float cs = std::cos(rad), sn = std::sin(rad);
+    const float x = (point[0] - pivot[0]) * c.glasses_scale_x;
+    const float z = point[2] - pivot[2];
+    return {pivot[0] + x * cs + z * sn + c.glasses_shift_x,
+            point[1],
+            pivot[2] - x * sn + z * cs + c.glasses_push_z};
+}
+
+std::array<float, 3> glasses_rotate_direction(const std::array<float, 3>& dir,
+                                              const FaceCorrection& c) {
+    const float rad = c.glasses_rot_deg * 3.14159265f / 180.0f;
+    const float cs = std::cos(rad), sn = std::sin(rad);
+    return {dir[0] * cs + dir[2] * sn, dir[1], -dir[0] * sn + dir[2] * cs};
 }
 
 float sd_ellipse(float px, float py, float rx, float ry) {

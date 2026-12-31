@@ -129,7 +129,7 @@ TEST(GlbPreview, NormalizationMaterialsAndDrawOrder) {
         ",\"_OUTLINE\":" + std::to_string(out_a) +
         "},\"indices\":" + std::to_string(idx_a) + ",\"material\":0}]}],"
         "\"materials\":["
-        "{\"extras\":{\"base\":\"#FF8000\",\"shade\":\"#808080\",\"line\":\"#00FF00\","
+        "{\"name\":\"glasses\",\"extras\":{\"base\":\"#FF8000\",\"shade\":\"#808080\",\"line\":\"#00FF00\","
         "\"bias\":0.3,\"rim\":0.5,\"lw\":0.8}},"
         "{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.5,0.25,0.125,0.5]},"
         "\"alphaMode\":\"BLEND\"}],"
@@ -181,6 +181,11 @@ TEST(GlbPreview, NormalizationMaterialsAndDrawOrder) {
     EXPECT_NEAR(extras.line_width, 0.8f, 1e-5f);
     EXPECT_NEAR(extras.alpha, 1.0f, 1e-5f);
     EXPECT_EQ(extras.texture, -1);
+    // Glasses material by name; pivot from its normalized bounds
+    // (x -0.25..0.25, y 0..1, z all -0.125).
+    EXPECT_TRUE(extras.glasses);
+    EXPECT_TRUE(scene.has_glasses);
+    expect_vec3(scene.glasses_pivot, 0.0f, 0.5f, -0.125f);
 
     const PreviewMaterial& plain = scene.materials[1];
     expect_vec3(plain.base, 0.5f, 0.25f, 0.125f);   // baseColorFactor as-is

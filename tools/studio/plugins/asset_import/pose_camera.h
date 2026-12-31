@@ -92,6 +92,10 @@ struct PoseCameraState {
     FaceFeatureMode face_mode = FaceFeatureMode::Off;
     // Preset override; nullopt = the scene's guessed preset.
     std::optional<FaceFeaturePreset> face_preset;
+    // Glasses cheat (face_feature.h): shift/rotate the glasses frame
+    // with yaw so it stays on the SDF eyes. On by default, but only
+    // ever applies while face_mode is on. G key / ?glasses=0|1.
+    bool glasses_correction = true;
     PoseWeights weights{};     // smoothed weights actually sent to the GPU
 };
 
@@ -174,8 +178,11 @@ struct PreviewFrame {
     std::array<float, 4> face_col2{}; // lash rgb
     std::array<float, 4> face_col3{}; // mouth rgb
     std::array<float, 4> face_col4{}; // nose rgb
+    // Glasses cheat (face_feature.h), appended like the face block.
+    std::array<float, 4> glasses0{};  // rot deg (signed), scale x, shift x, push z
+    std::array<float, 4> glasses1{};  // pivot xyz (normalized), enabled flag
 };
-static_assert(sizeof(PreviewFrame) == 352, "std140 frame block layout");
+static_assert(sizeof(PreviewFrame) == 384, "std140 frame block layout");
 
 // Light direction for a camera azimuth, matching banko.js: base direction
 // (.40, .62, .95) normalized, rotated around Y with the camera so the light
@@ -183,11 +190,15 @@ static_assert(sizeof(PreviewFrame) == 352, "std140 frame block layout");
 std::array<float, 3> preview_light_direction(float azimuth_deg);
 
 // `face_preset` is the resolved preset (state override or the scene's
-// guess); it only matters when state.face_mode is not Off.
+// guess); it only matters when state.face_mode is not Off. The glasses
+// pivot/has_glasses come from the scene (preview_scene.h); the cheat is
+// enabled only with the SDF face on and state.glasses_correction set.
 PreviewFrame make_preview_frame(const PoseCameraState& state, float radius, float aspect,
                                float time_seconds, bool neutral, float viewport_height_px,
                                float model_height,
-                               FaceFeaturePreset face_preset = FaceFeaturePreset::Generic);
+                               FaceFeaturePreset face_preset = FaceFeaturePreset::Generic,
+                               const std::array<float, 3>& glasses_pivot = {0, 0.89f, 0},
+                               bool has_glasses = false);
 
 // CPU mirror of the vertex-shader deformation, in normalized model space.
 std::array<float, 3> pose_deform_cpu(const std::array<float, 3>& point,

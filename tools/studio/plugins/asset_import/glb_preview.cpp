@@ -894,6 +894,10 @@ class Loader {
             const JsonValue* tex_name = extras ? field(*extras, "tex") : nullptr;
             out.face = (mat_name && mat_name->is_string() && mat_name->s == "face")
                     || (tex_name && tex_name->is_string() && tex_name->s == "face");
+            // Glasses frame/lens: moved by the yaw cheat that keeps them
+            // on the SDF eyes (face_feature.h). Name-based like the face.
+            out.glasses = mat_name && mat_name->is_string()
+                       && (mat_name->s == "glasses" || mat_name->s == "lens");
             const JsonValue* alpha_mode = field(material, "alphaMode");
             const bool blend = alpha_mode && alpha_mode->is_string() && alpha_mode->s == "BLEND";
             // alphaMode MASK (cutout) is treated as opaque; alphaTest is not
@@ -1265,6 +1269,31 @@ class Loader {
             unit(vertex.outline, vertex.normal);
         }
         scene.radius = radius;
+        // Glasses cheat pivot from the glasses/lens bounds (see
+        // preview_scene.h): centre x/y, z 18% from the temple-end back
+        // toward the frame front, i.e. near the ear line.
+        float glo[3] = {1e30f, 1e30f, 1e30f}, ghi[3] = {-1e30f, -1e30f, -1e30f};
+        bool any_glasses = false;
+        for (const PreviewDraw& draw : scene.draws) {
+            if (draw.material < 0
+                || draw.material >= static_cast<int>(scene.materials.size())
+                || !scene.materials[static_cast<std::size_t>(draw.material)].glasses)
+                continue;
+            any_glasses = true;
+            for (uint32_t i = draw.first; i < draw.first + draw.count; ++i) {
+                const PreviewVertex& vertex = scene.vertices[i];
+                for (int k = 0; k < 3; ++k) {
+                    glo[k] = std::min(glo[k], vertex.position[k]);
+                    ghi[k] = std::max(ghi[k], vertex.position[k]);
+                }
+            }
+        }
+        scene.has_glasses = any_glasses;
+        if (any_glasses) {
+            scene.glasses_pivot[0] = (glo[0] + ghi[0]) * 0.5f;
+            scene.glasses_pivot[1] = (glo[1] + ghi[1]) * 0.5f;
+            scene.glasses_pivot[2] = glo[2] + (ghi[2] - glo[2]) * 0.18f;
+        }
     }
 };
 

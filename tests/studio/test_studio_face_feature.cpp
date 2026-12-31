@@ -229,5 +229,89 @@ TEST(FaceFeature, FrameCarriesCorrection) {
     EXPECT_FLOAT_EQ(off.face0[0], 0.0f);
 }
 
+TEST(FaceFeature, GlassesCheatSectorValues) {
+    // Front is identity: glasses sit where the model put them.
+    const auto front = face_correction(0.0f);
+    EXPECT_FLOAT_EQ(front.glasses_rot_deg, 0.0f);
+    EXPECT_FLOAT_EQ(front.glasses_scale_x, 1.0f);
+    EXPECT_FLOAT_EQ(front.glasses_shift_x, 0.0f);
+    EXPECT_FLOAT_EQ(front.glasses_push_z, 0.0f);
+    // Measured keys: rotation grows with yaw and is capped in profile,
+    // width scale narrows slightly, push stays a few mm (normalized).
+    EXPECT_NEAR(face_correction(30.0f).glasses_rot_deg, 7.5f, 1e-6f);
+    EXPECT_NEAR(face_correction(50.0f).glasses_rot_deg, 12.0f, 1e-6f);
+    EXPECT_NEAR(face_correction(80.0f).glasses_rot_deg, 17.0f, 1e-6f);
+    EXPECT_NEAR(face_correction(45.0f).glasses_rot_deg, 11.0f, 1e-6f);
+    EXPECT_NEAR(face_correction(50.0f).glasses_scale_x, 0.91f, 1e-6f);
+    EXPECT_GT(face_correction(50.0f).glasses_push_z, 0.0f);
+    EXPECT_LT(face_correction(80.0f).glasses_push_z, 0.003f);
+    // Mirrored for negative yaw; faded out toward the back.
+    EXPECT_FLOAT_EQ(face_correction(-50.0f).glasses_rot_deg,
+                    -face_correction(50.0f).glasses_rot_deg);
+    EXPECT_FLOAT_EQ(face_correction(-50.0f).glasses_scale_x,
+                    face_correction(50.0f).glasses_scale_x);
+    EXPECT_NEAR(face_correction(180.0f).glasses_rot_deg, 0.0f, 1e-6f);
+    EXPECT_NEAR(face_correction(180.0f).glasses_scale_x, 1.0f, 1e-6f);
+}
+
+TEST(FaceFeature, GlassesTransformMovesFrameToCameraSide) {
+    // Pivot near the ear line, frame front ahead of it (Banko-like,
+    // normalized): at +yaw the front centre must move toward +X (the
+    // camera side, where the SDF eyes shifted) and the far lens
+    // forward, while the temple ends stay near the pivot depth.
+    const std::array<float, 3> pivot{0.0f, 0.89f, 0.0f};
+    const auto c = face_correction(50.0f);
+    const auto front = glasses_transform({0.0f, 0.89f, 0.066f}, pivot, c);
+    EXPECT_GT(front[0], 0.010f);           // carried to the camera side
+    EXPECT_GT(front[2], 0.060f);           // still in front of the face
+    const auto far_lens = glasses_transform({-0.030f, 0.89f, 0.066f}, pivot, c);
+    const auto near_lens = glasses_transform({0.030f, 0.89f, 0.066f}, pivot, c);
+    EXPECT_GT(far_lens[2], near_lens[2]);  // far lens comes forward
+    const auto temple = glasses_transform({0.057f, 0.89f, -0.016f}, pivot, c);
+    EXPECT_LT(std::abs(temple[2] - (-0.016f)), 0.020f);
+    // Identity at yaw 0, exact.
+    const std::array<float, 3> p{0.03f, 0.89f, 0.066f};
+    EXPECT_EQ(glasses_transform(p, pivot, face_correction(0.0f)), p);
+    // Direction rotation preserves length and turns toward +X.
+    const auto dir = glasses_rotate_direction({0.0f, 0.0f, 1.0f}, c);
+    EXPECT_GT(dir[0], 0.0f);
+    EXPECT_NEAR(std::sqrt(dir[0] * dir[0] + dir[2] * dir[2]), 1.0f, 1e-6f);
+    // Query parsing.
+    EXPECT_EQ(parse_glasses_correction("1"), true);
+    EXPECT_EQ(parse_glasses_correction("on"), true);
+    EXPECT_EQ(parse_glasses_correction("0"), false);
+    EXPECT_EQ(parse_glasses_correction("off"), false);
+    EXPECT_EQ(parse_glasses_correction(""), std::nullopt);
+    EXPECT_EQ(parse_glasses_correction(nullptr), std::nullopt);
+}
+
+TEST(FaceFeature, GlassesFrameEnabledOnlyWithFace) {
+    PoseCameraState state;
+    state.azimuth_deg = 50.0f;
+    state.enabled = false;
+    const std::array<float, 3> pivot{0.0f, 0.89f, 0.0f};
+    // Face off: glasses stay modelled even though the toggle is on.
+    auto frame = make_preview_frame(state, 0.6f, 1.0f, 0.0f, false, 900.0f,
+                                    1.6f, FaceFeaturePreset::Banko, pivot, true);
+    EXPECT_FLOAT_EQ(frame.glasses1[3], 0.0f);
+    // Face on + glasses present: enabled, sector values carried.
+    state.face_mode = FaceFeatureMode::Fragment;
+    frame = make_preview_frame(state, 0.6f, 1.0f, 0.0f, false, 900.0f, 1.6f,
+                               FaceFeaturePreset::Banko, pivot, true);
+    EXPECT_FLOAT_EQ(frame.glasses1[3], 1.0f);
+    EXPECT_NEAR(frame.glasses0[0], 12.0f, 1e-4f);
+    EXPECT_NEAR(frame.glasses0[1], 0.91f, 1e-6f);
+    EXPECT_FLOAT_EQ(frame.glasses1[1], 0.89f);
+    // Toggle off, or no glasses materials: disabled.
+    state.glasses_correction = false;
+    frame = make_preview_frame(state, 0.6f, 1.0f, 0.0f, false, 900.0f, 1.6f,
+                               FaceFeaturePreset::Banko, pivot, true);
+    EXPECT_FLOAT_EQ(frame.glasses1[3], 0.0f);
+    state.glasses_correction = true;
+    frame = make_preview_frame(state, 0.6f, 1.0f, 0.0f, false, 900.0f, 1.6f,
+                               FaceFeaturePreset::Banko, pivot, false);
+    EXPECT_FLOAT_EQ(frame.glasses1[3], 0.0f);
+}
+
 } // namespace
 } // namespace ergo::studio::plugins::asset_import

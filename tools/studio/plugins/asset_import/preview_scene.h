@@ -46,6 +46,9 @@ struct PreviewMaterial {
     int texture = -1;            // PreviewScene::textures index, -1 = none
     bool face = false;           // face material (name/extras.tex == "face"):
                                  // procedural SDF features apply (face_feature.h)
+    bool glasses = false;        // glasses frame/lens material (name
+                                 // "glasses"/"lens"): the yaw cheat in
+                                 // face_feature.h moves these vertices
 };
 
 struct PreviewTexture {
@@ -70,6 +73,13 @@ struct PreviewScene {
     // Face-feature preset guessed from the model file name (preview_mesh.cpp);
     // Generic when unknown. Capture ?facepreset= overrides it.
     FaceFeaturePreset face_preset = FaceFeaturePreset::Generic;
+    // Glasses cheat pivot (normalized space): centre x/y of the glasses
+    // bounds, z near the ear line (18% from the temple-end back of the
+    // bounds toward the frame front -- rotating there swings the frame
+    // to the camera side while the temple ends stay by the ears).
+    // has_glasses is false when no glasses/lens material was found.
+    bool has_glasses = false;
+    float glasses_pivot[3] = {0, 0.89f, 0};
     float model_height = 1;  // metres before normalization (outline width)
     float radius = 0.6f;     // bounding radius around (0, 0.5, 0), normalized
 };
