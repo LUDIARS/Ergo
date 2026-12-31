@@ -128,6 +128,13 @@ const FaceFeatureParams& face_feature_params(FaceFeaturePreset preset) {
         p.eye_half_h = 0.055f;    // round, tall opening (Mj distributed Banko)
         p.iris_radius_u = 0.042f; // iris ~half the opening width, sclera
                                   // visible both sides (Mj Banko)
+        // Eyeliner fitted to Banko only: thicker lash band and a
+        // straighter (flatter-topped) upper lid line, tsurime tilt
+        // kept. Suihime/generic keep the header defaults.
+        p.eye_top_power = 2.8f;
+        p.lash_scale = 1.45f;
+        p.lash_root_alpha = 1.0f;
+        p.lash_tip_drop = 0.32f;
         p.skin[0] = 0.9823f; p.skin[1] = 0.8228f; p.skin[2] = 0.7231f;   // #FDEADD
         // Iris/lash colours sampled from the Mj distributed Banko
         // (Stilus assets/majutsu/keisei/neutral.png): deep ruby iris,
@@ -356,7 +363,9 @@ constexpr float kAa = 0.0015f;  // SDF antialiasing band, UV units
 // toward the outer corner by kEyeTilt v per half width (0.013, so the
 // outer corner is 0.026 v above the inner, about a 10-degree tilt in
 // UV; the earlier 0.004 read as round/droopy against the Mj reference)
-// and the top half is barely compressed (x1.05). Everything inside
+// and the top half is barely compressed (x1.05); the Banko preset
+// also raises the top half to a superellipse (eye_top_power 2.8) so
+// the eyeliner top edge reads straighter. Everything inside
 // the eye (iris, pupil, highlights, lid shadow, tear line, lash
 // gates) is evaluated in the same sheared frame via eye_tilt_offset()
 // so the contents follow the tilt instead of staying level inside a
@@ -365,10 +374,29 @@ constexpr float kEyeTilt = 0.013f;
 float eye_tilt_offset(float qx, float rx, float side) {
     return kEyeTilt * std::clamp(side * qx / rx, -1.3f, 1.3f);
 }
-float sd_eye_opening(float qx, float qy, float rx, float ry, float side) {
+float sd_eye_opening(float qx, float qy, float rx, float ry, float side,
+                     float top_power = 2.0f) {
     float y = qy + eye_tilt_offset(qx, rx, side);
     y *= y < 0.0f ? 1.05f : 0.98f;
-    return sd_ellipse(qx, y, rx, ry);
+    if (y >= 0.0f || top_power == 2.0f) return sd_ellipse(qx, y, rx, ry);
+    // Superellipse top half (|x/rx|^p + |y/ry|^p = 1, p > 2): the top
+    // edge stays near its peak across the middle and drops sharply at
+    // the corners, so the eyeliner reads straighter than an ellipse
+    // arc. Distance is f / |grad f|, exact on the boundary.
+    const float a = std::abs(qx) / rx, b = std::abs(y) / ry;
+    const float f = std::pow(a, top_power) + std::pow(b, top_power) - 1.0f;
+    const float gx = top_power * std::pow(a, top_power - 1.0f) / rx;
+    const float gy = top_power * std::pow(b, top_power - 1.0f) / ry;
+    const float grad = std::sqrt(gx * gx + gy * gy);
+    if (grad <= 1e-9f) return -ry;
+    return f / grad;
+}
+// Height of the opening's top edge at |x| = t * rx, as a fraction of
+// ry (before the 1.05 top compression): the wing segment endpoints
+// ride this so the flick continues the eyeliner line.
+float eye_top_edge(float t, float top_power) {
+    return std::pow(std::max(1.0f - std::pow(t, top_power), 0.0f),
+                    1.0f / top_power);
 }
 
 // Segment with radius tapering r0 -> r1 (lash wing flick). t_out, when
@@ -447,13 +475,13 @@ std::array<float, 3> face_feature_shade(float u, float v,
         // tilt (outer corner up, inner corner down).
         const float tilt = eye_tilt_offset(qx, e.rx, side);
         const float qy_w = qy + tilt;
-        const float d_open = sd_eye_opening(qx, qy, e.rx, e.ry, side);
+        const float d_open = sd_eye_opening(qx, qy, e.rx, e.ry, side, p.eye_top_power);
         const float inside = smoothstep(kAa, -kAa, d_open);
         // Faint crease arc above the opening, fading at the corners.
         {
             const float d_crease = std::abs(sd_eye_opening(
                                        qx, qy + 0.003f, e.rx * 0.90f,
-                                       e.ry * 1.20f, side))
+                                       e.ry * 1.20f, side, p.eye_top_power))
                                  - 0.0011f;
             const float crease = smoothstep(kAa, -kAa, d_crease)
                                * smoothstep(0.0f, -0.016f, qy_w)
@@ -574,25 +602,32 @@ std::array<float, 3> face_feature_shade(float u, float v,
         // the tips, and fading along the wing, so skin and sclera
         // show through instead of a solid black band.
         const float corner_t = std::clamp(side * qx / e.rx, -1.0f, 1.0f);
-        const float lash_t = 0.003f
+        const float lash_t = (0.003f
                            + 0.004f * smoothstep(-0.9f, 0.7f, corner_t)
-                           + 0.003f * clamp01(-qy_w / e.ry);
+                           + 0.003f * clamp01(-qy_w / e.ry)) * p.lash_scale;
         const float upper = smoothstep(0.002f, -0.001f, d_open)
                           * smoothstep(-lash_t - 0.003f, -lash_t + 0.002f, d_open)
                           * smoothstep(0.010f, -0.012f, qy_w);
         const float lash_depth = clamp01(-d_open / std::max(lash_t, 1e-4f));
         const float upper_alpha = upper
-            * (0.97f - 0.37f * smoothstep(0.30f, 1.0f, lash_depth))
+            * (p.lash_root_alpha
+               - p.lash_tip_drop * smoothstep(0.30f, 1.0f, lash_depth))
             * (0.78f + 0.22f * smoothstep(-1.0f, 0.4f, corner_t));
         float wing_t = 0.0f;
+        // Wing endpoints ride the (possibly straightened) top edge so
+        // the flick continues the eyeliner line; root radius scales
+        // with the lash band, the tip stays fine and translucent.
+        const float wing_y0 = eye_top_edge(0.72f, p.eye_top_power) / 1.05f
+                            + 0.04f;
         const float d_wing = sd_tapered_segment(
             u, v, e.cx + side * e.rx * 0.72f,
-            e.cy - e.ry * 0.70f - kEyeTilt * 0.72f,
+            e.cy - e.ry * wing_y0 - kEyeTilt * 0.72f,
             e.cx + side * e.rx * 1.02f,
-            e.cy - e.ry * 0.88f - kEyeTilt * 1.02f, 0.0045f, 0.0008f,
-            &wing_t);
+            e.cy - e.ry * (wing_y0 + 0.18f) - kEyeTilt * 1.02f,
+            0.0045f * p.lash_scale, 0.0008f, &wing_t);
         const float wing_alpha = smoothstep(kAa, -kAa, d_wing)
-            * (0.95f - 0.60f * smoothstep(0.25f, 1.0f, wing_t));
+            * ((p.lash_root_alpha - 0.02f)
+               - 0.60f * smoothstep(0.25f, 1.0f, wing_t));
         col = over(col, p.lash, std::max(upper_alpha, wing_alpha) * alpha);
     }
 
@@ -625,7 +660,8 @@ float face_displacement(float u, float v, const FaceFeatureParams& p,
     for (int i = 0; i < 2; ++i) {
         const EyeGeom e = eye_geom(i, p, c);
         const float side = i == 0 ? -1.0f : 1.0f;
-        const float d_open = sd_eye_opening(u - e.cx, v - e.cy, e.rx, e.ry, side);
+        const float d_open = sd_eye_opening(u - e.cx, v - e.cy, e.rx, e.ry, side,
+                                            p.eye_top_power);
         // Eyelid bulge ring around the opening; slight recess over the iris.
         const float ring = std::exp(-(d_open / 0.012f) * (d_open / 0.012f));
         h += 0.0016f * ring * c.eye_alpha[i];

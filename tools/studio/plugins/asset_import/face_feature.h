@@ -110,6 +110,21 @@ struct FaceFeatureParams {
     float eye_half_w = 0.082f;     // opening ellipse radii (UV)
     float eye_half_h = 0.057f;
     float iris_radius_u = 0.034f;  // iris ellipse x radius; y is *1.25
+    // Upper-lid (eyeliner) shape, per preset so a model's line can be
+    // tuned without touching the others: eye_top_power is the
+    // superellipse exponent of the opening's top half (2 = ellipse;
+    // higher flattens the top edge toward a straighter line, corners
+    // dropping more sharply). lash_scale multiplies the upper-lash
+    // band thickness and wing root radius; lash_root_alpha /
+    // lash_tip_drop grade the lash alpha root -> tip (translucency at
+    // the tips is kept by the drop). Defaults are the shared look;
+    // only the Banko preset overrides them (thicker, straighter
+    // eyeliner fitted to Banko, user judgement 2026-12-31; Suihime
+    // keeps the defaults unchanged).
+    float eye_top_power = 2.0f;
+    float lash_scale = 1.0f;
+    float lash_root_alpha = 0.97f;
+    float lash_tip_drop = 0.37f;
     float nose_v = 0.752f;         // nose point/line centre (measured box)
     float mouth_center_v = 0.850f;
     float mouth_half_w = 0.048f;

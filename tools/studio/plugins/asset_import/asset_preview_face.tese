@@ -44,6 +44,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 face_col4;
     vec4 glasses0; // rot deg, scale x, shift x, push z (face_feature.h)
     vec4 glasses1; // pivot xyz, enabled flag
+    vec4 face_eye; // eye top power, lash scale, lash root alpha, tip drop
 } frame;
 
 layout(push_constant) uniform Material {
@@ -135,7 +136,15 @@ float eye_tilt_offset(float qx, float rx, float side) {
 float sd_eye_opening(vec2 q, vec2 r, float side) {
     float y = q.y + eye_tilt_offset(q.x, r.x, side);
     y *= y < 0.0 ? 1.05 : 0.98;
-    return sd_ellipse(vec2(q.x, y), r);
+    float p = frame.face_eye.x;
+    if (y >= 0.0 || p == 2.0) return sd_ellipse(vec2(q.x, y), r);
+    // Superellipse top half, mirrors face_feature.cpp.
+    float a = abs(q.x) / r.x, b = abs(y) / r.y;
+    float f = pow(a, p) + pow(b, p) - 1.0;
+    float grad = length(vec2(p * pow(a, p - 1.0) / r.x,
+                             p * pow(b, p - 1.0) / r.y));
+    if (grad <= 1e-9) return -r.y;
+    return f / grad;
 }
 
 float sd_mouth_arc(vec2 p, float half_w, float depth) {

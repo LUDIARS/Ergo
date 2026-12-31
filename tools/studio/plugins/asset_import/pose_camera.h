@@ -172,7 +172,7 @@ struct PreviewFrame {
     std::array<float, 4> face3{};     // nose length, mouth width, mouth shift, mouth alpha
     std::array<float, 4> face_uv0{};  // eye offset u, eye centre v, eye half w, eye half h
     std::array<float, 4> face_uv1{};  // iris radius u, nose v, mouth centre v, mouth half w
-    std::array<float, 4> face_uv2{};  // mouth depth, displacement scale, 0, 0
+    std::array<float, 4> face_uv2{};  // mouth depth, displacement scale, compact amount, compact eye y
     std::array<float, 4> face_col0{}; // iris top rgb (linear)
     std::array<float, 4> face_col1{}; // iris bottom rgb
     std::array<float, 4> face_col2{}; // lash rgb
@@ -181,8 +181,12 @@ struct PreviewFrame {
     // Glasses cheat (face_feature.h), appended like the face block.
     std::array<float, 4> glasses0{};  // rot deg (signed), scale x, shift x, push z
     std::array<float, 4> glasses1{};  // pivot xyz (normalized), enabled flag
+    // Eyeliner shape (face_feature.h FaceFeatureParams): eye top
+    // superellipse power, lash band scale, lash root alpha, lash tip
+    // alpha drop. Appended; prefix-declaring shaders keep working.
+    std::array<float, 4> face_eye{};
 };
-static_assert(sizeof(PreviewFrame) == 384, "std140 frame block layout");
+static_assert(sizeof(PreviewFrame) == 400, "std140 frame block layout");
 
 // Light direction for a camera azimuth, matching banko.js: base direction
 // (.40, .62, .95) normalized, rotated around Y with the camera so the light

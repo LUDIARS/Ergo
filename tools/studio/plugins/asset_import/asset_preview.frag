@@ -40,6 +40,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 face_col4; // nose rgb
     vec4 glasses0; // rot deg, scale x, shift x, push z (face_feature.h)
     vec4 glasses1; // pivot xyz, enabled flag
+    vec4 face_eye; // eye top power, lash scale, lash root alpha, tip drop
 } frame;
 layout(set = 0, binding = 1) uniform sampler2D uMap;
 
@@ -97,7 +98,20 @@ float eye_tilt_offset(float qx, float rx, float side) {
 float sd_eye_opening(vec2 q, vec2 r, float side) {
     float y = q.y + eye_tilt_offset(q.x, r.x, side);
     y *= y < 0.0 ? 1.05 : 0.98;
-    return sd_ellipse(vec2(q.x, y), r);
+    float p = frame.face_eye.x;
+    if (y >= 0.0 || p == 2.0) return sd_ellipse(vec2(q.x, y), r);
+    // Superellipse top half (Banko preset p=2.8): flatter, straighter
+    // eyeliner top edge. Distance f / |grad f|, exact on the boundary.
+    float a = abs(q.x) / r.x, b = abs(y) / r.y;
+    float f = pow(a, p) + pow(b, p) - 1.0;
+    float grad = length(vec2(p * pow(a, p - 1.0) / r.x,
+                             p * pow(b, p - 1.0) / r.y));
+    if (grad <= 1e-9) return -r.y;
+    return f / grad;
+}
+float eye_top_edge(float t) {
+    float p = frame.face_eye.x;
+    return pow(max(1.0 - pow(t, p), 0.0), 1.0 / p);
 }
 
 // t_out receives the position along the segment so the lash wing
@@ -270,23 +284,29 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
         // Upper lash alpha graded root -> tip and along the wing, so
         // skin/sclera show through the tips (painted translucency).
         float corner_t = clamp(side * q.x / e.z, -1.0, 1.0);
-        float lash_t = 0.003 + 0.004 * smoothstep(-0.9, 0.7, corner_t)
-                     + 0.003 * clamp(-qy_w / e.w, 0.0, 1.0);
+        float lash_t = (0.003 + 0.004 * smoothstep(-0.9, 0.7, corner_t)
+                     + 0.003 * clamp(-qy_w / e.w, 0.0, 1.0))
+                     * frame.face_eye.y;
         float upper = (1.0 - smoothstep(-0.001, 0.002, d_open))
                     * smoothstep(-lash_t - 0.003, -lash_t + 0.002, d_open)
                     * (1.0 - smoothstep(-0.012, 0.010, qy_w));
         float lash_depth = clamp(-d_open / max(lash_t, 1e-4), 0.0, 1.0);
         float upper_alpha = upper
-            * (0.97 - 0.37 * smoothstep(0.30, 1.0, lash_depth))
+            * (frame.face_eye.z
+               - frame.face_eye.w * smoothstep(0.30, 1.0, lash_depth))
             * (0.78 + 0.22 * smoothstep(-1.0, 0.4, corner_t));
         float wing_t;
+        float wing_y0 = eye_top_edge(0.72) / 1.05 + 0.04;
         float d_wing = sd_tapered_segment(
-            uv, vec2(e.x + side * e.z * 0.72, e.y - e.w * 0.70 - EYE_TILT * 0.72),
-            vec2(e.x + side * e.z * 1.02, e.y - e.w * 0.88 - EYE_TILT * 1.02),
-            0.0045, 0.0008,
+            uv, vec2(e.x + side * e.z * 0.72,
+                     e.y - e.w * wing_y0 - EYE_TILT * 0.72),
+            vec2(e.x + side * e.z * 1.02,
+                 e.y - e.w * (wing_y0 + 0.18) - EYE_TILT * 1.02),
+            0.0045 * frame.face_eye.y, 0.0008,
             wing_t);
         float wing_alpha = (1.0 - smoothstep(-AA, AA, d_wing))
-            * (0.95 - 0.60 * smoothstep(0.25, 1.0, wing_t));
+            * ((frame.face_eye.z - 0.02)
+               - 0.60 * smoothstep(0.25, 1.0, wing_t));
         col = mix(col, frame.face_col2.rgb,
                   max(upper_alpha, wing_alpha) * alpha);
     }

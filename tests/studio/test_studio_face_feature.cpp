@@ -225,6 +225,67 @@ TEST(FaceFeature, EyeTouchGradientAndSpacing) {
     EXPECT_NEAR(inner_corner[0], skin[0], 0.08f);
 }
 
+TEST(FaceFeature, BankoEyelinerThickerAndStraighter) {
+    // Eyeliner fitted to Banko only (user judgement): thicker lash
+    // band, straighter upper lid line, tsurime tilt kept. Suihime and
+    // generic keep the shared defaults unchanged.
+    const auto& p = face_feature_params(FaceFeaturePreset::Banko);
+    EXPECT_FLOAT_EQ(p.eye_top_power, 2.8f);
+    EXPECT_FLOAT_EQ(p.lash_scale, 1.45f);
+    EXPECT_FLOAT_EQ(p.lash_root_alpha, 1.0f);
+    EXPECT_FLOAT_EQ(p.lash_tip_drop, 0.32f);
+    for (const auto preset :
+         {FaceFeaturePreset::Suihime, FaceFeaturePreset::Generic}) {
+        const auto& q = face_feature_params(preset);
+        EXPECT_FLOAT_EQ(q.eye_top_power, 2.0f);
+        EXPECT_FLOAT_EQ(q.lash_scale, 1.0f);
+        EXPECT_FLOAT_EQ(q.lash_root_alpha, 0.97f);
+        EXPECT_FLOAT_EQ(q.lash_tip_drop, 0.37f);
+    }
+    const std::array<float, 3> skin{p.skin[0], p.skin[1], p.skin[2]};
+    const auto c = face_correction(0.0f);
+    const float eye_u = 0.5f + p.eye_offset_u;
+    // Straighter top edge: at half width the superellipse top sits
+    // higher than the ellipse arc, so a probe just under the Banko
+    // line is lash-dark where the ellipse version is already skin.
+    FaceFeatureParams ellipse = p;
+    ellipse.eye_top_power = 2.0f;
+    const float probe_u = eye_u + p.eye_half_w * 0.5f;
+    const float probe_v = p.eye_center_v - 0.054f;
+    const auto straight = face_feature_shade(probe_u, probe_v, skin, skin, p, c);
+    const auto arc = face_feature_shade(probe_u, probe_v, skin, skin, ellipse, c);
+    EXPECT_LT(straight[0], 0.25f);
+    EXPECT_GT(arc[0], straight[0] + 0.3f);
+    // Thicker band: deeper inside the opening on the inner sclera the
+    // scaled band still lays lash colour where the unscaled band has
+    // already faded out.
+    FaceFeatureParams thin = p;
+    thin.lash_scale = 1.0f;
+    thin.lash_root_alpha = 0.97f;
+    thin.lash_tip_drop = 0.37f;
+    const auto thick = face_feature_shade(eye_u - 0.060f,
+                                          p.eye_center_v - 0.026f,
+                                          skin, skin, p, c);
+    const auto thin_col = face_feature_shade(eye_u - 0.060f,
+                                             p.eye_center_v - 0.026f,
+                                             skin, skin, thin, c);
+    EXPECT_LT(thick[0], thin_col[0] - 0.08f);
+    // The frame carries the eyeliner parameters to the shader.
+    PoseCameraState state;
+    state.face_mode = FaceFeatureMode::Fragment;
+    const auto frame = make_preview_frame(state, 0.6f, 1.0f, 0.0f, false,
+                                          900.0f, 1.6f, FaceFeaturePreset::Banko);
+    EXPECT_FLOAT_EQ(frame.face_eye[0], 2.8f);
+    EXPECT_FLOAT_EQ(frame.face_eye[1], 1.45f);
+    EXPECT_FLOAT_EQ(frame.face_eye[2], 1.0f);
+    EXPECT_FLOAT_EQ(frame.face_eye[3], 0.32f);
+    const auto sui_frame = make_preview_frame(
+        state, 0.6f, 1.0f, 0.0f, false, 900.0f, 1.6f,
+        FaceFeaturePreset::Suihime);
+    EXPECT_FLOAT_EQ(sui_frame.face_eye[0], 2.0f);
+    EXPECT_FLOAT_EQ(sui_frame.face_eye[1], 1.0f);
+}
+
 TEST(FaceFeature, ShadeParallaxSlidesIrisTowardCamera) {
     const auto& p = face_feature_params(FaceFeaturePreset::Banko);
     const std::array<float, 3> skin{p.skin[0], p.skin[1], p.skin[2]};
