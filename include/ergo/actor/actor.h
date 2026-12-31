@@ -50,6 +50,9 @@ public:
     /// actors. The actor auto-registers with the process-wide registry
     /// and notifies `ergo::bind::Engine` immediately.
     explicit Actor(std::string name, Actor* parent = nullptr);
+
+    /// Parent and children may be destroyed in either order. Children that
+    /// outlive this actor become roots (`parent()` returns nullptr).
     virtual ~Actor();
 
     Actor(const Actor&)            = delete;
