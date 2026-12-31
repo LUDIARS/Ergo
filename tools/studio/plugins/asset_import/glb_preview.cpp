@@ -888,6 +888,12 @@ class Loader {
                 // field: the preview shading mirror excludes RECV.
             }
             if (truthy(field(material, "doubleSided"))) out.double_sided = true;
+            // Face material: procedural SDF features (face_feature.h) redraw
+            // the painted eyes/nose/mouth on this material when enabled.
+            const JsonValue* mat_name = field(material, "name");
+            const JsonValue* tex_name = extras ? field(*extras, "tex") : nullptr;
+            out.face = (mat_name && mat_name->is_string() && mat_name->s == "face")
+                    || (tex_name && tex_name->is_string() && tex_name->s == "face");
             const JsonValue* alpha_mode = field(material, "alphaMode");
             const bool blend = alpha_mode && alpha_mode->is_string() && alpha_mode->s == "BLEND";
             // alphaMode MASK (cutout) is treated as opaque; alphaTest is not

@@ -28,6 +28,7 @@ layout(location = 1) out vec3 vViewDir;
 layout(location = 2) out vec4 vColor;
 layout(location = 3) out vec2 vUv;
 layout(location = 4) out vec3 vBary;
+layout(location = 5) out float vFaceFront;
 
 layout(set = 0, binding = 0) uniform Frame {
     mat4 mvp;
@@ -37,6 +38,20 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 light;  // xyz: light direction (normalized model space)
     vec4 camera; // xyz: camera position (normalized model space)
     vec4 misc;   // viewport height px, proj[1][1], model height m, sRGB flag
+    // Face-feature block (face_feature.h); declared in full so the block
+    // matches the fragment shader's, unused in this stage.
+    vec4 face0;
+    vec4 face1;
+    vec4 face2;
+    vec4 face3;
+    vec4 face_uv0;
+    vec4 face_uv1;
+    vec4 face_uv2;
+    vec4 face_col0;
+    vec4 face_col1;
+    vec4 face_col2;
+    vec4 face_col3;
+    vec4 face_col4;
 } frame;
 
 layout(push_constant) uniform Material {
@@ -45,6 +60,7 @@ layout(push_constant) uniform Material {
     vec4 line;   // rgb linear, a: line width scale (lw)
     vec4 params; // bias, rim, outline pass flag, has texture flag
     vec4 flags;  // flat, crystal, double sided, transparent
+    vec4 face_flags; // x: face material (unused here; fragment/tessellation)
 } material;
 
 float band(float h, float centre, float width) {
@@ -136,6 +152,10 @@ void main() {
     // gl_VertexIndex % 3 is the corner within the triangle.
     vBary = vec3(0.0);
     vBary[gl_VertexIndex % 3] = 1.0;
+    // Face-front factor for the SDF face (face_feature.h): model-space z
+    // before deformation, front is +Z in normalized space. Back-of-head
+    // and ear vertices share the face UVs and must not draw features.
+    vFaceFront = smoothstep(-0.005, 0.02, position.z);
 
     if (material.params.z > 0.5) {
         // Outline pass (banko.js OV): constant screen-space width, capped

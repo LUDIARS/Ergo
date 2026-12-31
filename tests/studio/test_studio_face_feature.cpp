@@ -1,0 +1,233 @@
+// Procedural face features (tools/studio/plugins/asset_import/face_feature.h):
+// sector table interpolation/mirroring, SDF primitives, CPU shade mirror and
+// tessellation displacement/levels. Pure CPU: no Pictor/Vulkan needed; the
+// GLSL side is checked by compiling the shaders to SPIR-V.
+#include "plugins/asset_import/face_feature.h"
+#include "plugins/asset_import/pose_camera.h"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+
+namespace ergo::studio::plugins::asset_import {
+namespace {
+
+TEST(FaceFeature, SectorTableIsHalfTableNineKeys) {
+    const auto& sectors = face_sectors();
+    ASSERT_EQ(sectors.size(), 9u);
+    for (std::size_t i = 0; i < sectors.size(); ++i)
+        EXPECT_FLOAT_EQ(sectors[i].yaw_deg, 10.0f * static_cast<float>(i));
+    // Front key is identity: no correction looking straight at the face.
+    const auto front = face_correction(0.0f);
+    EXPECT_FLOAT_EQ(front.eye_width[0], 1.0f);
+    EXPECT_FLOAT_EQ(front.eye_width[1], 1.0f);
+    EXPECT_FLOAT_EQ(front.eye_shift[0], 0.0f);
+    EXPECT_FLOAT_EQ(front.eye_shift[1], 0.0f);
+    EXPECT_FLOAT_EQ(front.mouth_width, 1.0f);
+    EXPECT_FLOAT_EQ(front.iris_parallax, 0.0f);
+    EXPECT_FLOAT_EQ(front.fade, 1.0f);
+}
+
+TEST(FaceFeature, CorrectionInterpolatesBetweenKeys) {
+    // Halfway between the 40 and 50 degree keys (measured table).
+    const auto c = face_correction(45.0f);
+    EXPECT_NEAR(c.eye_width[0], 1.425f, 1e-6f);  // far eye (camera at +yaw)
+    EXPECT_NEAR(c.eye_width[1], 0.67f, 1e-6f);   // near eye narrows
+    EXPECT_NEAR(c.mouth_width, 1.20f, 1e-6f);
+    // Exact keys return the table values.
+    const auto k30 = face_correction(30.0f);
+    EXPECT_NEAR(k30.eye_width[0], 1.35f, 1e-6f);
+    EXPECT_NEAR(k30.eye_width[1], 0.74f, 1e-6f);
+    EXPECT_NEAR(k30.nose_alpha, 0.85f, 1e-6f);
+}
+
+TEST(FaceFeature, CorrectionMirrorsForNegativeYaw) {
+    // Left/right symmetry assumption: -yaw swaps near/far eyes and negates
+    // every signed shift, magnitudes identical.
+    const auto plus = face_correction(50.0f);
+    const auto minus = face_correction(-50.0f);
+    EXPECT_FLOAT_EQ(minus.eye_width[0], plus.eye_width[1]);
+    EXPECT_FLOAT_EQ(minus.eye_width[1], plus.eye_width[0]);
+    EXPECT_FLOAT_EQ(minus.eye_shift[0], -plus.eye_shift[1]);
+    EXPECT_FLOAT_EQ(minus.eye_shift[1], -plus.eye_shift[0]);
+    EXPECT_FLOAT_EQ(minus.eye_alpha[0], plus.eye_alpha[1]);
+    EXPECT_FLOAT_EQ(minus.nose_shift, -plus.nose_shift);
+    EXPECT_FLOAT_EQ(minus.mouth_shift, -plus.mouth_shift);
+    EXPECT_FLOAT_EQ(minus.iris_parallax, -plus.iris_parallax);
+    EXPECT_FLOAT_EQ(minus.mouth_width, plus.mouth_width);
+}
+
+TEST(FaceFeature, CorrectionDirectionsAndCaps) {
+    for (float yaw = 0.0f; yaw <= 80.0f; yaw += 5.0f) {
+        const auto c = face_correction(yaw);
+        // Far eye (u<0.5 when camera is at +yaw) widens against
+        // foreshortening; near eye narrows (it stretches 1.60x by yaw 40
+        // uncorrected, measured on Banko v5).
+        EXPECT_GE(c.eye_width[0], 1.0f);
+        EXPECT_LE(c.eye_width[0], 1.45f);
+        EXPECT_LE(c.eye_width[1], 1.0f);
+        EXPECT_GE(c.eye_width[1], 0.60f);
+        // Mouth (1/cos)^0.5 partial compensation, capped ~1.55.
+        EXPECT_GE(c.mouth_width, 1.0f);
+        EXPECT_LE(c.mouth_width, 1.65f);
+        // Far eye / nose / mouth slide toward the camera side (+u for
+        // +yaw); the near eye is pulled slightly back toward the nose.
+        EXPECT_GE(c.eye_shift[0], 0.0f);
+        EXPECT_LE(c.eye_shift[1], 0.0f);
+        EXPECT_GE(c.nose_shift, 0.0f);
+        EXPECT_GE(c.mouth_shift, 0.0f);
+        EXPECT_GE(c.iris_parallax, 0.0f);
+    }
+    // Nose: strongest from the front, absorbed into the profile; the
+    // drawn line lengthens diagonally.
+    EXPECT_GT(face_correction(0.0f).nose_alpha, face_correction(50.0f).nose_alpha);
+    EXPECT_LT(face_correction(80.0f).nose_alpha, face_correction(50.0f).nose_alpha);
+    EXPECT_LT(face_correction(0.0f).nose_length, face_correction(60.0f).nose_length);
+    // Far eye stays until yaw 40, then fades out (occluded from 60);
+    // whole face fades to the back.
+    EXPECT_FLOAT_EQ(face_correction(40.0f).eye_alpha[0], 1.0f);
+    EXPECT_LT(face_correction(80.0f).eye_alpha[0], 0.5f);
+    EXPECT_FLOAT_EQ(face_correction(180.0f).fade, 0.0f);
+    EXPECT_GT(face_correction(90.0f).fade, 0.0f);
+    EXPECT_LT(face_correction(90.0f).fade, 1.0f);
+}
+
+TEST(FaceFeature, SdfPrimitives) {
+    // Ellipse: centre inside by the smaller radius, boundary ~0.
+    EXPECT_NEAR(sd_ellipse(0.0f, 0.0f, 0.085f, 0.058f), -0.058f, 1e-6f);
+    EXPECT_NEAR(sd_ellipse(0.085f, 0.0f, 0.085f, 0.058f), 0.0f, 1e-6f);
+    EXPECT_NEAR(sd_ellipse(0.0f, 0.058f, 0.085f, 0.058f), 0.0f, 1e-6f);
+    EXPECT_GT(sd_ellipse(0.2f, 0.0f, 0.085f, 0.058f), 0.1f);
+    // Segment distance clamps to the endpoints.
+    EXPECT_NEAR(sd_segment(0.5f, 0.1f, 0.0f, 0.0f, 1.0f, 0.0f), 0.1f, 1e-6f);
+    EXPECT_NEAR(sd_segment(2.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f), 1.0f, 1e-6f);
+    // Mouth arc passes through (0, depth) and (+-half_w, 0).
+    EXPECT_NEAR(sd_mouth_arc(0.0f, 0.010f, 0.048f, 0.010f), 0.0f, 1e-6f);
+    EXPECT_NEAR(sd_mouth_arc(0.048f, 0.0f, 0.048f, 0.010f), 0.0f, 1e-6f);
+    EXPECT_GT(sd_mouth_arc(0.0f, -0.02f, 0.048f, 0.010f), 0.02f);
+}
+
+TEST(FaceFeature, ShadeMaskAndLayers) {
+    const auto& p = face_feature_params(FaceFeaturePreset::Banko);
+    const std::array<float, 3> skin{p.skin[0], p.skin[1], p.skin[2]};
+    const std::array<float, 3> painted{0.0f, 0.0f, 0.0f};  // black texel
+    const auto c = face_correction(0.0f);
+    // Outside the feature regions the texel is untouched.
+    EXPECT_EQ(face_feature_shade(0.10f, 0.30f, painted, skin, p, c), painted);
+    // Inside the eye mask but below the opening, the painted texel is
+    // masked back to skin.
+    const auto masked = face_feature_shade(0.5f - p.eye_offset_u,
+                                           p.eye_center_v + p.eye_half_h * 1.15f,
+                                           painted, skin, p, c);
+    for (int i = 0; i < 3; ++i) EXPECT_NEAR(masked[i], skin[i], 0.02f);
+    // Eye centre is pupil-dark, eye corner is sclera-bright, upper edge is
+    // lash-dark.
+    const float eye_u = 0.5f - p.eye_offset_u;
+    const auto pupil = face_feature_shade(eye_u, p.eye_center_v + 0.002f,
+                                          skin, skin, p, c);
+    EXPECT_LT(pupil[0], 0.10f);
+    const auto sclera = face_feature_shade(eye_u - p.eye_half_w * 0.8f,
+                                           p.eye_center_v, skin, skin, p, c);
+    EXPECT_GT(sclera[0], 0.9f);
+    const auto lash = face_feature_shade(eye_u, p.eye_center_v - p.eye_half_h * 0.92f,
+                                         skin, skin, p, c);
+    EXPECT_LT(lash[0], 0.2f);
+    // Mouth arc centre and nose point differ from skin.
+    const auto mouth = face_feature_shade(0.5f, p.mouth_center_v + p.mouth_depth,
+                                          skin, skin, p, c);
+    EXPECT_LT(mouth[0], skin[0] - 0.2f);
+    const auto nose = face_feature_shade(0.5f, p.nose_v, skin, skin, p, c);
+    EXPECT_LT(nose[0], skin[0] - 0.05f);
+    // Back of the head: fade 0, texel unchanged everywhere.
+    const auto back = face_correction(180.0f);
+    EXPECT_EQ(face_feature_shade(eye_u, p.eye_center_v, painted, skin, p, back),
+              painted);
+}
+
+TEST(FaceFeature, ShadeParallaxSlidesIrisTowardCamera) {
+    const auto& p = face_feature_params(FaceFeaturePreset::Banko);
+    const std::array<float, 3> skin{p.skin[0], p.skin[1], p.skin[2]};
+    // Far eye at yaw 60: centre shifted +0.078 toward the nose and the
+    // iris slid a further +0.014 toward the camera, so the shifted iris
+    // centre is pupil-dark where the front view has plain skin.
+    const float probe_u = 0.5f - p.eye_offset_u + 0.078f + 0.014f;
+    const auto front = face_feature_shade(probe_u, p.eye_center_v + 0.002f,
+                                          skin, skin, p, face_correction(0.0f));
+    const auto turned = face_feature_shade(probe_u, p.eye_center_v + 0.002f,
+                                           skin, skin, p, face_correction(60.0f));
+    EXPECT_LT(turned[0], front[0] - 0.3f);
+    EXPECT_GT(face_correction(60.0f).iris_parallax, 0.0f);
+}
+
+TEST(FaceFeature, FrontFactorSuppressesBackOfHead) {
+    // Face UVs are shared with the back of the head/ears: front=0 must
+    // leave the texel untouched even at the eye centre.
+    const auto& p = face_feature_params(FaceFeaturePreset::Banko);
+    const std::array<float, 3> skin{p.skin[0], p.skin[1], p.skin[2]};
+    const std::array<float, 3> painted{0.0f, 0.0f, 0.0f};
+    const float eye_u = 0.5f - p.eye_offset_u;
+    EXPECT_EQ(face_feature_shade(eye_u, p.eye_center_v, painted, skin, p,
+                                 face_correction(0.0f), 0.0f),
+              painted);
+    EXPECT_FLOAT_EQ(face_displacement(eye_u, p.eye_center_v - p.eye_half_h, p,
+                                      face_correction(0.0f), 0.0f),
+                    0.0f);
+}
+
+TEST(FaceFeature, DisplacementAndTessLevel) {
+    const auto& p = face_feature_params(FaceFeaturePreset::Banko);
+    const auto c = face_correction(0.0f);
+    // Eyelid ring bulges, iris recesses, far away is flat.
+    const float eye_u = 0.5f - p.eye_offset_u;
+    EXPECT_GT(face_displacement(eye_u, p.eye_center_v - p.eye_half_h, p, c), 0.001f);
+    EXPECT_LT(face_displacement(eye_u, p.eye_center_v + 0.002f, p, c), 0.0f);
+    EXPECT_FLOAT_EQ(face_displacement(0.1f, 0.3f, p, c), 0.0f);
+    // Nose ridge on the centre line.
+    EXPECT_GT(face_displacement(0.5f, p.nose_v - 0.05f, p, c), 0.0005f);
+    // Tessellation: level 1 outside the band, subdivided inside, capped.
+    EXPECT_FLOAT_EQ(face_tess_level(0.0f, 0.1f, 0.0f, 0.1f, p), 1.0f);
+    EXPECT_GE(face_tess_level(0.30f, 0.34f, 0.60f, 0.65f, p), 2.0f);
+    EXPECT_LE(face_tess_level(0.2f, 0.8f, 0.5f, 0.95f, p), 12.0f);
+}
+
+TEST(FaceFeature, QueryParsingAndPresets) {
+    EXPECT_EQ(parse_face_feature_mode("1"), FaceFeatureMode::Fragment);
+    EXPECT_EQ(parse_face_feature_mode("2"), FaceFeatureMode::Tessellated);
+    EXPECT_EQ(parse_face_feature_mode("0"), FaceFeatureMode::Off);
+    EXPECT_EQ(parse_face_feature_mode("tess"), FaceFeatureMode::Tessellated);
+    EXPECT_EQ(parse_face_feature_mode(""), std::nullopt);
+    EXPECT_EQ(parse_face_feature_mode(nullptr), std::nullopt);
+    EXPECT_EQ(parse_face_feature_mode("yes"), std::nullopt);
+    EXPECT_EQ(parse_face_feature_preset("banko"), FaceFeaturePreset::Banko);
+    EXPECT_EQ(parse_face_feature_preset("suihime"), FaceFeaturePreset::Suihime);
+    EXPECT_EQ(parse_face_feature_preset(""), std::nullopt);
+    EXPECT_EQ(face_preset_for_hint("banko_v5.glb"), FaceFeaturePreset::Banko);
+    EXPECT_EQ(face_preset_for_hint("Suihime_v5.glb"), FaceFeaturePreset::Suihime);
+    EXPECT_EQ(face_preset_for_hint("other.glb"), FaceFeaturePreset::Generic);
+    EXPECT_EQ(face_preset_for_hint(nullptr), FaceFeaturePreset::Generic);
+    // Default state is off, so existing rendering is unchanged.
+    EXPECT_EQ(PoseCameraState{}.face_mode, FaceFeatureMode::Off);
+}
+
+TEST(FaceFeature, FrameCarriesCorrection) {
+    PoseCameraState state;
+    state.azimuth_deg = 30.0f;
+    state.elevation_deg = 5.0f;
+    state.enabled = false;  // no head twist: effective yaw = azimuth
+    state.face_mode = FaceFeatureMode::Fragment;
+    const auto frame = make_preview_frame(state, 0.6f, 1.0f, 0.0f, false,
+                                          900.0f, 1.6f, FaceFeaturePreset::Banko);
+    EXPECT_FLOAT_EQ(frame.face0[0], 1.0f);
+    EXPECT_NEAR(frame.face0[1], 30.0f, 1e-4f);
+    EXPECT_NEAR(frame.face1[0], 1.35f, 1e-6f);  // far eye width at yaw 30
+    EXPECT_NEAR(frame.face_uv0[0],
+                 face_feature_params(FaceFeaturePreset::Banko).eye_offset_u, 1e-6f);
+    // Neutral catalog frame still carries the mode the caller asked for,
+    // but a default state is off.
+    const auto off = make_preview_frame(PoseCameraState{}, 0.6f, 1.0f, 0.0f,
+                                        true, 900.0f, 1.6f);
+    EXPECT_FLOAT_EQ(off.face0[0], 0.0f);
+}
+
+} // namespace
+} // namespace ergo::studio::plugins::asset_import

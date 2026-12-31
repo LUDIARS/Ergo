@@ -1,5 +1,7 @@
 #pragma once
 
+#include "face_feature.h"
+
 #include <array>
 #include <cstddef>
 #include <optional>
@@ -83,6 +85,13 @@ struct PoseCameraState {
     // deformation, so wireframe combines with any pose/preset.
     PreviewDisplayMode display_mode = PreviewDisplayMode::Cel;
     float wire_width_px = kPreviewWireWidthPx;
+    // Procedural face features (face_feature.h). Default Off: the painted
+    // texture renders exactly as before, catalog thumbnails included.
+    // F key / ?face=1 turns the fragment SDF face on, T / ?face=2 adds
+    // tessellation displacement (with fragment fallback).
+    FaceFeatureMode face_mode = FaceFeatureMode::Off;
+    // Preset override; nullopt = the scene's guessed preset.
+    std::optional<FaceFeaturePreset> face_preset;
     PoseWeights weights{};     // smoothed weights actually sent to the GPU
 };
 
@@ -148,17 +157,37 @@ struct PreviewFrame {
     // x: viewport height px, y: projection[1][1] magnitude,
     // z: model height in metres (outline real-size cap), w: sRGB encode flag
     std::array<float, 4> misc{};
+    // Procedural face features (face_feature.h). The correction is
+    // interpolated from the sector table on the CPU (face_correction) so
+    // the shader and the CPU mirror share one set of numbers; the shader
+    // only evaluates the SDF layers. Appended after the original block:
+    // shaders that declare only the prefix (formula lines) keep working.
+    std::array<float, 4> face0{};     // mode, effective yaw deg, fade, iris parallax (signed UV)
+    std::array<float, 4> face1{};     // eye width [u<.5, u>.5], eye centre shift [u<.5, u>.5]
+    std::array<float, 4> face2{};     // eye alpha [u<.5, u>.5], nose alpha, nose shift
+    std::array<float, 4> face3{};     // nose length, mouth width, mouth shift, mouth alpha
+    std::array<float, 4> face_uv0{};  // eye offset u, eye centre v, eye half w, eye half h
+    std::array<float, 4> face_uv1{};  // iris radius u, nose v, mouth centre v, mouth half w
+    std::array<float, 4> face_uv2{};  // mouth depth, displacement scale, 0, 0
+    std::array<float, 4> face_col0{}; // iris top rgb (linear)
+    std::array<float, 4> face_col1{}; // iris bottom rgb
+    std::array<float, 4> face_col2{}; // lash rgb
+    std::array<float, 4> face_col3{}; // mouth rgb
+    std::array<float, 4> face_col4{}; // nose rgb
 };
-static_assert(sizeof(PreviewFrame) == 160, "std140 frame block layout");
+static_assert(sizeof(PreviewFrame) == 352, "std140 frame block layout");
 
 // Light direction for a camera azimuth, matching banko.js: base direction
 // (.40, .62, .95) normalized, rotated around Y with the camera so the light
 // stays up and to the viewer's right.
 std::array<float, 3> preview_light_direction(float azimuth_deg);
 
+// `face_preset` is the resolved preset (state override or the scene's
+// guess); it only matters when state.face_mode is not Off.
 PreviewFrame make_preview_frame(const PoseCameraState& state, float radius, float aspect,
                                float time_seconds, bool neutral, float viewport_height_px,
-                               float model_height);
+                               float model_height,
+                               FaceFeaturePreset face_preset = FaceFeaturePreset::Generic);
 
 // CPU mirror of the vertex-shader deformation, in normalized model space.
 std::array<float, 3> pose_deform_cpu(const std::array<float, 3>& point,

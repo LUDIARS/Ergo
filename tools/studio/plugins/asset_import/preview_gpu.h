@@ -15,7 +15,9 @@ namespace ergo::studio::plugins::asset_import {
 // viewer's cel shading (asset_preview.vert/frag): per-material push
 // constants, embedded textures, an outline pass (front-face culled,
 // screen-space constant width; cel / cel+wire modes only), the
-// barycentric wireframe display modes and the pose-camera deformation.
+// barycentric wireframe display modes, the pose-camera deformation and
+// the procedural SDF face features (face_feature.h; tessellated face draws
+// fall back to the fragment SDF when the device cannot tessellate).
 // The formula wireframe mode instead draws only the Eigenloft line
 // segments (formula_wireframe.h, asset_preview_line.vert/frag, LINE_LIST),
 // generated lazily once per scene revision and cached across mode

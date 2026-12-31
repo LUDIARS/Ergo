@@ -1992,6 +1992,7 @@ if(ERGO_BUILD_STUDIO)
         tools/studio/plugins/lookdev/lookdev_post.cpp
         tools/studio/plugins/lookdev/lookdev_store.cpp
         tools/studio/plugins/asset_import/pose_camera.cpp
+        tools/studio/plugins/asset_import/face_feature.cpp
         tools/studio/plugins/asset_import/glb_preview.cpp
         tools/studio/plugins/asset_import/formula_wireframe.cpp
         tools/studio/plugins/variable/variable_plugin.cpp
@@ -2116,6 +2117,7 @@ if(ERGO_BUILD_STUDIO)
             tests/studio/test_studio_ui_layout.cpp
             tests/studio/test_studio_render_pipeline.cpp
             tests/studio/test_studio_pose_camera.cpp
+            tests/studio/test_studio_face_feature.cpp
             tests/studio/test_studio_glb_preview.cpp
             tests/studio/test_studio_formula_wireframe.cpp
             tests/studio/test_studio_vfx_suggest.cpp
@@ -3390,7 +3392,9 @@ if(ERGO_BUILD_STUDIO AND TARGET ergo_studio_plugins AND TARGET ergo_studio_views
             target_compile_definitions(ergo_studio PRIVATE ERGO_STUDIO_HAS_ASSET_PREVIEW=1)
             set(_asset_preview_spv)
             foreach(_shader asset_preview.vert asset_preview.frag
-                             asset_preview_line.vert asset_preview_line.frag)
+                             asset_preview_line.vert asset_preview_line.frag
+                             asset_preview_face.vert asset_preview_face.tesc
+                             asset_preview_face.tese)
                 set(_in "${CMAKE_CURRENT_SOURCE_DIR}/tools/studio/plugins/asset_import/${_shader}")
                 set(_out "${ERGO_STUDIO_OUT}/shaders/${_shader}.spv")
                 add_custom_command(OUTPUT "${_out}"

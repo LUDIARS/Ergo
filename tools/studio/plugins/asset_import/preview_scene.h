@@ -1,5 +1,7 @@
 #pragma once
 
+#include "face_feature.h"
+
 #include <cstdint>
 #include <vector>
 
@@ -42,6 +44,8 @@ struct PreviewMaterial {
     bool double_sided = false;
     bool transparent = false;    // alpha < 1 or alphaMode BLEND
     int texture = -1;            // PreviewScene::textures index, -1 = none
+    bool face = false;           // face material (name/extras.tex == "face"):
+                                 // procedural SDF features apply (face_feature.h)
 };
 
 struct PreviewTexture {
@@ -63,6 +67,9 @@ struct PreviewScene {
     std::vector<PreviewDraw> draws;  // opaque first, transparent last
     std::vector<PreviewMaterial> materials;
     std::vector<PreviewTexture> textures;
+    // Face-feature preset guessed from the model file name (preview_mesh.cpp);
+    // Generic when unknown. Capture ?facepreset= overrides it.
+    FaceFeaturePreset face_preset = FaceFeaturePreset::Generic;
     float model_height = 1;  // metres before normalization (outline width)
     float radius = 0.6f;     // bounding radius around (0, 0.5, 0), normalized
 };

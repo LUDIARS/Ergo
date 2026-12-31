@@ -97,8 +97,9 @@ struct MaterialPush {
     float line[4];   // rgb + line width scale
     float params[4]; // bias, rim, outline pass, has texture
     float flags[4];  // flat, crystal, double sided, transparent
+    float face_flags[4]; // x: face material (SDF features, face_feature.h)
 };
-static_assert(sizeof(MaterialPush) == 80, "push constants must stay under 128 bytes");
+static_assert(sizeof(MaterialPush) == 96, "push constants must stay under 128 bytes");
 
 MaterialPush material_push(const PreviewMaterial& m, bool outline_pass) {
     MaterialPush push{};
@@ -119,6 +120,7 @@ MaterialPush material_push(const PreviewMaterial& m, bool outline_pass) {
     push.flags[1] = m.crystal ? 1.0f : 0.0f;
     push.flags[2] = m.double_sided ? 1.0f : 0.0f;
     push.flags[3] = m.transparent ? 1.0f : 0.0f;
+    push.face_flags[0] = m.face ? 1.0f : 0.0f;
     return push;
 }
 
@@ -133,6 +135,11 @@ struct ScenePass {
     VkShaderModule frag = VK_NULL_HANDLE;
     VkShaderModule line_vert = VK_NULL_HANDLE;
     VkShaderModule line_frag = VK_NULL_HANDLE;
+    // Tessellated face pass (asset_preview_face.*), created lazily on the
+    // first FaceFeatureMode::Tessellated frame; see ensure_tessellation().
+    VkShaderModule face_vert = VK_NULL_HANDLE;
+    VkShaderModule face_tesc = VK_NULL_HANDLE;
+    VkShaderModule face_tese = VK_NULL_HANDLE;
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     // Opaque (back culled), double-sided (no cull), outline (front culled),
@@ -143,12 +150,15 @@ struct ScenePass {
     VkPipeline pipeline_blend = VK_NULL_HANDLE;
     // Formula wireframe lines (LINE_LIST, asset_preview_line.*).
     VkPipeline pipeline_line = VK_NULL_HANDLE;
+    VkPipeline pipeline_face_tess = VK_NULL_HANDLE;
+    // 0 = not tried, 1 = available, -1 = unavailable (fragment fallback).
+    int tessellation_state = 0;
 
     explicit ScenePass(VkDevice owner) : device(owner) {}
     ~ScenePass() {
         reset_frame();
         for (auto* p : {&pipeline_opaque, &pipeline_double, &pipeline_outline,
-                        &pipeline_blend, &pipeline_line})
+                        &pipeline_blend, &pipeline_line, &pipeline_face_tess})
             if (*p) vkDestroyPipeline(device, *p, nullptr);
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
         if (set_layout) vkDestroyDescriptorSetLayout(device, set_layout, nullptr);
@@ -156,6 +166,9 @@ struct ScenePass {
         if (frag) vkDestroyShaderModule(device, frag, nullptr);
         if (line_vert) vkDestroyShaderModule(device, line_vert, nullptr);
         if (line_frag) vkDestroyShaderModule(device, line_frag, nullptr);
+        if (face_vert) vkDestroyShaderModule(device, face_vert, nullptr);
+        if (face_tesc) vkDestroyShaderModule(device, face_tesc, nullptr);
+        if (face_tese) vkDestroyShaderModule(device, face_tese, nullptr);
     }
     void reset_frame() {
         if (framebuffer) vkDestroyFramebuffer(device, framebuffer, nullptr);
@@ -258,16 +271,26 @@ struct ScenePass {
     // not declare the sampler or the push constants, which Vulkan allows)
     // and the same render pass.
     VkPipeline make_pipeline(VkCullModeFlags cull, bool blend, bool depth_write,
-                             bool lines = false) {
-        VkPipelineShaderStageCreateInfo stages[2]{};
+                             bool lines = false, bool tessellated = false) {
+        VkPipelineShaderStageCreateInfo stages[4]{};
         stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-        stages[0].module = lines ? line_vert : vert;
+        stages[0].module = lines ? line_vert : (tessellated ? face_vert : vert);
         stages[0].pName = "main";
         stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
         stages[1].module = lines ? line_frag : frag;
         stages[1].pName = "main";
+        if (tessellated) {
+            stages[2].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+            stages[2].stage = VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT;
+            stages[2].module = face_tesc;
+            stages[2].pName = "main";
+            stages[3].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+            stages[3].stage = VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT;
+            stages[3].module = face_tese;
+            stages[3].pName = "main";
+        }
 
         VkVertexInputBindingDescription binding{};
         binding.stride = lines ? sizeof(FormulaLineVertex) : sizeof(PreviewVertex);
@@ -293,7 +316,11 @@ struct ScenePass {
         VkPipelineInputAssemblyStateCreateInfo assembly{
             VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
         assembly.topology = lines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST
-                                  : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+                            : tessellated ? VK_PRIMITIVE_TOPOLOGY_PATCH_LIST
+                                          : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        VkPipelineTessellationStateCreateInfo tessellation{
+            VK_STRUCTURE_TYPE_PIPELINE_TESSELLATION_STATE_CREATE_INFO};
+        tessellation.patchControlPoints = 3;
 
         VkPipelineViewportStateCreateInfo viewport{
             VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
@@ -343,10 +370,11 @@ struct ScenePass {
         dynamic.pDynamicStates = dynamic_states;
 
         VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
-        info.stageCount = 2;
+        info.stageCount = tessellated ? 4 : 2;
         info.pStages = stages;
         info.pVertexInputState = &vertex_input;
         info.pInputAssemblyState = &assembly;
+        if (tessellated) info.pTessellationState = &tessellation;
         info.pViewportState = &viewport;
         info.pRasterizationState = &raster;
         info.pMultisampleState = &multisample;
@@ -370,7 +398,9 @@ struct ScenePass {
         bindings[0].binding = 0;
         bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         bindings[0].descriptorCount = 1;
-        bindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        bindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
+                               | VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT
+                               | VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT;
         bindings[1].binding = 1;
         bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         bindings[1].descriptorCount = 1;
@@ -382,7 +412,8 @@ struct ScenePass {
         check(vkCreateDescriptorSetLayout(device, &set_info, nullptr, &set_layout),
               "could not create preview descriptor layout");
         VkPushConstantRange push{};
-        push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
+                        | VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT;
         push.offset = 0;
         push.size = sizeof(MaterialPush);
         VkPipelineLayoutCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -399,6 +430,43 @@ struct ScenePass {
         // Depth test + write: the far side of the formula hides itself, so
         // the drawing reads as hidden-line instead of a solid tangle.
         pipeline_line = make_pipeline(VK_CULL_MODE_NONE, false, true, true);
+    }
+
+    // Lazily create the tessellated face pipeline on first request
+    // (FaceFeatureMode::Tessellated, ?face=2 / T key -- never by default).
+    // Any failure -- device without tessellationShader, shader binaries
+    // missing from an older build, pipeline creation rejected -- leaves
+    // tessellation_state = -1 and the caller draws the face with the
+    // regular pipeline; the fragment SDF face is identical either way, so
+    // the fallback is purely the loss of displacement detail. Note: the
+    // feature must also be *enabled* at device creation (Pictor's side);
+    // if it is supported but not enabled, pipeline creation is where that
+    // surfaces on most drivers, and the fallback covers it.
+    bool ensure_tessellation(pictor::VulkanContext& vk,
+                             const std::filesystem::path& shaders) {
+        if (tessellation_state != 0) return tessellation_state > 0;
+        tessellation_state = -1;
+        try {
+            VkPhysicalDeviceFeatures features{};
+            vkGetPhysicalDeviceFeatures(vk.physical_device(), &features);
+            if (!features.tessellationShader)
+                throw std::runtime_error("tessellationShader not supported");
+            load_shader(shaders / "asset_preview_face.vert.spv", face_vert);
+            load_shader(shaders / "asset_preview_face.tesc.spv", face_tesc);
+            load_shader(shaders / "asset_preview_face.tese.spv", face_tese);
+            // No culling: generated-patch winding vs the projection Y-flip
+            // is unverified on real hardware, and depth resolves the far
+            // side; the outline pass keeps the silhouette.
+            pipeline_face_tess =
+                make_pipeline(VK_CULL_MODE_NONE, false, true, false, true);
+            tessellation_state = 1;
+        } catch (const std::exception& error) {
+            std::fprintf(stderr,
+                         "[asset_import] face tessellation unavailable (%s); "
+                         "fragment SDF face only\n",
+                         error.what());
+        }
+        return tessellation_state > 0;
     }
 };
 
@@ -792,8 +860,9 @@ std::string PreviewRenderer::draw(const PreviewScene& model, std::uint64_t scene
                                 &set, 0, nullptr);
         const auto push = material_push(material, outline_pass);
         vkCmdPushConstants(cmd, scene.layout,
-                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                           sizeof(push), &push);
+                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
+                               | VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT,
+                           0, sizeof(push), &push);
         vkCmdDraw(cmd, range.count, 1, range.first, 0);
     };
 
@@ -810,12 +879,19 @@ std::string PreviewRenderer::draw(const PreviewScene& model, std::uint64_t scene
             if (material.has_line && !material.transparent) draw_range(range, true);
         }
     }
+    // Tessellated face draws (only when explicitly requested and the
+    // pipeline could be created; otherwise the regular pipeline + fragment
+    // SDF face). Transparent/outline passes always use the regular path.
+    const bool face_tess = frame.face0[0] > 1.5f
+                        && scene.ensure_tessellation(vk, impl.shaders);
     VkPipeline bound = VK_NULL_HANDLE;
     for (const auto& range : model.draws) {
         const auto& material = model.materials.at(static_cast<std::size_t>(range.material));
         if (material.transparent) continue;
-        const auto pipeline = material.double_sided ? scene.pipeline_double
-                                                    : scene.pipeline_opaque;
+        const auto pipeline = face_tess && material.face
+            ? scene.pipeline_face_tess
+            : material.double_sided ? scene.pipeline_double
+                                    : scene.pipeline_opaque;
         if (pipeline != bound) {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
             bound = pipeline;

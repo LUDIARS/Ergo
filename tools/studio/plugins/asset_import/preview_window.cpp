@@ -59,7 +59,8 @@ struct PreviewWindow::State {
     // shown: drag to orbit, wheel to dolly, 1-6 for presets, [ ] for the
     // deformation amount, P/B to toggle pose/breathing, R to reset, W to
     // cycle the display mode (cel / wireframe / cel+wireframe / formula
-    // wireframe), 7/8/9/0 to pick one directly.
+    // wireframe), 7/8/9/0 to pick one directly, F to toggle the procedural
+    // SDF face (face_feature.h), T to toggle its tessellation displacement.
     PoseCameraState camera;
     PreviewScene mesh;
     float mesh_radius = 0.6f;
@@ -99,6 +100,8 @@ struct PreviewWindow::State {
             camera.enabled = camera.amount > 0;
         }
         if (request.display_mode) camera.display_mode = *request.display_mode;
+        if (request.face_mode) camera.face_mode = *request.face_mode;
+        if (request.face_preset) camera.face_preset = *request.face_preset;
         camera.weights = pose_weights_for(camera.azimuth_deg, camera.elevation_deg);
         tweening = false;
         dirty = true;
@@ -161,6 +164,14 @@ struct PreviewWindow::State {
                 self->camera.display_mode = PreviewDisplayMode::CelWireframe;
             } else if (key == GLFW_KEY_0) {
                 self->camera.display_mode = PreviewDisplayMode::FormulaWireframe;
+            } else if (key == GLFW_KEY_F) {
+                self->camera.face_mode = self->camera.face_mode == FaceFeatureMode::Off
+                    ? FaceFeatureMode::Fragment : FaceFeatureMode::Off;
+            } else if (key == GLFW_KEY_T) {
+                self->camera.face_mode =
+                    self->camera.face_mode == FaceFeatureMode::Tessellated
+                        ? FaceFeatureMode::Fragment
+                        : FaceFeatureMode::Tessellated;
             } else {
                 return;
             }
@@ -171,10 +182,11 @@ struct PreviewWindow::State {
     void update_title() {
         char buffer[384];
         std::snprintf(buffer, sizeof(buffer),
-                      "Ergo Studio — Visus | %s | %s | 表示 %s (W) | 方位 %.0f° 仰角 %.0f° FOV %.0f° 変形 %.2f%s",
+                      "Ergo Studio — Visus | %s | %s | 表示 %s (W) | %s (F/T) | 方位 %.0f° 仰角 %.0f° FOV %.0f° 変形 %.2f%s",
                       model_name.c_str(),
                       pose_name(camera.weights, camera.enabled, camera.amount),
                       preview_display_mode_name(camera.display_mode),
+                      face_feature_mode_name(camera.face_mode),
                       camera.azimuth_deg, camera.elevation_deg, camera.fov_deg,
                       camera.amount, camera.enabled ? "" : " (OFF)");
         if (title != buffer) {
@@ -233,7 +245,9 @@ bool PreviewWindow::request(CaptureRequest request) {
                queued.elevation_deg == request.elevation_deg &&
                queued.fov_deg == request.fov_deg &&
                queued.pose_amount == request.pose_amount &&
-               queued.display_mode == request.display_mode;
+               queued.display_mode == request.display_mode &&
+               queued.face_mode == request.face_mode &&
+               queued.face_preset == request.face_preset;
     });
     if (duplicate != state_->pending.end()) return true;
     if (state_->pending.size() >= 32) return false;
@@ -286,10 +300,10 @@ void PreviewWindow::pump(const fs::path& project_root) {
                         shot = PoseCameraState{};
                         shot.weights = pose_weights_for(shot.azimuth_deg, shot.elevation_deg);
                     }
-                    const auto frame = make_preview_frame(shot, state.mesh_radius, 1.0f,
-                                                          state.elapsed(),
-                                                          !request->pose_specified(), 900.0f,
-                                                          state.mesh.model_height);
+                    const auto frame = make_preview_frame(
+                        shot, state.mesh_radius, 1.0f, state.elapsed(),
+                        !request->pose_specified(), 900.0f, state.mesh.model_height,
+                        shot.face_preset.value_or(state.mesh.face_preset));
                     const auto png = state.window->renderer->draw(
                         state.mesh, state.mesh_revision, frame, true);
                     FolderAssetCatalog catalog(catalog_root);
@@ -299,9 +313,10 @@ void PreviewWindow::pump(const fs::path& project_root) {
             }
         }
         if (state.window && !state.mesh.vertices.empty() && state.advance(dt)) {
-            const auto frame = make_preview_frame(state.camera, state.mesh_radius, 1.0f,
-                                                  state.elapsed(), false, 900.0f,
-                                                  state.mesh.model_height);
+            const auto frame = make_preview_frame(
+                state.camera, state.mesh_radius, 1.0f, state.elapsed(), false,
+                900.0f, state.mesh.model_height,
+                state.camera.face_preset.value_or(state.mesh.face_preset));
             state.window->renderer->draw(state.mesh, state.mesh_revision, frame, false);
             state.update_title();
             state.dirty = false;

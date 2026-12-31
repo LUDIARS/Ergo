@@ -30,6 +30,8 @@ std::string query(const net::HttpRequest& request, const std::string& key) {
 // Display mode: ?mode=cel|wire|celwire|formula, or compat ?wire=1 (=wire) /
 // ?wire=0 (=cel); a valid mode wins over wire. Specifying either makes
 // the capture non-neutral, like the pose overrides.
+// Face features: ?face=1 (fragment SDF) / ?face=2 (+tessellation) /
+// ?face=0 (off, the default), ?facepreset=generic|banko|suihime.
 std::optional<float> query_float(const net::HttpRequest& request, const std::string& key) {
     const auto text = query(request, key);
     if (text.empty()) return std::nullopt;
@@ -250,6 +252,9 @@ net::HttpResponse AssetImportPlugin::handle(const net::HttpRequest& req, const s
             capture.pose_amount = query_float(req, "amount");
             capture.display_mode = preview_display_mode_from_query(
                 query(req, "mode").c_str(), query(req, "wire").c_str());
+            capture.face_mode = parse_face_feature_mode(query(req, "face").c_str());
+            capture.face_preset =
+                parse_face_feature_preset(query(req, "facepreset").c_str());
             if (!preview_(std::move(capture))) return failure(409, "preview queue is full");
             return json_response(202, jobj({{"status", jstr("queued")}}));
         }

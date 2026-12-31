@@ -281,7 +281,7 @@ std::array<float, 3> preview_light_direction(float azimuth_deg) {
 
 PreviewFrame make_preview_frame(const PoseCameraState& state, float radius, float aspect,
                                float time_seconds, bool neutral, float viewport_height_px,
-                               float model_height) {
+                               float model_height, FaceFeaturePreset face_preset) {
     const PoseFrame pose = make_pose_frame(state, radius, aspect, time_seconds, neutral);
     PreviewFrame frame;
     frame.mvp = pose.mvp;
@@ -302,6 +302,35 @@ PreviewFrame make_preview_frame(const PoseCameraState& state, float radius, floa
                     std::cos(az) * std::cos(el) * distance, 0.0f};
     frame.misc = {std::max(viewport_height_px, 1.0f), 1.0f / std::tan(fov / 2.0f),
                   std::max(model_height, 0.01f), 0.0f};
+    // Face features: correction keyed on the effective face yaw -- the
+    // camera azimuth minus the head twist the pose deformation applies
+    // (0.38 + 0.30 rad at full side weight, pose_deform in the vertex
+    // shader), so the SDF correction only handles the residual angle the
+    // twist did not already turn toward the camera.
+    const float amount = neutral || !state.enabled ? 0.0f : state.amount;
+    const float twist_deg = amount * state.weights.side * state.weights.twist_sign
+                          * 0.68f * 180.0f / kPi;
+    float yaw = state.azimuth_deg - twist_deg;
+    while (yaw > 180.0f) yaw -= 360.0f;
+    while (yaw < -180.0f) yaw += 360.0f;
+    const FaceCorrection corr = face_correction(yaw);
+    const FaceFeatureParams& fp = face_feature_params(face_preset);
+    frame.face0 = {static_cast<float>(static_cast<int>(state.face_mode)), yaw,
+                   corr.fade, corr.iris_parallax};
+    frame.face1 = {corr.eye_width[0], corr.eye_width[1],
+                   corr.eye_shift[0], corr.eye_shift[1]};
+    frame.face2 = {corr.eye_alpha[0], corr.eye_alpha[1],
+                   corr.nose_alpha, corr.nose_shift};
+    frame.face3 = {corr.nose_length, corr.mouth_width,
+                   corr.mouth_shift, corr.mouth_alpha};
+    frame.face_uv0 = {fp.eye_offset_u, fp.eye_center_v, fp.eye_half_w, fp.eye_half_h};
+    frame.face_uv1 = {fp.iris_radius_u, fp.nose_v, fp.mouth_center_v, fp.mouth_half_w};
+    frame.face_uv2 = {fp.mouth_depth, 1.0f, 0.0f, 0.0f};
+    frame.face_col0 = {fp.iris_top[0], fp.iris_top[1], fp.iris_top[2], 0.0f};
+    frame.face_col1 = {fp.iris_bottom[0], fp.iris_bottom[1], fp.iris_bottom[2], 0.0f};
+    frame.face_col2 = {fp.lash[0], fp.lash[1], fp.lash[2], 0.0f};
+    frame.face_col3 = {fp.mouth[0], fp.mouth[1], fp.mouth[2], 0.0f};
+    frame.face_col4 = {fp.nose[0], fp.nose[1], fp.nose[2], 0.0f};
     return frame;
 }
 

@@ -207,7 +207,10 @@ PreviewScene preview_mesh(const std::filesystem::path& source, const std::string
         // Direct GLB read: keeps everything the cel shading needs. Pictor
         // remains the fallback for GLBs this reader cannot handle.
         try {
-            return load_glb_preview(bytes);
+            PreviewScene scene = load_glb_preview(bytes);
+            scene.face_preset =
+                face_preset_for_hint(source.filename().string().c_str());
+            return scene;
         } catch (const std::exception&) {
             // fall through to Pictor
         }

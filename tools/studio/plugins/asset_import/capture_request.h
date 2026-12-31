@@ -26,9 +26,16 @@ struct CaptureRequest {
     // as specifying the shot, like the pose fields: a capture with a mode
     // is taken as asked, not as a neutral catalog thumbnail.
     std::optional<PreviewDisplayMode> display_mode;
+    // Procedural face features (?face=1 fragment SDF, ?face=2 tessellated,
+    // ?face=0 off; ?facepreset=generic|banko|suihime). Specifying either
+    // makes the capture non-neutral, like the display mode; unspecified
+    // captures keep the painted texture (face off by default).
+    std::optional<FaceFeatureMode> face_mode;
+    std::optional<FaceFeaturePreset> face_preset;
     bool pose_specified() const {
         return !pose_preset.empty() || azimuth_deg || elevation_deg || fov_deg || pose_amount
-            || display_mode.has_value();
+            || display_mode.has_value() || face_mode.has_value()
+            || face_preset.has_value();
     }
 };
 

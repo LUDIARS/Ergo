@@ -1,5 +1,8 @@
 #version 450
-// Cel shading mirroring the reference viewer (banko.js FS), plus the
+// Cel shading mirroring the reference viewer (banko.js FS), the procedural
+// SDF face features (face_feature.h: painted eyes/nose/mouth masked to skin
+// and redrawn from SDF layers, corrected by the yaw sector table whose
+// interpolated values arrive in frame.face*), plus the
 // barycentric wireframe display modes (frame.pose2.z: 0 cel, 1 wireframe,
 // 2 cel+wireframe; 3 formula wireframe draws no mesh, see
 // asset_preview_line.frag; frame.pose2.w: line width in px). Colours are linear throughout; the
@@ -12,6 +15,7 @@ layout(location = 1) in vec3 vViewDir;
 layout(location = 2) in vec4 vColor;
 layout(location = 3) in vec2 vUv;
 layout(location = 4) in vec3 vBary;
+layout(location = 5) in float vFaceFront; // 1 on face front, 0 back/ears
 layout(location = 0) out vec4 pixel;
 
 layout(set = 0, binding = 0) uniform Frame {
@@ -22,6 +26,18 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 light;
     vec4 camera;
     vec4 misc; // viewport height px, proj[1][1], model height m, sRGB flag
+    vec4 face0;     // mode (0 off, 1 fragment, 2 tessellated), yaw deg, fade, iris parallax
+    vec4 face1;     // eye width [u<.5, u>.5], eye centre shift [u<.5, u>.5]
+    vec4 face2;     // eye alpha [u<.5, u>.5], nose alpha, nose shift
+    vec4 face3;     // nose length, mouth width, mouth shift, mouth alpha
+    vec4 face_uv0;  // eye offset u, eye centre v, eye half w, eye half h
+    vec4 face_uv1;  // iris radius u, nose v, mouth centre v, mouth half w
+    vec4 face_uv2;  // mouth depth, displacement scale, 0, 0
+    vec4 face_col0; // iris top rgb (linear)
+    vec4 face_col1; // iris bottom rgb
+    vec4 face_col2; // lash rgb
+    vec4 face_col3; // mouth rgb
+    vec4 face_col4; // nose rgb
 } frame;
 layout(set = 0, binding = 1) uniform sampler2D uMap;
 
@@ -31,6 +47,7 @@ layout(push_constant) uniform Material {
     vec4 line;   // rgb linear, a: line width scale (lw)
     vec4 params; // bias, rim, outline pass flag, has texture flag
     vec4 flags;  // flat, crystal, double sided, transparent
+    vec4 face_flags; // x: face material (SDF features apply), yzw unused
 } material;
 
 vec3 encode(vec3 c) {
@@ -50,6 +67,141 @@ float wire_line_factor(float width_px) {
     return 1.0 - smoothstep(half_width - 0.5, half_width + 0.5, nearest);
 }
 
+
+// --- Procedural face features (face_feature.cpp is the CPU mirror; keep
+// the formulas identical). Method references are in face_feature.h:
+// reiware camera-relative correction, vidar.games anime-eye parallax /
+// SDF face shading, StarRailNPRShader Face Shader nose/mouth handling,
+// andrewtdiz/anime-pilot SDF eye layers, Live2D-style angle keys (the
+// 9-key half table mirrored to 18 front sectors, interpolated on CPU).
+float sd_ellipse(vec2 p, vec2 r) {
+    vec2 a = abs(p);
+    float k1 = length(a / r);
+    float k2 = length(a / (r * r));
+    if (k2 <= 1e-9) return -min(r.x, r.y);
+    return k1 * (k1 - 1.0) / k2;
+}
+
+float sd_segment(vec2 p, vec2 a, vec2 b) {
+    vec2 pa = p - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-12), 0.0, 1.0);
+    return length(pa - ba * h);
+}
+
+float sd_mouth_arc(vec2 p, float half_w, float depth) {
+    float x = clamp(p.x, -half_w, half_w);
+    float curve_y = depth * (1.0 - (x / half_w) * (x / half_w));
+    float slope = -2.0 * depth * x / (half_w * half_w);
+    if (abs(p.x) <= half_w)
+        return abs(p.y - curve_y) / sqrt(1.0 + slope * slope);
+    return length(p - vec2(x, 0.0));
+}
+
+// Eye centre/radii for eye i (0 = u<0.5, 1 = u>0.5). Width scales about
+// the shifted centre, matching the measured calibration prototype.
+vec4 eye_geom(int i) {
+    float side = i == 0 ? -1.0 : 1.0;
+    float width = i == 0 ? frame.face1.x : frame.face1.y;
+    float shift = i == 0 ? frame.face1.z : frame.face1.w;
+    float rx = frame.face_uv0.z * width;
+    float cx = 0.5 + side * frame.face_uv0.x + shift;
+    return vec4(cx, frame.face_uv0.y, rx, frame.face_uv0.w);
+}
+
+vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
+    // Front-surface factor: face UVs are shared with the back of the head
+    // and ears, which must not grow SDF eyes.
+    float fade = frame.face0.z * clamp(vFaceFront, 0.0, 1.0);
+    if (fade <= 0.0) return texel;
+    const float AA = 0.0015;
+    // Mask painted features back to skin.
+    float mask = 0.0;
+    for (int i = 0; i < 2; i++) {
+        vec4 e = eye_geom(i);
+        float d = sd_ellipse(uv - vec2(e.x, e.y - 0.004),
+                             vec2(e.z * 1.18 + 0.004, e.w * 1.30 + 0.004));
+        mask = max(mask, 1.0 - smoothstep(-0.004, 0.004, d));
+    }
+    {
+        float d = sd_ellipse(uv - vec2(0.5 + frame.face2.w * 0.6,
+                                       frame.face_uv1.y),
+                             vec2(0.017, 0.030));
+        mask = max(mask, 1.0 - smoothstep(-0.004, 0.004, d));
+        float dm = sd_ellipse(uv - vec2(0.5 + frame.face3.z,
+                                        frame.face_uv1.z + frame.face_uv2.x * 0.5),
+                              vec2(frame.face_uv1.w * frame.face3.y + 0.012, 0.026));
+        mask = max(mask, 1.0 - smoothstep(-0.004, 0.004, dm));
+    }
+    vec3 col = mix(texel, skin, mask * fade);
+
+    // Eyes: sclera, iris (clipped by the opening, parallax slide), pupil,
+    // highlights, lower lid, upper lash.
+    vec3 sclera = vec3(1.0, 0.956, 0.9387);
+    for (int i = 0; i < 2; i++) {
+        vec4 e = eye_geom(i);
+        float alpha = fade * (i == 0 ? frame.face2.x : frame.face2.y);
+        if (alpha <= 0.0) continue;
+        float d_open = sd_ellipse(uv - e.xy, e.zw);
+        float inside = 1.0 - smoothstep(-AA, AA, d_open);
+        float lid_shade = 1.0 - 0.18 * (1.0 - smoothstep(e.y - e.w, e.y, uv.y));
+        col = mix(col, sclera * lid_shade, inside * alpha);
+        float width = i == 0 ? frame.face1.x : frame.face1.y;
+        vec2 ic = vec2(e.x + frame.face0.w, e.y + 0.002);
+        vec2 ir = vec2(frame.face_uv1.x * sqrt(width), frame.face_uv1.x * 1.28);
+        float d_iris = sd_ellipse(uv - ic, ir);
+        float iris_alpha = inside * (1.0 - smoothstep(-AA, AA, d_iris)) * alpha;
+        if (iris_alpha > 0.0) {
+            float t = clamp((uv.y - (ic.y - ir.y)) / (2.0 * ir.y), 0.0, 1.0);
+            vec3 iris = mix(frame.face_col0.rgb, frame.face_col1.rgb, pow(t, 1.2));
+            float rim = 0.55 + 0.45 * (1.0 - smoothstep(-0.012, 0.0, d_iris));
+            col = mix(col, iris * rim, iris_alpha);
+            float d_pupil = sd_ellipse(uv - ic, ir * 0.45);
+            col = mix(col, frame.face_col0.rgb * 0.30,
+                      iris_alpha * (1.0 - smoothstep(-AA, AA, d_pupil)));
+            float d_h1 = length(uv - (ic + vec2(-0.010, -0.020))) - 0.009;
+            col = mix(col, vec3(1.0),
+                      iris_alpha * 0.95 * (1.0 - smoothstep(-AA, AA, d_h1)));
+            float d_h2 = length(uv - (ic + vec2(0.012, 0.016))) - 0.0045;
+            col = mix(col, vec3(1.0),
+                      iris_alpha * 0.80 * (1.0 - smoothstep(-AA, AA, d_h2)));
+        }
+        float lower = (1.0 - smoothstep(-0.001, 0.001, d_open))
+                    * smoothstep(-0.006, -0.002, d_open)
+                    * smoothstep(e.y + e.w * 0.30, e.y + e.w * 0.65, uv.y);
+        col = mix(col, mix(frame.face_col2.rgb, skin, 0.35), lower * 0.45 * alpha);
+        float corner = abs(uv.x - e.x) / e.z;
+        float lash_t = 0.011 * (1.0 - 0.6 * smoothstep(0.70, 1.0, corner));
+        float upper = (1.0 - smoothstep(-0.001, 0.002, d_open))
+                    * smoothstep(-lash_t - 0.003, -lash_t + 0.002, d_open)
+                    * (1.0 - smoothstep(e.y - 0.010, e.y + 0.014, uv.y));
+        col = mix(col, frame.face_col2.rgb, upper * alpha);
+    }
+
+    // Nose: point from the front, line diagonally, absorbed in profile
+    // (alpha/length/shift come from the sector table).
+    {
+        float d = sd_segment(uv,
+                             vec2(0.5 + frame.face2.w * 0.35,
+                                  frame.face_uv1.y - frame.face3.x),
+                             vec2(0.5 + frame.face2.w, frame.face_uv1.y + 0.006));
+        col = mix(col, frame.face_col4.rgb,
+                  frame.face2.z * fade * (1.0 - smoothstep(0.0008, 0.0035, d)));
+    }
+
+    // Mouth: smile arc, width-compensated and shifted toward the camera.
+    {
+        float mx = uv.x - (0.5 + frame.face3.z);
+        float hw = frame.face_uv1.w * frame.face3.y;
+        float d = sd_mouth_arc(vec2(mx, uv.y - frame.face_uv1.z), hw,
+                               frame.face_uv2.x);
+        float taper = 1.0 - 0.5 * smoothstep(0.80, 1.0, abs(mx) / hw);
+        col = mix(col, frame.face_col3.rgb,
+                  frame.face3.w * fade * taper
+                      * (1.0 - smoothstep(0.0012, 0.0032, d)));
+    }
+    return col;
+}
+
 void main() {
     if (material.params.z > 0.5) {
         // Outline pass; preview_gpu.cpp only runs it in cel / cel+wire
@@ -59,6 +211,11 @@ void main() {
     }
     vec3 base = material.base.rgb;
     if (material.params.w > 0.5) base = texture(uMap, vUv).rgb;
+    // Procedural face: replace the painted features in the base colour
+    // before cel shading, so shadow/rim apply to the SDF face as they did
+    // to the texture. Skin fill is the material base (extras.base).
+    if (material.face_flags.x > 0.5 && frame.face0.x > 0.5)
+        base = face_feature_shade(vUv, base, material.base.rgb);
 
     vec3 N = normalize(vNormal);
     vec3 V = normalize(vViewDir);

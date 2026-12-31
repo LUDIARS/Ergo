@@ -25,6 +25,10 @@ namespace ergo::studio::plugins::asset_import {
 // Returns linear RGB (banko.js writes linear and lets colorspace_fragment
 // convert); sRGB conversion is the caller's job. Alpha is not returned:
 // the fragment alpha is material.alpha for every branch.
+//
+// The procedural SDF face (face_feature.h) replaces the texel before this
+// shading in the fragment shader; a CPU mirror should run
+// face_feature_shade() on ShadeInput::texel first when the face is on.
 
 struct ShadeInput {
     float normal[3] = {0, 0, 1};    // world, need not be unit
