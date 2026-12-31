@@ -764,5 +764,103 @@ TEST(PreviewShading, WireframeComposite) {
                0.1f, 0.2f, 0.3f);
 }
 
+TEST(PreviewShading, MjFourPointLighting) {
+    // Mj indoor scene: key from above, flame brooch on the chest,
+    // window daylight fill from the front, hemisphere ambient mostly
+    // from above. Each point is maskable for contribution checks.
+    const MjLightingParams params;
+    const float face_pos[3] = {0.0f, 0.88f, 0.05f};
+    const float front_n[3] = {0.0f, 0.0f, 1.0f};
+    const float up_n[3] = {0.0f, 1.0f, 0.0f};
+    const float down_n[3] = {0.0f, -1.0f, 0.0f};
+    const float back_n[3] = {0.0f, 0.0f, -1.0f};
+    auto factor = [&](unsigned mask, const float n[3], const float pos[3],
+                      float time = 0.0f) {
+        return mj_lighting_factor(params, mask, time, n, pos, 0.0f, 1.0f);
+    };
+    // Ambient comes mostly from above: up-facing >> down-facing.
+    const auto amb_up = factor(kMjLightAmbient, up_n, face_pos);
+    const auto amb_down = factor(kMjLightAmbient, down_n, face_pos);
+    EXPECT_GT(amb_up.factor[2], amb_down.factor[2] * 1.8f);
+    // Key from above: up-facing lit, down-facing on the cel floor.
+    const auto key_up = factor(kMjLightKey, up_n, face_pos);
+    const auto key_down = factor(kMjLightKey, down_n, face_pos);
+    EXPECT_GT(key_up.factor[0], key_down.factor[0] * 2.0f);
+    // Window fill from the front: front-facing catches daylight,
+    // back-facing only the wrap tail; daylight is blue-leaning.
+    const auto win_front = factor(kMjLightWindow, front_n, face_pos);
+    const auto win_back = factor(kMjLightWindow, back_n, face_pos);
+    EXPECT_GT(win_front.factor[2], win_back.factor[2] * 3.0f);
+    EXPECT_GT(win_front.factor[2], win_front.factor[0]);
+    // Window frame bars dim the fill at the bar position vs between.
+    const float bar_pos[3] = {0.085f, 0.75f, 0.05f};
+    const float gap_pos[3] = {0.045f, 0.75f, 0.05f};
+    EXPECT_LT(factor(kMjLightWindow, front_n, bar_pos).factor[2],
+              factor(kMjLightWindow, front_n, gap_pos).factor[2]);
+    // Brooch: warm (R >> B), reaches the jaw underside from below,
+    // and falls off with distance from the chest.
+    const float jaw_pos[3] = {0.0f, 0.83f, 0.04f};
+    const auto brooch_jaw = factor(kMjLightBrooch, down_n, jaw_pos);
+    EXPECT_GT(brooch_jaw.brooch, 0.05f);
+    EXPECT_GT(brooch_jaw.factor[0], brooch_jaw.factor[2] * 3.0f);
+    const float foot_pos[3] = {0.0f, 0.05f, 0.03f};
+    EXPECT_LT(factor(kMjLightBrooch, front_n, foot_pos).brooch,
+              brooch_jaw.brooch * 0.3f);
+    // Flicker varies over time, stays bounded, and amount 0 is steady.
+    float lo = 10.0f, hi = 0.0f;
+    for (int i = 0; i <= 60; ++i) {
+        const float f = mj_flame_flicker(i * 0.05f, 1.0f);
+        lo = std::min(lo, f);
+        hi = std::max(hi, f);
+    }
+    EXPECT_GT(hi - lo, 0.08f);
+    EXPECT_GE(lo, 0.70f);
+    EXPECT_LE(hi, 1.30f);
+    EXPECT_FLOAT_EQ(mj_flame_flicker(1.23f, 0.0f), 1.0f);
+    // All four together: front face is lit but soft-capped, and the
+    // mask really isolates single points.
+    const auto all = factor(kMjLightAll, front_n, face_pos);
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_GT(all.factor[i], 0.45f);
+        EXPECT_LT(all.factor[i], 1.30f);
+    }
+    const auto none = factor(0, front_n, face_pos);
+    expect_rgb(none.factor, 0.0f, 0.0f, 0.0f);
+    EXPECT_FLOAT_EQ(none.brooch, 0.0f);
+    // Through shade_preview_pixel: off is the plain cel colour, on
+    // multiplies the albedo by the factor; flat materials shade too.
+    const PreviewMaterial material = cel_material();
+    const float light[3] = {0, 0, 1};
+    ShadeInput input = shade_input(0, 0, 1);
+    input.model_pos[0] = face_pos[0];
+    input.model_pos[1] = face_pos[1];
+    input.model_pos[2] = face_pos[2];
+    expect_rgb(shade_preview_pixel(material, input, light), 0.8f, 0.4f, 0.2f);
+    input.mj_lighting = true;
+    const auto lit = shade_preview_pixel(material, input, light);
+    EXPECT_NEAR(lit[0], 0.8f * all.factor[0], 1e-5f);
+    EXPECT_NEAR(lit[2], 0.2f * all.factor[2], 1e-5f);
+    PreviewMaterial flat = cel_material();
+    flat.flat = true;
+    const auto flat_lit = shade_preview_pixel(flat, input, light);
+    EXPECT_NEAR(flat_lit[0], 0.8f * all.factor[0], 1e-5f);
+    // Frame propagation + capture-API parsing.
+    PoseCameraState state;
+    state.mj_lighting = true;
+    state.mj_light_mask = kMjLightKey | kMjLightBrooch;
+    const PreviewFrame frame = make_preview_frame(state, 0.6f, 1.0f, 2.5f,
+                                                  false, 900.0f, 1.579f);
+    EXPECT_FLOAT_EQ(frame.mj0[0], 1.0f);
+    EXPECT_FLOAT_EQ(frame.mj0[1], 2.5f);
+    EXPECT_FLOAT_EQ(frame.mj0[2], 3.0f);
+    EXPECT_FLOAT_EQ(frame.mj4[1], params.brooch_pos[1]);
+    EXPECT_EQ(parse_mj_lighting("mj"), std::optional<bool>(true));
+    EXPECT_EQ(parse_mj_lighting("off"), std::optional<bool>(false));
+    EXPECT_EQ(parse_mj_lighting(""), std::nullopt);
+    EXPECT_EQ(parse_mj_light_mask("15"), std::optional<unsigned>(15u));
+    EXPECT_EQ(parse_mj_light_mask("16"), std::nullopt);
+    EXPECT_EQ(parse_mj_light_mask("x"), std::nullopt);
+}
+
 } // namespace
 } // namespace ergo::studio::plugins::asset_import

@@ -44,6 +44,14 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 face_eye; // eye top power, lash scale, lash root alpha, tip drop
     vec4 face_eye2; // eye tilt, wing reach, wing lift, chin sharp
     vec4 face_eye3; // iris glow, pupil scale, highlight side, lower lash
+    vec4 mj0; // Mj lighting mode, time s, light mask, -
+    vec4 mj1; // key dir xyz, key intensity
+    vec4 mj2; // key colour rgb, window intensity
+    vec4 mj3; // window dir xyz, brooch intensity
+    vec4 mj4; // brooch pos xyz, brooch radius
+    vec4 mj5; // brooch colour rgb, flicker amount
+    vec4 mj6; // sky colour rgb, ambient intensity
+    vec4 mj7; // window colour rgb, frame shadow amount
 } frame;
 layout(set = 0, binding = 1) uniform sampler2D uMap;
 
@@ -518,6 +526,123 @@ vec3 skin_sss_term(vec3 base, vec3 N, vec3 V, vec3 L, float roughness,
          + vec3(1.0, 0.92, 0.88) * spec_total;
 }
 
+// --- Mj four-point lighting (preview_shading.h mj_lighting_factor
+// mirror; keep formulas/constants in sync). Indoor premise: a window
+// in front of the character lets in daylight, so the front fill and
+// the ambient are both window light. Key directional from above with
+// the cel split, broad wrap-diffuse window fill with soft frame-bar
+// shadows, hemisphere ambient weighted from above, and a warm
+// flickering flame-brooch point light on the chest. Summed factor is
+// soft-capped per channel. Mask bits: 1 key, 2 brooch, 4 window,
+// 8 ambient. brooch_out receives the brooch scalar for the SSS extra.
+float mj_flame_flicker(float time_seconds, float amount) {
+    float t = time_seconds;
+    float wave = 0.10 * sin(t * 11.0) + 0.06 * sin(t * 23.0 + 1.7)
+               + 0.05 * sin(t * 5.3 + 0.6) + 0.03 * sin(t * 37.0);
+    return clamp(1.0 + amount * wave, 0.70, 1.30);
+}
+vec3 mj_lighting_factor(vec3 N, vec3 pos, float bias, float vertex_alpha,
+                        out float brooch_out) {
+    int mask = int(frame.mj0.z + 0.5);
+    float time_seconds = frame.mj0.y;
+    vec3 factor = vec3(0.0);
+    brooch_out = 0.0;
+    if ((mask & 8) != 0) {
+        float hemi = pow(0.5 + 0.5 * N.y, 1.5);
+        vec3 ground = frame.mj6.rgb * vec3(0.45, 0.38, 0.34);
+        factor += mix(ground, frame.mj6.rgb, hemi) * frame.mj6.w;
+    }
+    if ((mask & 1) != 0) {
+        vec3 key = normalize(frame.mj1.xyz);
+        float d = dot(N, key) * 0.5 + 0.5;
+        float s = smoothstep(0.49, 0.51,
+                             d + bias * 0.5 - (1.0 - vertex_alpha) * 0.9
+                                 + 0.09);
+        factor += frame.mj2.rgb * frame.mj1.w * (0.30 + 0.70 * s);
+    }
+    if ((mask & 4) != 0) {
+        vec3 win = normalize(frame.mj3.xyz);
+        float wrap = pow(clamp((dot(N, win) + 0.65) / 1.65, 0.0, 1.0), 1.6);
+        float q = pos.x + 0.35 * (pos.y - 0.75);
+        float bars = exp(-pow((q + 0.085) / 0.016, 2.0))
+                   + exp(-pow((q - 0.085) / 0.016, 2.0))
+                   + 0.7 * exp(-pow(q / 0.016, 2.0));
+        float frame_shadow = 1.0 - frame.mj7.w * min(bars, 1.0);
+        factor += frame.mj7.rgb * frame.mj2.w * wrap * frame_shadow;
+    }
+    if ((mask & 2) != 0) {
+        float flicker = mj_flame_flicker(time_seconds, frame.mj5.w);
+        vec3 bp = frame.mj4.xyz
+                + frame.mj5.w * vec3(0.004 * sin(time_seconds * 13.0 + 1.0),
+                                     0.006 * sin(time_seconds * 17.0), 0.0);
+        vec3 to_light = bp - pos;
+        float dist = length(to_light);
+        vec3 dir = dist > 1e-6 ? to_light / dist : vec3(0.0, 0.0, 1.0);
+        float r = max(frame.mj4.w, 1e-4);
+        float atten = 1.0 / (1.0 + (dist / r) * (dist / r));
+        float wrap = clamp((dot(N, dir) + 0.55) / 1.55, 0.0, 1.0);
+        brooch_out = frame.mj3.w * atten * wrap * flicker;
+        factor += frame.mj5.rgb * brooch_out;
+    }
+    return 1.30 * tanh(factor / 1.30);
+}
+
+// Quality pass shared by the cel and Mj-lighting paths.
+void quality_pass(inout vec3 col, vec3 base, vec3 N, vec3 V, vec3 L,
+                  bool skin_quality, float skin_roughness,
+                  float skin_oil_amount, float mj_brooch) {
+    // Quality pass, only with the SDF face on so the default
+    // painted rendering is unchanged. Reference: Elegantia
+    // quality catalog (LUDIARS/Elegantia quality/items/
+    // G-グラフィックス): G13 skin (thin parts transmit warm
+    // light), G16 hair (directional sheen along the locks),
+    // G26 contact shadow (short-range occlusion where surfaces
+    // meet -- here under the jaw/chin, which also separates the
+    // sharpened chin from the neck).
+    if (frame.face0.x > 0.5) {
+        if (material.face_flags.x > 0.5) {
+            // G26: contact shadow on downward-facing skin
+            // (under jaw/chin), warm-tinted, not grey.
+            float contact = smoothstep(0.05, 0.55, -N.y);
+            col *= mix(vec3(1.0), vec3(0.80, 0.70, 0.72),
+                       contact * 0.55);
+            // G13: warm translucency at grazing angles (ears /
+            // jaw edge), stronger when the light is behind.
+            float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+            float back = smoothstep(-0.2, 0.7, dot(-L, V));
+            col += vec3(0.45, 0.12, 0.10) * fres
+                 * (0.05 + 0.13 * back);
+        }
+        if (skin_quality) {
+            // SSS terminator band + transmission + skin specular
+            // over the cel colour (skin_sss_term above). Applies
+            // to face and plain skin materials alike.
+            // Skin-colour mask: SDF eyes/lips in the base must
+            // not scatter (preview_shading.h mirror).
+            float skin_mask = 1.0 - smoothstep(
+                0.08, 0.30, length(base - material.base.rgb));
+            col += skin_sss_term(base, N, V, L, skin_roughness,
+                                 skin_oil_amount) * skin_mask;
+            // Flame brooch SSS extra (preview_shading.h mirror).
+            col += vec3(1.0, 0.40, 0.11) * mj_brooch * 0.10 * skin_mask;
+        }
+        if (material.face_flags.z > 0.5) {
+            // G16: anisotropic-ish sheen -- specular stretched
+            // along the (vertical) lock direction plus a soft
+            // fresnel sheen, tinted toward the hair highlight.
+            vec3 H = normalize(L + V);
+            vec3 tangent = normalize(vec3(N.x, 0.0, N.z)
+                                     + vec3(0.0, 0.001, 0.0));
+            float th = dot(tangent, H);
+            float aniso = pow(sqrt(max(1.0 - th * th, 0.0)), 24.0);
+            float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+            col += (vec3(0.92, 0.88, 0.98) * aniso * 0.10
+                    + vec3(0.80, 0.74, 0.90) * fres * 0.06)
+                 * smoothstep(-0.1, 0.4, dot(N, L));
+        }
+    }
+}
+
 void main() {
     if (material.params.z > 0.5) {
         // Outline pass; preview_gpu.cpp only runs it in cel / cel+wire
@@ -567,7 +692,12 @@ void main() {
         if (plen > 0.08) perturb *= 0.08 / plen;
         N = normalize(N + perturb);
     }
-    vec3 L = normalize(frame.light.xyz);
+    bool mj_lighting = frame.mj0.x > 0.5;
+    // Quality pass / SSS / hair sheen key off the directional key in
+    // Mj mode, the camera-linked light otherwise.
+    vec3 L = mj_lighting ? normalize(frame.mj1.xyz)
+                         : normalize(frame.light.xyz);
+    float mj_brooch = 0.0;
 
     vec3 col;
     float alpha = material.base.a;
@@ -581,8 +711,26 @@ void main() {
             + vec3(0.85, 1.0, 0.9) * sp * 0.45;
         alpha = 1.0;
     } else if (material.flags.x > 0.5) {
-        // FLAT: unlit line / accent materials.
+        // FLAT: unlit line / accent materials (Mj scene lighting
+        // still shades them so brooch/window light reaches lines).
         col = base * vColor.rgb;
+        if (mj_lighting)
+            col *= mj_lighting_factor(N, vModelPos, material.params.x,
+                                      vColor.a, mj_brooch);
+    } else if (mj_lighting) {
+        // Mj four-point scene lighting replaces the single-light cel
+        // factor (mj_lighting_factor above); rim/quality/SSS below
+        // are shared with the cel path.
+        col = base * vColor.rgb
+            * mj_lighting_factor(N, vModelPos, material.params.x,
+                                 vColor.a, mj_brooch);
+        float r = pow(1.0 - max(dot(N, V), 0.0), 2.6);
+        float rl = smoothstep(0.42, 0.50,
+                              r * smoothstep(-0.1, 0.5,
+                                             dot(N, normalize(vec3(L.x, L.y * 0.4, -0.15)))));
+        col += rl * material.params.y * (col * 0.9 + 0.05);
+        quality_pass(col, base, N, V, L, skin_quality, skin_roughness,
+                   skin_oil_amount, mj_brooch);
     } else {
         // Cel shadow: hard two-tone split. Vertex colour alpha is how
         // easily the shadow takes (1 = takes it fully); bias shifts the
@@ -598,54 +746,8 @@ void main() {
                               r * smoothstep(-0.1, 0.5,
                                              dot(N, normalize(vec3(L.x, L.y * 0.4, -0.15)))));
         col += rl * material.params.y * (col * 0.9 + 0.05);
-        // Quality pass, only with the SDF face on so the default
-        // painted rendering is unchanged. Reference: Elegantia
-        // quality catalog (LUDIARS/Elegantia quality/items/
-        // G-グラフィックス): G13 skin (thin parts transmit warm
-        // light), G16 hair (directional sheen along the locks),
-        // G26 contact shadow (short-range occlusion where surfaces
-        // meet -- here under the jaw/chin, which also separates the
-        // sharpened chin from the neck).
-        if (frame.face0.x > 0.5) {
-            if (material.face_flags.x > 0.5) {
-                // G26: contact shadow on downward-facing skin
-                // (under jaw/chin), warm-tinted, not grey.
-                float contact = smoothstep(0.05, 0.55, -N.y);
-                col *= mix(vec3(1.0), vec3(0.80, 0.70, 0.72),
-                           contact * 0.55);
-                // G13: warm translucency at grazing angles (ears /
-                // jaw edge), stronger when the light is behind.
-                float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-                float back = smoothstep(-0.2, 0.7, dot(-L, V));
-                col += vec3(0.45, 0.12, 0.10) * fres
-                     * (0.05 + 0.13 * back);
-            }
-            if (skin_quality) {
-                // SSS terminator band + transmission + skin specular
-                // over the cel colour (skin_sss_term above). Applies
-                // to face and plain skin materials alike.
-                // Skin-colour mask: SDF eyes/lips in the base must
-                // not scatter (preview_shading.h mirror).
-                float skin_mask = 1.0 - smoothstep(
-                    0.08, 0.30, length(base - material.base.rgb));
-                col += skin_sss_term(base, N, V, L, skin_roughness,
-                                     skin_oil_amount) * skin_mask;
-            }
-            if (material.face_flags.z > 0.5) {
-                // G16: anisotropic-ish sheen -- specular stretched
-                // along the (vertical) lock direction plus a soft
-                // fresnel sheen, tinted toward the hair highlight.
-                vec3 H = normalize(L + V);
-                vec3 tangent = normalize(vec3(N.x, 0.0, N.z)
-                                         + vec3(0.0, 0.001, 0.0));
-                float th = dot(tangent, H);
-                float aniso = pow(sqrt(max(1.0 - th * th, 0.0)), 24.0);
-                float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-                col += (vec3(0.92, 0.88, 0.98) * aniso * 0.10
-                        + vec3(0.80, 0.74, 0.90) * fres * 0.06)
-                     * smoothstep(-0.1, 0.4, dot(N, L));
-            }
-        }
+        quality_pass(col, base, N, V, L, skin_quality, skin_roughness,
+                     skin_oil_amount, 0.0);
     }
 
     int mode = int(frame.pose2.z + 0.5);

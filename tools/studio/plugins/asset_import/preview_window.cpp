@@ -103,6 +103,8 @@ struct PreviewWindow::State {
         if (request.face_mode) camera.face_mode = *request.face_mode;
         if (request.face_preset) camera.face_preset = *request.face_preset;
         if (request.glasses_correction) camera.glasses_correction = *request.glasses_correction;
+        if (request.mj_lighting) camera.mj_lighting = *request.mj_lighting;
+        if (request.mj_light_mask) camera.mj_light_mask = *request.mj_light_mask;
         camera.weights = pose_weights_for(camera.azimuth_deg, camera.elevation_deg);
         tweening = false;
         dirty = true;
@@ -170,6 +172,8 @@ struct PreviewWindow::State {
                     ? FaceFeatureMode::Fragment : FaceFeatureMode::Off;
             } else if (key == GLFW_KEY_G) {
                 self->camera.glasses_correction = !self->camera.glasses_correction;
+            } else if (key == GLFW_KEY_L) {
+                self->camera.mj_lighting = !self->camera.mj_lighting;
             } else if (key == GLFW_KEY_T) {
                 self->camera.face_mode =
                     self->camera.face_mode == FaceFeatureMode::Tessellated
@@ -185,12 +189,13 @@ struct PreviewWindow::State {
     void update_title() {
         char buffer[384];
         std::snprintf(buffer, sizeof(buffer),
-                      "Ergo Studio — Visus | %s | %s | 表示 %s (W) | %s (F/T) 眼鏡%s (G) | 方位 %.0f° 仰角 %.0f° FOV %.0f° 変形 %.2f%s",
+                      "Ergo Studio — Visus | %s | %s | 表示 %s (W) | %s (F/T) 眼鏡%s (G) Mj照明%s (L) | 方位 %.0f° 仰角 %.0f° FOV %.0f° 変形 %.2f%s",
                       model_name.c_str(),
                       pose_name(camera.weights, camera.enabled, camera.amount),
                       preview_display_mode_name(camera.display_mode),
                       face_feature_mode_name(camera.face_mode),
                       camera.glasses_correction ? "追従" : "固定",
+                      camera.mj_lighting ? "ON" : "OFF",
                       camera.azimuth_deg, camera.elevation_deg, camera.fov_deg,
                       camera.amount, camera.enabled ? "" : " (OFF)");
         if (title != buffer) {
@@ -230,6 +235,10 @@ struct PreviewWindow::State {
         if (camera.enabled && camera.breath && camera.amount > 0.02f
             && glfwGetWindowAttrib(window->surface.window(), GLFW_FOCUSED))
             active = true;
+        // Flame brooch flicker animates even with the pose settled.
+        if (camera.mj_lighting
+            && glfwGetWindowAttrib(window->surface.window(), GLFW_FOCUSED))
+            active = true;
         return active;
     }
 };
@@ -252,7 +261,9 @@ bool PreviewWindow::request(CaptureRequest request) {
                queued.display_mode == request.display_mode &&
                queued.face_mode == request.face_mode &&
                queued.face_preset == request.face_preset &&
-               queued.glasses_correction == request.glasses_correction;
+               queued.glasses_correction == request.glasses_correction &&
+               queued.mj_lighting == request.mj_lighting &&
+               queued.mj_light_mask == request.mj_light_mask;
     });
     if (duplicate != state_->pending.end()) return true;
     if (state_->pending.size() >= 32) return false;

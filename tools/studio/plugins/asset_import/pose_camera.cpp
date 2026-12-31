@@ -79,6 +79,27 @@ std::optional<PreviewDisplayMode> preview_display_mode_from_query(const char* mo
     return std::nullopt;
 }
 
+std::optional<bool> parse_mj_lighting(const char* text) {
+    if (text_equal(text, "mj") || text_equal(text, "1")
+        || text_equal(text, "true") || text_equal(text, "on"))
+        return true;
+    if (text_equal(text, "off") || text_equal(text, "0")
+        || text_equal(text, "false"))
+        return false;
+    return std::nullopt;
+}
+
+std::optional<unsigned> parse_mj_light_mask(const char* text) {
+    if (!text || !*text) return std::nullopt;
+    unsigned mask = 0;
+    for (const char* p = text; *p; ++p) {
+        if (*p < '0' || *p > '9') return std::nullopt;
+        mask = mask * 10u + static_cast<unsigned>(*p - '0');
+        if (mask > kMjLightAll) return std::nullopt;
+    }
+    return mask;
+}
+
 PreviewDisplayMode next_preview_display_mode(PreviewDisplayMode mode) {
     switch (mode) {
         case PreviewDisplayMode::Cel: return PreviewDisplayMode::Wireframe;
@@ -352,6 +373,26 @@ PreviewFrame make_preview_frame(const PoseCameraState& state, float radius, floa
     frame.face_eye2 = {fp.eye_tilt, fp.wing_reach, fp.wing_lift, fp.chin_sharp};
     frame.face_eye3 = {fp.iris_glow, fp.pupil_scale, fp.highlight_side,
                        fp.lower_lash};
+    // Mj four-point lighting: parameters ride in the frame so a
+    // capture can override them; mode 0 keeps the default single
+    // camera-linked light bit-identical.
+    const MjLightingParams& mj = state.mj_params;
+    frame.mj0 = {state.mj_lighting ? 1.0f : 0.0f, time_seconds,
+                 static_cast<float>(state.mj_light_mask & kMjLightAll), 0.0f};
+    frame.mj1 = {mj.key_dir[0], mj.key_dir[1], mj.key_dir[2],
+                 mj.key_intensity};
+    frame.mj2 = {mj.key_color[0], mj.key_color[1], mj.key_color[2],
+                 mj.window_intensity};
+    frame.mj3 = {mj.window_dir[0], mj.window_dir[1], mj.window_dir[2],
+                 mj.brooch_intensity};
+    frame.mj4 = {mj.brooch_pos[0], mj.brooch_pos[1], mj.brooch_pos[2],
+                 mj.brooch_radius};
+    frame.mj5 = {mj.brooch_color[0], mj.brooch_color[1],
+                 mj.brooch_color[2], mj.brooch_flicker};
+    frame.mj6 = {mj.sky_color[0], mj.sky_color[1], mj.sky_color[2],
+                 mj.ambient_intensity};
+    frame.mj7 = {mj.window_color[0], mj.window_color[1],
+                 mj.window_color[2], mj.window_frame_shadow};
     return frame;
 }
 

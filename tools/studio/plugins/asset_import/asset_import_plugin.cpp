@@ -258,6 +258,9 @@ net::HttpResponse AssetImportPlugin::handle(const net::HttpRequest& req, const s
                 parse_face_feature_preset(query(req, "facepreset").c_str());
             capture.glasses_correction =
                 parse_glasses_correction(query(req, "glasses").c_str());
+            capture.mj_lighting = parse_mj_lighting(query(req, "light").c_str());
+            capture.mj_light_mask =
+                parse_mj_light_mask(query(req, "lights").c_str());
             if (!preview_(std::move(capture))) return failure(409, "preview queue is full");
             return json_response(202, jobj({{"status", jstr("queued")}}));
         }

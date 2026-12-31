@@ -72,6 +72,55 @@ struct PoseWeights {
     float twist_sign = 1; // +1 camera on the model's left (+X), -1 on the right
 };
 
+// Mj (Majyuyo) indoor-scene four-point lighting, an opt-in mode on top
+// of the default single camera-linked light (which stays bit-identical
+// when this is off). The scene premise: a window in front of the
+// character (camera side, +Z) letting in daylight, so the front fill
+// and the ambient are both window daylight -- a soft, broad area-light
+// feel in a daylight colour, with a light window-frame shadow -- plus
+// a directional key from above and a flame brooch worn on the chest
+// acting as a warm flickering point light. Directions/positions are
+// scene-fixed in normalized model space (feet y=0, head top y=1, front
+// +Z), not camera-linked: orbiting the camera moves around the room.
+// Colours are linear. The shading formula lives in preview_shading.h
+// (mj_lighting_factor), mirrored in asset_preview.frag and the capture
+// Python; the parameters ride in PreviewFrame (mj0..mj7) so captures
+// can override them per shot.
+struct MjLightingParams {
+    // 1. Directional key from above (主光), slightly front-right.
+    std::array<float, 3> key_dir{0.34f, 0.86f, 0.38f};  // toward light
+    float key_intensity = 0.48f;
+    std::array<float, 3> key_color{1.00f, 0.96f, 0.90f};
+    // 2. Flame brooch point light on the chest (Banko v5 chest front
+    //    measured at y~0.74, z~0.089; the flame sits a little proud).
+    std::array<float, 3> brooch_pos{0.0f, 0.741f, 0.105f};
+    float brooch_radius = 0.17f;  // attenuation knee, normalized units
+    float brooch_intensity = 0.85f;
+    std::array<float, 3> brooch_color{1.00f, 0.40f, 0.11f};  // flame
+    float brooch_flicker = 1.0f;  // 0 = steady flame
+    // 3. Window daylight fill from the front (リフ光): broad wrap
+    //    diffuse from front-left-up, daylight colour, soft frame bars.
+    std::array<float, 3> window_dir{-0.42f, 0.34f, 0.84f};  // toward window
+    float window_intensity = 0.40f;
+    std::array<float, 3> window_color{0.86f, 0.93f, 1.05f};  // daylight
+    float window_frame_shadow = 0.16f;  // frame-bar dimming of the fill
+    // 4. Hemisphere ambient, mostly from above (window daylight
+    //    bouncing in the room): sky colour from up, warm dim ground.
+    std::array<float, 3> sky_color{0.78f, 0.86f, 1.00f};
+    float ambient_intensity = 0.22f;
+};
+// Light mask bits (PreviewFrame mj0.z, ?lights=): each point can be
+// switched alone for contribution checks.
+inline constexpr unsigned kMjLightKey = 1u;
+inline constexpr unsigned kMjLightBrooch = 2u;
+inline constexpr unsigned kMjLightWindow = 4u;
+inline constexpr unsigned kMjLightAmbient = 8u;
+inline constexpr unsigned kMjLightAll = 15u;
+// Capture API (?light=mj|off): empty/unrecognised = not specified.
+std::optional<bool> parse_mj_lighting(const char* text);
+// Capture API (?lights=0..15): per-light mask override.
+std::optional<unsigned> parse_mj_light_mask(const char* text);
+
 struct PoseCameraState {
     float azimuth_deg = 45;    // 0 = front (+Z), +90 = model's left side (+X)
     float elevation_deg = 25;  // + = looking down, - = looking up
@@ -96,6 +145,12 @@ struct PoseCameraState {
     // with yaw so it stays on the SDF eyes. On by default, but only
     // ever applies while face_mode is on. G key / ?glasses=0|1.
     bool glasses_correction = true;
+    // Mj four-point lighting (MjLightingParams above). Default off:
+    // the single camera-linked light renders exactly as before.
+    // L key / ?light=mj|off, ?lights=0..15 for the per-light mask.
+    bool mj_lighting = false;
+    unsigned mj_light_mask = kMjLightAll;
+    MjLightingParams mj_params{};
     PoseWeights weights{};     // smoothed weights actually sent to the GPU
 };
 
@@ -194,8 +249,18 @@ struct PreviewFrame {
     // pupil scale, main-highlight side (signed iris radii, + =
     // outer), lower-lash stroke strength. Appended like face_eye.
     std::array<float, 4> face_eye3{};
+    // Mj four-point lighting (MjLightingParams), appended like the
+    // face block; prefix-declaring shaders keep working.
+    std::array<float, 4> mj0{};  // mode (0 off, 1 on), time s, light mask, -
+    std::array<float, 4> mj1{};  // key dir xyz, key intensity
+    std::array<float, 4> mj2{};  // key colour rgb, window intensity
+    std::array<float, 4> mj3{};  // window dir xyz, brooch intensity
+    std::array<float, 4> mj4{};  // brooch pos xyz, brooch radius
+    std::array<float, 4> mj5{};  // brooch colour rgb, flicker amount
+    std::array<float, 4> mj6{};  // sky colour rgb, ambient intensity
+    std::array<float, 4> mj7{};  // window colour rgb, frame shadow amount
 };
-static_assert(sizeof(PreviewFrame) == 432, "std140 frame block layout");
+static_assert(sizeof(PreviewFrame) == 560, "std140 frame block layout");
 
 // Light direction for a camera azimuth, matching banko.js: base direction
 // (.40, .62, .95) normalized, rotated around Y with the camera so the light

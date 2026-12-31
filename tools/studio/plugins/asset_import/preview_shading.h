@@ -56,6 +56,13 @@ struct ShadeInput {
     // full-body distance. Default footprint is a face close-up.
     float model_pos[3] = {0, 0.9f, 0};
     float footprint = 0.0002f;
+    // Mj four-point lighting (pose_camera.h MjLightingParams): opt-in
+    // scene lighting replacing the single camera-linked light's cel
+    // factor. Off by default; the painted/quality look is unchanged.
+    bool mj_lighting = false;
+    float mj_time = 0.0f;                 // flame flicker clock, seconds
+    unsigned mj_light_mask = kMjLightAll;
+    MjLightingParams mj_params{};
 };
 
 namespace preview_shading_detail {
@@ -358,6 +365,121 @@ inline std::array<float, 3> skin_sss_term(const std::array<float, 3>& base,
     return add;
 }
 
+// --- Mj four-point lighting ------------------------------------------------
+// Scene lighting for the Majyuyo indoor premise (pose_camera.h
+// MjLightingParams): a window in front of the character lets in
+// daylight, so the front fill and the ambient are both window light.
+// Composited as an irradiance factor on the albedo so the anime cel
+// read survives: the key keeps a cel split, the window is a broad
+// wrap-diffuse area-light approximation with soft frame-bar shadows,
+// the ambient is a hemisphere weighted from above, and the flame
+// brooch is a warm point light with 1/(1+(d/r)^2) attenuation, wrap
+// diffuse (it lights the jaw underside / neck from below) and a
+// deterministic multi-sine flicker (intensity + small position
+// jitter). The summed factor is soft-capped per channel so the four
+// points together do not blow the bright cel skin to white.
+// Mirrored in asset_preview.frag and the capture Python
+// (mj_lighting_shots.py); keep formulas/constants in sync.
+inline float mj_flame_flicker(float time_seconds, float amount) {
+    const float t = time_seconds;
+    const float wave = 0.10f * std::sin(t * 11.0f)
+                     + 0.06f * std::sin(t * 23.0f + 1.7f)
+                     + 0.05f * std::sin(t * 5.3f + 0.6f)
+                     + 0.03f * std::sin(t * 37.0f);
+    return std::clamp(1.0f + amount * wave, 0.70f, 1.30f);
+}
+
+struct MjLightTerms {
+    std::array<float, 3> factor;  // irradiance multiplier on albedo
+    float brooch = 0.0f;          // brooch scalar (SSS extra / checks)
+};
+
+// n unit world normal, pos normalized model space. bias / vertex_alpha
+// feed the key cel split exactly like the single-light path.
+inline MjLightTerms mj_lighting_factor(const MjLightingParams& p,
+                                       unsigned mask, float time_seconds,
+                                       const float n[3], const float pos[3],
+                                       float bias, float vertex_alpha) {
+    using namespace preview_shading_detail;
+    const Vec3 nn{n[0], n[1], n[2]};
+    std::array<float, 3> factor = {0.0f, 0.0f, 0.0f};
+    float brooch_scalar = 0.0f;
+    if (mask & kMjLightAmbient) {
+        // Hemisphere ambient, mostly from above: sky daylight from
+        // up, warm dim bounce from below.
+        const float hemi = std::pow(0.5f + 0.5f * nn.y, 1.5f);
+        const float ground[3] = {p.sky_color[0] * 0.45f,
+                                 p.sky_color[1] * 0.38f,
+                                 p.sky_color[2] * 0.34f};
+        for (int i = 0; i < 3; ++i)
+            factor[i] += (ground[i] + (p.sky_color[i] - ground[i]) * hemi)
+                       * p.ambient_intensity;
+    }
+    if (mask & kMjLightKey) {
+        // Directional key from above with the cel split (shadow side
+        // keeps a 0.30 floor so the window/ambient fill reads).
+        const Vec3 key = normalize({p.key_dir[0], p.key_dir[1], p.key_dir[2]});
+        const float d = dot(nn, key) * 0.5f + 0.5f;
+        const float s = smoothstep(0.49f, 0.51f,
+                                   d + bias * 0.5f
+                                       - (1.0f - vertex_alpha) * 0.9f + 0.09f);
+        for (int i = 0; i < 3; ++i)
+            factor[i] += p.key_color[i] * p.key_intensity
+                       * (0.30f + 0.70f * s);
+    }
+    if (mask & kMjLightWindow) {
+        // Window daylight fill (リフ光): broad wrap diffuse -- a big
+        // soft source in front, so even side-facing surfaces catch
+        // some -- with soft frame-bar shadows slanting across.
+        const Vec3 win = normalize({p.window_dir[0], p.window_dir[1],
+                                    p.window_dir[2]});
+        const float wrap = std::pow(
+            clamp01((dot(nn, win) + 0.65f) / 1.65f), 1.6f);
+        const float q = pos[0] + 0.35f * (pos[1] - 0.75f);
+        auto bar = [](float x, float centre) {
+            const float d = (x - centre) / 0.016f;
+            return std::exp(-d * d);
+        };
+        const float frame = 1.0f - p.window_frame_shadow
+                                 * std::min(bar(q, -0.085f) + bar(q, 0.085f)
+                                                + 0.7f * bar(q, 0.0f),
+                                            1.0f);
+        for (int i = 0; i < 3; ++i)
+            factor[i] += p.window_color[i] * p.window_intensity * wrap
+                       * frame;
+    }
+    if (mask & kMjLightBrooch) {
+        // Flame brooch point light on the chest: warm, flickering,
+        // wrap diffuse so it reaches the jaw underside and neck.
+        const float flicker = mj_flame_flicker(time_seconds,
+                                               p.brooch_flicker);
+        const float bp[3] = {
+            p.brooch_pos[0]
+                + p.brooch_flicker * 0.004f
+                      * std::sin(time_seconds * 13.0f + 1.0f),
+            p.brooch_pos[1]
+                + p.brooch_flicker * 0.006f
+                      * std::sin(time_seconds * 17.0f),
+            p.brooch_pos[2]};
+        const Vec3 to_light{bp[0] - pos[0], bp[1] - pos[1],
+                            bp[2] - pos[2]};
+        const float dist = std::sqrt(dot(to_light, to_light));
+        const Vec3 dir = dist > 1e-6f
+            ? Vec3{to_light.x / dist, to_light.y / dist, to_light.z / dist}
+            : Vec3{0, 0, 1};
+        const float atten = 1.0f
+            / (1.0f + (dist / std::max(p.brooch_radius, 1e-4f))
+                          * (dist / std::max(p.brooch_radius, 1e-4f)));
+        const float wrap = clamp01((dot(nn, dir) + 0.55f) / 1.55f);
+        brooch_scalar = p.brooch_intensity * atten * wrap * flicker;
+        for (int i = 0; i < 3; ++i)
+            factor[i] += p.brooch_color[i] * brooch_scalar;
+    }
+    for (int i = 0; i < 3; ++i)
+        factor[i] = 1.30f * std::tanh(factor[i] / 1.30f);
+    return {factor, brooch_scalar};
+}
+
 inline std::array<float, 3> shade_preview_pixel(const PreviewMaterial& material,
                                                 const ShadeInput& input,
                                                 const float light_dir[3]) {
@@ -386,8 +508,21 @@ inline std::array<float, 3> shade_preview_pixel(const PreviewMaterial& material,
     }
 
     if (material.flat) {
-        // FLAT branch: unlit.
-        return {c[0] * input.color[0], c[1] * input.color[1], c[2] * input.color[2]};
+        // FLAT branch: unlit, except the Mj scene lighting still
+        // shades it (brooch/window light must reach line materials).
+        if (!input.mj_lighting)
+            return {c[0] * input.color[0], c[1] * input.color[1],
+                    c[2] * input.color[2]};
+        Vec3 fn = normalize({input.normal[0], input.normal[1],
+                             input.normal[2]});
+        if (!input.front_facing) fn = {-fn.x, -fn.y, -fn.z};
+        const float fna[3] = {fn.x, fn.y, fn.z};
+        const auto terms = mj_lighting_factor(
+            input.mj_params, input.mj_light_mask, input.mj_time, fna,
+            input.model_pos, material.bias, input.color[3]);
+        return {c[0] * input.color[0] * terms.factor[0],
+                c[1] * input.color[1] * terms.factor[1],
+                c[2] * input.color[2] * terms.factor[2]};
     }
 
     Vec3 n = normalize({input.normal[0], input.normal[1], input.normal[2]});
@@ -421,20 +556,41 @@ inline std::array<float, 3> shade_preview_pixel(const PreviewMaterial& material,
         n = normalize({n.x + perturb.x, n.y + perturb.y, n.z + perturb.z});
     }
 
-    // Cel shadow: hard boundary at d ~ 0.5, shifted by material bias and by
-    // vertex alpha (painted AO / shadow gradient), +0.09 overall lift.
-    const float d = dot(n, light) * 0.5f + 0.5f;
-    const float s = smoothstep(0.49f, 0.51f,
-                               d + material.bias * 0.5f - (1.0f - input.color[3]) * 0.9f + 0.09f);
+    // Mj four-point scene lighting replaces the single-light cel
+    // factor; the quality pass / SSS / hair sheen below then key off
+    // the directional key instead of the camera-linked light.
+    const Vec3 light_eff = input.mj_lighting
+        ? normalize({input.mj_params.key_dir[0], input.mj_params.key_dir[1],
+                     input.mj_params.key_dir[2]})
+        : light;
+    float mj_brooch = 0.0f;
     std::array<float, 3> col;
-    for (int i = 0; i < 3; ++i) {
-        const float tint = material.shade[i] / std::max(material.base[i], 0.001f);
-        col[i] = base_mod[i] * input.color[i] * (tint + (1.0f - tint) * s);
+    if (input.mj_lighting) {
+        const float na[3] = {n.x, n.y, n.z};
+        const auto terms = mj_lighting_factor(
+            input.mj_params, input.mj_light_mask, input.mj_time, na,
+            input.model_pos, material.bias, input.color[3]);
+        mj_brooch = terms.brooch;
+        for (int i = 0; i < 3; ++i)
+            col[i] = base_mod[i] * input.color[i] * terms.factor[i];
+    } else {
+        // Cel shadow: hard boundary at d ~ 0.5, shifted by material bias
+        // and by vertex alpha (painted AO / shadow gradient), +0.09 lift.
+        const float d = dot(n, light) * 0.5f + 0.5f;
+        const float s = smoothstep(
+            0.49f, 0.51f,
+            d + material.bias * 0.5f - (1.0f - input.color[3]) * 0.9f + 0.09f);
+        for (int i = 0; i < 3; ++i) {
+            const float tint = material.shade[i]
+                             / std::max(material.base[i], 0.001f);
+            col[i] = base_mod[i] * input.color[i]
+                   * (tint + (1.0f - tint) * s);
+        }
     }
 
     // Rim: fresnel gated by facing the (flattened, z-flipped) light side.
     const float r = std::pow(1.0f - std::max(dot(n, v), 0.0f), 2.6f);
-    const Vec3 rim_dir = normalize({light.x, light.y * 0.4f, -0.15f});
+    const Vec3 rim_dir = normalize({light_eff.x, light_eff.y * 0.4f, -0.15f});
     const float rl = smoothstep(0.42f, 0.50f, r * smoothstep(-0.1f, 0.5f, dot(n, rim_dir)));
     for (int i = 0; i < 3; ++i) col[i] += rl * material.rim * (col[i] * 0.9f + 0.05f);
 
@@ -449,8 +605,8 @@ inline std::array<float, 3> shade_preview_pixel(const PreviewMaterial& material,
         // G13 warm translucency at grazing angles.
         const float fres = std::pow(1.0f - std::max(dot(n, v), 0.0f), 3.0f);
         const float back = smoothstep(-0.2f, 0.7f,
-                                      -(light.x * v.x + light.y * v.y
-                                        + light.z * v.z));
+                                      -(light_eff.x * v.x + light_eff.y * v.y
+                                        + light_eff.z * v.z));
         const float warm[3] = {0.45f, 0.12f, 0.10f};
         for (int i = 0; i < 3; ++i)
             col[i] += warm[i] * fres * (0.05f + 0.13f * back);
@@ -462,7 +618,7 @@ inline std::array<float, 3> shade_preview_pixel(const PreviewMaterial& material,
                                                base_mod[2]};
         const float na[3] = {n.x, n.y, n.z};
         const float va[3] = {v.x, v.y, v.z};
-        const float la[3] = {light.x, light.y, light.z};
+        const float la[3] = {light_eff.x, light_eff.y, light_eff.z};
         const auto add = skin_sss_term(base_arr, na, va, la, skin_roughness,
                                        skin_oil_amount);
         // Skin-colour mask: the SDF eyes/lips drawn into the base
@@ -475,17 +631,24 @@ inline std::array<float, 3> shade_preview_pixel(const PreviewMaterial& material,
         }
         const float mask = 1.0f - smoothstep(0.08f, 0.30f, std::sqrt(dist2));
         for (int i = 0; i < 3; ++i) col[i] += add[i] * mask;
+        // Flame brooch SSS extra: warm scatter where the brooch light
+        // reaches skin (jaw underside / neck), same skin mask.
+        if (input.mj_lighting && mj_brooch > 0.0f) {
+            const float flame[3] = {1.0f, 0.40f, 0.11f};
+            for (int i = 0; i < 3; ++i)
+                col[i] += flame[i] * mj_brooch * 0.10f * mask;
+        }
     }
     if (input.quality && material.hair) {
         // G16 anisotropic-ish sheen along the locks + fresnel sheen.
-        const Vec3 h = normalize({light.x + v.x, light.y + v.y,
-                                  light.z + v.z});
+        const Vec3 h = normalize({light_eff.x + v.x, light_eff.y + v.y,
+                                  light_eff.z + v.z});
         const Vec3 tangent = normalize({n.x, 0.001f, n.z});
         const float th = dot(tangent, h);
         const float aniso = std::pow(
             std::sqrt(std::max(1.0f - th * th, 0.0f)), 24.0f);
         const float fres = std::pow(1.0f - std::max(dot(n, v), 0.0f), 3.0f);
-        const float gate = smoothstep(-0.1f, 0.4f, dot(n, light));
+        const float gate = smoothstep(-0.1f, 0.4f, dot(n, light_eff));
         const float sheen[3] = {0.92f, 0.88f, 0.98f};
         const float fsheen[3] = {0.80f, 0.74f, 0.90f};
         for (int i = 0; i < 3; ++i)

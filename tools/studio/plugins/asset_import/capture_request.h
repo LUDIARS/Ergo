@@ -35,10 +35,15 @@ struct CaptureRequest {
     // Glasses cheat on/off (?glasses=1|0). Only applies with the SDF
     // face on; specifying it counts as specifying the shot like face.
     std::optional<bool> glasses_correction;
+    // Mj four-point lighting (?light=mj|off, ?lights=0..15 mask).
+    // Specifying either counts as specifying the shot like face.
+    std::optional<bool> mj_lighting;
+    std::optional<unsigned> mj_light_mask;
     bool pose_specified() const {
         return !pose_preset.empty() || azimuth_deg || elevation_deg || fov_deg || pose_amount
             || display_mode.has_value() || face_mode.has_value()
-            || face_preset.has_value() || glasses_correction.has_value();
+            || face_preset.has_value() || glasses_correction.has_value()
+            || mj_lighting.has_value() || mj_light_mask.has_value();
     }
 };
 
