@@ -449,7 +449,7 @@ inline MjLightTerms mj_lighting_factor(const MjLightingParams& p,
                        * frame;
     }
     if (mask & kMjLightBrooch) {
-        // Flame brooch point light on the chest: warm, flickering,
+        // Flame brooch point light at the bow-tie centre: warm,
         // wrap diffuse so it reaches the jaw underside and neck.
         const float flicker = mj_flame_flicker(time_seconds,
                                                p.brooch_flicker);

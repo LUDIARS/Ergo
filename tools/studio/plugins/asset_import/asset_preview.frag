@@ -532,7 +532,7 @@ vec3 skin_sss_term(vec3 base, vec3 N, vec3 V, vec3 L, float roughness,
 // the ambient are both window light. Key directional from above with
 // the cel split, broad wrap-diffuse window fill with soft frame-bar
 // shadows, hemisphere ambient weighted from above, and a warm
-// flickering flame-brooch point light on the chest. Summed factor is
+// flickering flame-brooch point light at the bow-tie centre. Summed factor is
 // soft-capped per channel. Mask bits: 1 key, 2 brooch, 4 window,
 // 8 ambient. brooch_out receives the brooch scalar for the SSS extra.
 float mj_flame_flicker(float time_seconds, float amount) {

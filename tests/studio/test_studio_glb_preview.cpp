@@ -765,7 +765,8 @@ TEST(PreviewShading, WireframeComposite) {
 }
 
 TEST(PreviewShading, MjFourPointLighting) {
-    // Mj indoor scene: key from above, flame brooch on the chest,
+    // Mj indoor scene: key from above, flame brooch at the bow-tie
+    // centre,
     // window daylight fill from the front, hemisphere ambient mostly
     // from above. Each point is maskable for contribution checks.
     const MjLightingParams params;
@@ -824,6 +825,11 @@ TEST(PreviewShading, MjFourPointLighting) {
         EXPECT_GT(all.factor[i], 0.45f);
         EXPECT_LT(all.factor[i], 1.30f);
     }
+    // The brooch sits exactly at the bow-tie (knot) centre, not on
+    // the chest front: Banko v5 knot (0, 1.252, 0.095) m normalized.
+    EXPECT_FLOAT_EQ(params.brooch_pos[0], 0.0f);
+    EXPECT_FLOAT_EQ(params.brooch_pos[1], 0.793f);
+    EXPECT_FLOAT_EQ(params.brooch_pos[2], 0.060f);
     const auto none = factor(0, front_n, face_pos);
     expect_rgb(none.factor, 0.0f, 0.0f, 0.0f);
     EXPECT_FLOAT_EQ(none.brooch, 0.0f);

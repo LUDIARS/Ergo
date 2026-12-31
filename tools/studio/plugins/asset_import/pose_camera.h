@@ -78,7 +78,7 @@ struct PoseWeights {
 // character (camera side, +Z) letting in daylight, so the front fill
 // and the ambient are both window daylight -- a soft, broad area-light
 // feel in a daylight colour, with a light window-frame shadow -- plus
-// a directional key from above and a flame brooch worn on the chest
+// a directional key from above and a flame brooch worn at the bow-tie centre
 // acting as a warm flickering point light. Directions/positions are
 // scene-fixed in normalized model space (feet y=0, head top y=1, front
 // +Z), not camera-linked: orbiting the camera moves around the room.
@@ -91,11 +91,16 @@ struct MjLightingParams {
     std::array<float, 3> key_dir{0.34f, 0.86f, 0.38f};  // toward light
     float key_intensity = 0.48f;
     std::array<float, 3> key_color{1.00f, 0.96f, 0.90f};
-    // 2. Flame brooch point light on the chest (Banko v5 chest front
-    //    measured at y~0.74, z~0.089; the flame sits a little proud).
-    std::array<float, 3> brooch_pos{0.0f, 0.741f, 0.105f};
-    float brooch_radius = 0.17f;  // attenuation knee, normalized units
-    float brooch_intensity = 0.85f;
+    // 2. Flame brooch point light at the centre of the bow tie (the
+    //    grey metal disc above the knot is the brooch body; the flame
+    //    sits at the knot centre). Banko v5 knot measured at model
+    //    (0, 1.252, 0.095) m, i.e. normalized (0, 0.793, 0.060).
+    //    Closer to the neck than a chest-front placement, so the
+    //    radius/intensity are trimmed to keep the under-jaw warmth
+    //    without washing the face.
+    std::array<float, 3> brooch_pos{0.0f, 0.793f, 0.060f};
+    float brooch_radius = 0.15f;  // attenuation knee, normalized units
+    float brooch_intensity = 0.70f;
     std::array<float, 3> brooch_color{1.00f, 0.40f, 0.11f};  // flame
     float brooch_flicker = 1.0f;  // 0 = steady flame
     // 3. Window daylight fill from the front (リフ光): broad wrap
