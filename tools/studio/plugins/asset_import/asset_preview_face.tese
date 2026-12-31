@@ -127,9 +127,13 @@ float sd_ellipse(vec2 p, vec2 r) {
     return k1 * (k1 - 1.0) / k2;
 }
 
+// Upturned (tsurime) opening shear, mirrors face_feature.cpp.
+const float EYE_TILT = 0.013;
+float eye_tilt_offset(float qx, float rx, float side) {
+    return EYE_TILT * clamp(side * qx / rx, -1.3, 1.3);
+}
 float sd_eye_opening(vec2 q, vec2 r, float side) {
-    float t = clamp(side * q.x / r.x, -1.3, 1.3);
-    float y = q.y + 0.004 * t;
+    float y = q.y + eye_tilt_offset(q.x, r.x, side);
     y *= y < 0.0 ? 1.05 : 0.98;
     return sd_ellipse(vec2(q.x, y), r);
 }
@@ -164,8 +168,10 @@ float face_displacement(vec2 uv) {
         float ring = exp(-pow(d_open / 0.012, 2.0));
         h += 0.0016 * ring * eye_alpha;
         vec2 ic = vec2(e.x + frame.face0.w, e.y + 0.006);
-        float d_iris = sd_ellipse(uv - ic,
-                                  vec2(frame.face_uv1.x, frame.face_uv1.x * 1.19));
+        float d_iris = sd_ellipse(
+            vec2(uv.x - ic.x,
+                 uv.y + eye_tilt_offset(uv.x - e.x, e.z, side) - ic.y),
+            vec2(frame.face_uv1.x, frame.face_uv1.x * 1.19));
         h -= 0.0007 * (1.0 - smoothstep(-0.004, 0.004, d_iris)) * eye_alpha;
     }
     float du = (uv.x - (0.5 + frame.face2.w * 0.5)) / 0.014;

@@ -161,9 +161,9 @@ TEST(FaceFeature, EyeTouchGradientAndSpacing) {
     const float eye_u = 0.5f + p.eye_offset_u;  // u>0.5 eye
     const float icy = p.eye_center_v + 0.006f;
     const float iry = p.iris_radius_u * 1.19f;
-    const auto upper = face_feature_shade(eye_u + 0.020f, icy - iry * 0.55f,
+    const auto upper = face_feature_shade(eye_u + 0.020f, icy - iry * 0.55f - 0.0035f,
                                           skin, skin, p, c);
-    const auto lower = face_feature_shade(eye_u + 0.020f, icy + iry * 0.72f,
+    const auto lower = face_feature_shade(eye_u + 0.020f, icy + iry * 0.72f - 0.0035f,
                                           skin, skin, p, c);
     EXPECT_LT(upper[0], 0.20f);          // deep ruby top
     EXPECT_GT(lower[0], upper[0] + 0.15f);  // subtle gradient down
@@ -172,16 +172,16 @@ TEST(FaceFeature, EyeTouchGradientAndSpacing) {
     EXPECT_FLOAT_EQ(p.iris_radius_u, 0.042f);  // sclera both sides
     EXPECT_GT(lower[0], lower[1] + 0.3f);  // still red, not blue
     // Main highlight: inner side, upper, near-white.
-    const auto hl = face_feature_shade(eye_u - 0.013f, icy - 0.014f,
+    const auto hl = face_feature_shade(eye_u - 0.013f, icy - 0.014f + 0.0023f,
                                        skin, skin, p, c);
     EXPECT_GT(hl[0], 0.95f);
     EXPECT_GT(hl[1], 0.95f);
     // Sclera top is under the eyelid shadow, darker than the bottom.
     const auto sclera_top = face_feature_shade(eye_u - 0.060f,
-                                               p.eye_center_v - 0.010f,
+                                               p.eye_center_v - 0.010f + 0.0104f,
                                                skin, skin, p, c);
     const auto sclera_bot = face_feature_shade(eye_u - 0.060f,
-                                               p.eye_center_v + p.eye_half_h * 0.4f,
+                                               p.eye_center_v + p.eye_half_h * 0.4f + 0.0104f,
                                                skin, skin, p, c);
     EXPECT_LT(sclera_top[0], sclera_bot[0]);
     // Wet look (painted texture eye, tex.html): the sclera gradient
@@ -190,26 +190,39 @@ TEST(FaceFeature, EyeTouchGradientAndSpacing) {
     // into the iris instead of ending at a hard disc edge.
     EXPECT_LT(sclera_bot[1] / sclera_bot[0], sclera_top[1] / sclera_top[0]);
     const auto tear = face_feature_shade(eye_u - 0.060f,
-                                         p.eye_center_v + 0.040f,
+                                         p.eye_center_v + 0.040f + 0.0104f,
                                          skin, skin, p, c);
     const auto above_tear = face_feature_shade(eye_u - 0.060f,
-                                               p.eye_center_v + 0.028f,
+                                               p.eye_center_v + 0.028f + 0.0104f,
                                                skin, skin, p, c);
     EXPECT_GT(tear[0], above_tear[0]);
     const auto halo = face_feature_shade(eye_u - 0.013f - 0.013f,
-                                         icy - 0.014f, skin, skin, p, c);
+                                         icy - 0.014f + 0.0045f, skin, skin, p, c);
     const auto plain_iris = face_feature_shade(eye_u + 0.031f,
-                                               icy - 0.014f, skin, skin, p, c);
+                                               icy - 0.014f - 0.0054f, skin, skin, p, c);
     EXPECT_GT(halo[0], plain_iris[0] + 0.05f);
     // Lash translucency: the wing tip lets the skin show through, so
     // it is much lighter than the dense wing root.
     const auto wing_root = face_feature_shade(
-        eye_u + p.eye_half_w * 0.76f, p.eye_center_v - p.eye_half_h * 0.73f,
+        eye_u + p.eye_half_w * 0.76f, p.eye_center_v - p.eye_half_h * 0.90f,
         skin, skin, p, c);
     const auto wing_tip = face_feature_shade(
-        eye_u + p.eye_half_w * 1.06f, p.eye_center_v - p.eye_half_h * 0.97f,
+        eye_u + p.eye_half_w * 1.06f, p.eye_center_v - p.eye_half_h * 1.17f,
         skin, skin, p, c);
     EXPECT_GT(wing_tip[0], wing_root[0] + 0.15f);
+    // Upturned (tsurime, Mj reference): at the same height above the
+    // eye centre the outer corner is inside the opening (sclera/lash,
+    // dark) while the inner corner has already dropped below it
+    // (skin). The centre line shears 0.013 v per half width, so the
+    // outer corner sits 0.026 v above the inner.
+    const auto outer_corner = face_feature_shade(
+        eye_u + p.eye_half_w * 0.98f, p.eye_center_v - 0.013f,
+        skin, skin, p, c);
+    const auto inner_corner = face_feature_shade(
+        eye_u - p.eye_half_w * 0.98f, p.eye_center_v - 0.013f,
+        skin, skin, p, c);
+    EXPECT_LT(outer_corner[0], inner_corner[0] - 0.25f);
+    EXPECT_NEAR(inner_corner[0], skin[0], 0.08f);
 }
 
 TEST(FaceFeature, ShadeParallaxSlidesIrisTowardCamera) {
