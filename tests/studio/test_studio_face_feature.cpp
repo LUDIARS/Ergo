@@ -151,10 +151,11 @@ TEST(FaceFeature, ShadeMaskAndLayers) {
 
 TEST(FaceFeature, EyeTouchGradientAndSpacing) {
     // Banko eyes sit closer together than painted (0.177 -> 0.171) and
-    // the eye follows the Mj distributed Banko pushed toward a fox
-    // eye: long narrow opening, iris about half the opening width,
-    // deep ruby with a subtle gradient (no bright glowing band),
-    // large pupil, round highlight.
+    // the eye is the dignified ("rin to shita") eye redrawn from
+    // the CLIP STUDIO reference (oekaki/archives/152284): sharp
+    // sideways outer corner, iris ~56% of the opening width, deep
+    // ruby with a pale lower crescent, tall pupil, round highlight
+    // on the outer-upper iris rim.
     const auto& p = face_feature_params(FaceFeaturePreset::Banko);
     EXPECT_FLOAT_EQ(p.eye_offset_u, 0.171f);
     const std::array<float, 3> skin{p.skin[0], p.skin[1], p.skin[2]};
@@ -162,28 +163,32 @@ TEST(FaceFeature, EyeTouchGradientAndSpacing) {
     const float eye_u = 0.5f + p.eye_offset_u;  // u>0.5 eye
     const float icy = p.eye_center_v + 0.006f;
     const float iry = p.iris_radius_u * 1.19f;
-    const auto upper = face_feature_shade(eye_u + 0.020f, icy - iry * 0.55f - 0.0051f,
+    const auto upper = face_feature_shade(eye_u - 0.020f, icy - iry * 0.55f + 0.0037f,
                                           skin, skin, p, c);
-    const auto lower = face_feature_shade(eye_u + 0.020f, icy + iry * 0.65f - 0.0051f,
+    const auto lower = face_feature_shade(eye_u - 0.020f, icy + iry * 0.65f + 0.0037f,
                                           skin, skin, p, c);
     EXPECT_LT(upper[0], 0.20f);          // deep ruby top
     EXPECT_GT(lower[0], upper[0] + 0.15f);  // subtle gradient down
-    EXPECT_LT(lower[0], 0.75f);          // no bright pink glow band
-    EXPECT_FLOAT_EQ(p.eye_half_w, 0.079f);   // long opening (fox eye)
-    EXPECT_FLOAT_EQ(p.eye_half_h, 0.049f);   // vertical held down
-    EXPECT_FLOAT_EQ(p.iris_radius_u, 0.040f);  // sclera both sides
+    EXPECT_LT(lower[0], 0.85f);          // pale crescent, not pink-white
+    EXPECT_FLOAT_EQ(p.eye_half_w, 0.082f);
+    EXPECT_FLOAT_EQ(p.eye_half_h, 0.052f);
+    EXPECT_FLOAT_EQ(p.iris_radius_u, 0.046f);  // ~56% of opening width
+    EXPECT_FLOAT_EQ(p.iris_glow, 0.55f);
+    EXPECT_FLOAT_EQ(p.pupil_scale, 1.25f);
+    EXPECT_FLOAT_EQ(p.highlight_side, 0.62f);  // outer-upper rim
+    EXPECT_FLOAT_EQ(p.lower_lash, 1.0f);
     EXPECT_GT(lower[0], lower[1] + 0.3f);  // still red, not blue
-    // Main highlight: inner side, upper, near-white.
-    const auto hl = face_feature_shade(eye_u - 0.013f, icy - 0.014f + 0.0033f,
+    // Main highlight: outer-upper iris rim, near-white.
+    const auto hl = face_feature_shade(eye_u + 0.0285f, icy - 0.014f - 0.0052f,
                                        skin, skin, p, c);
     EXPECT_GT(hl[0], 0.95f);
     EXPECT_GT(hl[1], 0.95f);
     // Sclera top is under the eyelid shadow, darker than the bottom.
     const auto sclera_top = face_feature_shade(eye_u - 0.060f,
-                                               p.eye_center_v - 0.010f + 0.0152f,
+                                               p.eye_center_v - 0.010f + 0.011f,
                                                skin, skin, p, c);
     const auto sclera_bot = face_feature_shade(eye_u - 0.060f,
-                                               p.eye_center_v + p.eye_half_h * 0.4f + 0.0152f,
+                                               p.eye_center_v + p.eye_half_h * 0.4f + 0.011f,
                                                skin, skin, p, c);
     EXPECT_LT(sclera_top[0], sclera_bot[0]);
     // Wet look (painted texture eye, tex.html): the sclera gradient
@@ -192,54 +197,54 @@ TEST(FaceFeature, EyeTouchGradientAndSpacing) {
     // into the iris instead of ending at a hard disc edge.
     EXPECT_LT(sclera_bot[1] / sclera_bot[0], sclera_top[1] / sclera_top[0]);
     const auto tear = face_feature_shade(eye_u - 0.060f,
-                                         p.eye_center_v + 0.026f + 0.0152f,
+                                         p.eye_center_v + 0.030f + 0.011f,
                                          skin, skin, p, c);
     const auto above_tear = face_feature_shade(eye_u - 0.060f,
-                                               p.eye_center_v + 0.014f + 0.0152f,
+                                               p.eye_center_v + 0.018f + 0.011f,
                                                skin, skin, p, c);
     EXPECT_GT(tear[0], above_tear[0]);
-    const auto halo = face_feature_shade(eye_u - 0.013f - 0.013f,
-                                         icy - 0.014f + 0.0066f, skin, skin, p, c);
-    const auto plain_iris = face_feature_shade(eye_u + 0.031f,
-                                               icy - 0.014f - 0.0078f, skin, skin, p, c);
+    const auto halo = face_feature_shade(eye_u + 0.020f,
+                                         icy - 0.014f - 0.0037f, skin, skin, p, c);
+    const auto plain_iris = face_feature_shade(eye_u - 0.038f,
+                                               icy - 0.014f + 0.0069f, skin, skin, p, c);
     EXPECT_GT(halo[0], plain_iris[0] + 0.05f);
     // Lash translucency: the wing tip lets the skin show through, so
     // it is much lighter than the dense wing root.
     const auto wing_root = face_feature_shade(
-        eye_u + p.eye_half_w * 0.80f, p.eye_center_v - p.eye_half_h * 1.29f,
+        eye_u + p.eye_half_w * 0.80f, p.eye_center_v - p.eye_half_h * 1.10f,
         skin, skin, p, c);
     const auto wing_tip = face_feature_shade(
-        eye_u + p.eye_half_w * 1.10f, p.eye_center_v - p.eye_half_h * 1.63f,
+        eye_u + p.eye_half_w * 1.10f, p.eye_center_v - p.eye_half_h * 1.25f,
         skin, skin, p, c);
     EXPECT_GT(wing_tip[0], wing_root[0] + 0.15f);
-    // Upturned (tsurime, fox eye): at the same height above the eye
-    // centre the outer corner is inside the opening (sclera/lash,
-    // dark) while the inner corner has already dropped below it
-    // (skin). The centre line shears 0.020 v per half width, so the
-    // outer corner sits 0.040 v above the inner.
+    // Upturned (tsurime): at the same height above the eye centre
+    // the outer corner is inside the opening (sclera/lash, dark)
+    // while the inner corner has already dropped below it (skin).
+    // The centre line shears 0.015 v per half width, so the outer
+    // corner sits 0.030 v above the inner.
     const auto outer_corner = face_feature_shade(
-        eye_u + p.eye_half_w * 0.98f, p.eye_center_v - 0.020f,
+        eye_u + p.eye_half_w * 0.98f, p.eye_center_v - 0.015f,
         skin, skin, p, c);
     const auto inner_corner = face_feature_shade(
-        eye_u - p.eye_half_w * 0.98f, p.eye_center_v - 0.020f,
+        eye_u - p.eye_half_w * 0.98f, p.eye_center_v - 0.015f,
         skin, skin, p, c);
     EXPECT_LT(outer_corner[0], inner_corner[0] - 0.25f);
     EXPECT_NEAR(inner_corner[0], skin[0], 0.08f);
 }
 
 TEST(FaceFeature, BankoEyelinerThickerAndStraighter) {
-    // Eyeliner fitted to Banko only (user judgement), pushed to a
-    // fox eye: thicker lash band, straighter upper lid line,
-    // stronger tsurime shear, longer sharper wing. Suihime and
-    // generic keep the shared defaults unchanged.
+    // Dignified eye fitted to Banko only (CLIP STUDIO reference):
+    // thick lash band, near-straight upper lid line, sharp outer
+    // corner extending sideways. Suihime and generic keep the
+    // shared defaults unchanged.
     const auto& p = face_feature_params(FaceFeaturePreset::Banko);
-    EXPECT_FLOAT_EQ(p.eye_top_power, 3.6f);
-    EXPECT_FLOAT_EQ(p.lash_scale, 1.55f);
+    EXPECT_FLOAT_EQ(p.eye_top_power, 3.0f);
+    EXPECT_FLOAT_EQ(p.lash_scale, 1.75f);
     EXPECT_FLOAT_EQ(p.lash_root_alpha, 1.0f);
     EXPECT_FLOAT_EQ(p.lash_tip_drop, 0.32f);
-    EXPECT_FLOAT_EQ(p.eye_tilt, 0.020f);
-    EXPECT_FLOAT_EQ(p.wing_reach, 1.14f);
-    EXPECT_FLOAT_EQ(p.wing_lift, 0.32f);
+    EXPECT_FLOAT_EQ(p.eye_tilt, 0.015f);
+    EXPECT_FLOAT_EQ(p.wing_reach, 1.22f);
+    EXPECT_FLOAT_EQ(p.wing_lift, 0.10f);
     for (const auto preset :
          {FaceFeaturePreset::Suihime, FaceFeaturePreset::Generic}) {
         const auto& q = face_feature_params(preset);
@@ -250,6 +255,10 @@ TEST(FaceFeature, BankoEyelinerThickerAndStraighter) {
         EXPECT_FLOAT_EQ(q.eye_tilt, 0.013f);
         EXPECT_FLOAT_EQ(q.wing_reach, 1.02f);
         EXPECT_FLOAT_EQ(q.wing_lift, 0.18f);
+        EXPECT_FLOAT_EQ(q.iris_glow, 0.30f);
+        EXPECT_FLOAT_EQ(q.pupil_scale, 1.0f);
+        EXPECT_FLOAT_EQ(q.highlight_side, -0.38f);
+        EXPECT_FLOAT_EQ(q.lower_lash, 0.0f);
     }
     const std::array<float, 3> skin{p.skin[0], p.skin[1], p.skin[2]};
     const auto c = face_correction(0.0f);
@@ -273,10 +282,10 @@ TEST(FaceFeature, BankoEyelinerThickerAndStraighter) {
     thin.lash_root_alpha = 0.97f;
     thin.lash_tip_drop = 0.37f;
     const auto thick = face_feature_shade(eye_u - 0.060f,
-                                          p.eye_center_v - 0.020f,
+                                          p.eye_center_v - 0.028f,
                                           skin, skin, p, c);
     const auto thin_col = face_feature_shade(eye_u - 0.060f,
-                                             p.eye_center_v - 0.020f,
+                                             p.eye_center_v - 0.028f,
                                              skin, skin, thin, c);
     EXPECT_LT(thick[0], thin_col[0] - 0.08f);
     // The frame carries the eyeliner parameters to the shader.
@@ -284,13 +293,13 @@ TEST(FaceFeature, BankoEyelinerThickerAndStraighter) {
     state.face_mode = FaceFeatureMode::Fragment;
     const auto frame = make_preview_frame(state, 0.6f, 1.0f, 0.0f, false,
                                           900.0f, 1.6f, FaceFeaturePreset::Banko);
-    EXPECT_FLOAT_EQ(frame.face_eye[0], 3.6f);
-    EXPECT_FLOAT_EQ(frame.face_eye[1], 1.55f);
+    EXPECT_FLOAT_EQ(frame.face_eye[0], 3.0f);
+    EXPECT_FLOAT_EQ(frame.face_eye[1], 1.75f);
     EXPECT_FLOAT_EQ(frame.face_eye[2], 1.0f);
     EXPECT_FLOAT_EQ(frame.face_eye[3], 0.32f);
-    EXPECT_FLOAT_EQ(frame.face_eye2[0], 0.020f);
-    EXPECT_FLOAT_EQ(frame.face_eye2[1], 1.14f);
-    EXPECT_FLOAT_EQ(frame.face_eye2[2], 0.32f);
+    EXPECT_FLOAT_EQ(frame.face_eye2[0], 0.015f);
+    EXPECT_FLOAT_EQ(frame.face_eye2[1], 1.22f);
+    EXPECT_FLOAT_EQ(frame.face_eye2[2], 0.10f);
     const auto sui_frame = make_preview_frame(
         state, 0.6f, 1.0f, 0.0f, false, 900.0f, 1.6f,
         FaceFeaturePreset::Suihime);
@@ -298,6 +307,12 @@ TEST(FaceFeature, BankoEyelinerThickerAndStraighter) {
     EXPECT_FLOAT_EQ(sui_frame.face_eye[1], 1.0f);
     EXPECT_FLOAT_EQ(sui_frame.face_eye2[0], 0.013f);
     EXPECT_FLOAT_EQ(sui_frame.face_eye2[1], 1.02f);
+    EXPECT_FLOAT_EQ(frame.face_eye3[0], 0.55f);
+    EXPECT_FLOAT_EQ(frame.face_eye3[1], 1.25f);
+    EXPECT_FLOAT_EQ(frame.face_eye3[2], 0.62f);
+    EXPECT_FLOAT_EQ(frame.face_eye3[3], 1.0f);
+    EXPECT_FLOAT_EQ(sui_frame.face_eye3[0], 0.30f);
+    EXPECT_FLOAT_EQ(sui_frame.face_eye3[3], 0.0f);
 }
 
 TEST(FaceFeature, ShadeParallaxSlidesIrisTowardCamera) {

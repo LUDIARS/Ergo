@@ -125,23 +125,32 @@ const FaceFeatureParams& face_feature_params(FaceFeaturePreset preset) {
         p.compact_amount = 0.055f; // chin lift ~5mm (see header)
         p.chin_sharp = 0.14f;     // sharp chin from the front (see header)
         p.glasses_shift_y = -0.0007f;  // frame follows the lower eye line
-        p.eye_half_w = 0.079f;    // long, narrow opening (fox eye)
-        p.eye_half_h = 0.049f;    // vertical opening held down
-        p.iris_radius_u = 0.040f; // iris ~half the opening width, sclera
-                                  // visible both sides (Mj Banko)
-        // Eyeliner fitted to Banko only, pushed further toward a
-        // fox eye (user judgement 2026-12-31, extension of the old
-        // Banko direction): stronger tsurime shear, straighter
-        // (flatter-topped) upper lid line, thicker lash band and a
-        // longer, sharper wing flick. Suihime/generic keep the
-        // header defaults.
-        p.eye_top_power = 3.6f;
-        p.lash_scale = 1.55f;
+        // Eye redrawn as the dignified ("rin to shita") eye from
+        // the CLIP STUDIO reference (clipstudio.net/oekaki/
+        // archives/152284, user judgement 2027-01-01), replacing
+        // the fox eye. Measured on the reference: the outer corner
+        // extends sideways into a sharp point (not flicked up),
+        // the upper lash is a thick dark band on a near-straight
+        // top line, the iris is ~56% of the opening width with a
+        // pale lower crescent, a tall vertical-oval pupil, the
+        // round main highlight sits on the outer-upper iris rim,
+        // and sparse short lower-lash strokes hang below a faint
+        // lower lid. Colours stay Banko ruby. Suihime/generic keep
+        // the header defaults.
+        p.eye_half_w = 0.082f;
+        p.eye_half_h = 0.052f;
+        p.iris_radius_u = 0.046f; // iris ~56% of the opening width
+        p.eye_top_power = 3.0f;   // near-straight top line, slight arc
+        p.lash_scale = 1.75f;     // thick upper-lash band
         p.lash_root_alpha = 1.0f;
         p.lash_tip_drop = 0.32f;
-        p.eye_tilt = 0.020f;      // outer corner 0.040 v above inner
-        p.wing_reach = 1.14f;
-        p.wing_lift = 0.32f;
+        p.eye_tilt = 0.015f;      // outer corner 0.030 v above inner
+        p.wing_reach = 1.22f;     // sharp point extends sideways...
+        p.wing_lift = 0.10f;      // ...rather than flicking up
+        p.iris_glow = 0.55f;      // pale lower-iris crescent
+        p.pupil_scale = 1.25f;    // tall vertical-oval pupil
+        p.highlight_side = 0.62f; // main highlight on outer-upper rim
+        p.lower_lash = 1.0f;      // sparse short lower-lash strokes
         p.skin[0] = 0.9823f; p.skin[1] = 0.8228f; p.skin[2] = 0.7231f;   // #FDEADD
         // Iris/lash colours sampled from the Mj distributed Banko
         // (Stilus assets/majutsu/keisei/neutral.png): deep ruby iris,
@@ -566,7 +575,7 @@ std::array<float, 3> face_feature_shade(float u, float v,
                 std::min(p.iris_bottom[1] * 2.2f + 0.16f, 1.0f),
                 std::min(p.iris_bottom[2] * 1.9f + 0.20f, 1.0f)};
             iris = mix3(iris, {glow_col[0], glow_col[1], glow_col[2]},
-                        glow * 0.30f);
+                        glow * p.iris_glow);
             // Dark limbal rim around the whole iris edge. (The eyelid
             // shadow is the translucent overlay below, shared with the
             // sclera, instead of a multiplicative darkening here.)
@@ -590,7 +599,9 @@ std::array<float, 3> face_feature_shade(float u, float v,
                    0.18f * smoothstep(0.010f, -0.030f, qy_w) * inside * alpha);
         if (iris_alpha > 0.0f) {
             // Pupil: small and near-black.
-            const float d_pupil = sd_ellipse(u - icx, v - icy + tilt, irx * 0.30f, iry * 0.40f);
+            const float d_pupil = sd_ellipse(u - icx, v - icy + tilt,
+                                         irx * 0.30f * p.pupil_scale,
+                                         iry * 0.40f * p.pupil_scale);
             const float pupil[3] = {p.iris_top[0] * 0.18f, p.iris_top[1] * 0.18f,
                                     p.iris_top[2] * 0.18f};
             col = over(col, pupil,
@@ -609,9 +620,12 @@ std::array<float, 3> face_feature_shade(float u, float v,
                 return iris_alpha * clamp01(core * a + halo * a * 0.18f);
             };
             col = over(col, white,
-                       highlight(icx - side * 0.013f, icy - 0.014f, 0.010f, 0.95f));
+                       highlight(icx + side * irx * p.highlight_side,
+                                 icy - 0.014f, 0.010f, 0.95f));
             col = over(col, white,
-                       highlight(icx + side * 0.012f, icy + 0.022f, 0.0035f, 0.80f));
+                       highlight(icx - side * (p.highlight_side >= 0.0f
+                                                   ? 0.012f : -0.012f),
+                                 icy + 0.022f, 0.0035f, 0.80f));
         }
         // Tear line: bright wet band where the lower lid meets the
         // eyeball, strongest under the iris and fading at the corners.
@@ -633,6 +647,18 @@ std::array<float, 3> face_feature_shade(float u, float v,
                                     p.lash[1] + (skin[1] - p.lash[1]) * 0.45f,
                                     p.lash[2] + (skin[2] - p.lash[2]) * 0.45f};
         col = over(col, lower_col, lower * 0.55f * alpha);
+        // Sparse short lower-lash strokes hanging below the lower
+        // lid (dignified-eye reference; strength per preset, 0 =
+        // none): a stripe gate in qx, windowed under the iris.
+        if (p.lower_lash > 0.0f) {
+            const float stripe = smoothstep(
+                0.72f, 0.95f, 0.5f + 0.5f * std::sin(qx * 260.0f));
+            const float strokes = stripe
+                * smoothstep(e.ry * 0.75f, e.ry * 0.95f, qy_w)
+                * (1.0f - smoothstep(e.ry * 1.00f, e.ry * 1.25f, qy_w))
+                * (1.0f - smoothstep(0.55f, 0.85f, std::abs(qx) / e.rx));
+            col = over(col, p.lash, strokes * 0.35f * p.lower_lash * alpha);
+        }
         // Upper lash: thick band in the soft dark lash colour, thin at
         // the inner corner, heavy through the outer third, plus a
         // tapered wing flick at the outer corner. Alpha is graded as

@@ -132,6 +132,20 @@ struct FaceFeatureParams {
     float eye_tilt = 0.013f;
     float wing_reach = 1.02f;
     float wing_lift = 0.18f;
+    // Iris interior (per preset, same reasoning): iris_glow is the
+    // strength of the pale lower-iris band, pupil_scale multiplies
+    // the pupil ellipse, highlight_side places the main highlight
+    // (signed eye half widths from the iris centre, + = outer rim,
+    // - = inner), lower_lash is the strength of the sparse short
+    // lower-lash strokes below the lower lid (0 = none). Defaults
+    // are the shared look; Banko overrides them for the dignified
+    // ("rin to shita") eye redrawn from the CLIP STUDIO reference
+    // (clipstudio.net/oekaki/archives/152284, user judgement
+    // 2027-01-01). Travel in frame.face_eye3.
+    float iris_glow = 0.30f;
+    float pupil_scale = 1.0f;
+    float highlight_side = -0.38f;
+    float lower_lash = 0.0f;
     float nose_v = 0.752f;         // nose point/line centre (measured box)
     float mouth_center_v = 0.850f;
     float mouth_half_w = 0.048f;

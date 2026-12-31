@@ -190,8 +190,12 @@ struct PreviewFrame {
     // (eye half heights), front chin-sharpening amount. Appended
     // like face_eye.
     std::array<float, 4> face_eye2{};
+    // Iris interior (face_feature.h): lower-iris glow strength,
+    // pupil scale, main-highlight side (signed iris radii, + =
+    // outer), lower-lash stroke strength. Appended like face_eye.
+    std::array<float, 4> face_eye3{};
 };
-static_assert(sizeof(PreviewFrame) == 416, "std140 frame block layout");
+static_assert(sizeof(PreviewFrame) == 432, "std140 frame block layout");
 
 // Light direction for a camera azimuth, matching banko.js: base direction
 // (.40, .62, .95) normalized, rotated around Y with the camera so the light

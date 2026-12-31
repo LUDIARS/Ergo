@@ -42,6 +42,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 glasses1; // pivot xyz, enabled flag
     vec4 face_eye; // eye top power, lash scale, lash root alpha, tip drop
     vec4 face_eye2; // eye tilt, wing reach, wing lift, chin sharp
+    vec4 face_eye3; // iris glow, pupil scale, highlight side, lower lash
 } frame;
 layout(set = 0, binding = 1) uniform sampler2D uMap;
 
@@ -239,7 +240,7 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
             vec3 glow_col = min(frame.face_col1.rgb * vec3(1.35, 2.2, 1.9)
                                     + vec3(0.28, 0.16, 0.20),
                                 vec3(1.0));
-            iris = mix(iris, glow_col, glow * 0.30);
+            iris = mix(iris, glow_col, glow * frame.face_eye3.x);
             float rim = 0.30 + 0.70 * (1.0 - smoothstep(-0.012, 0.0, d_iris));
             col = mix(col, iris * rim, iris_alpha);
         }
@@ -258,17 +259,17 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
                       * inside * alpha);
         if (iris_alpha > 0.0) {
             float d_pupil = sd_ellipse(vec2(uv.x - ic.x, uv.y + tilt - ic.y),
-                                       vec2(ir.x * 0.30, ir.y * 0.40));
+                                       vec2(ir.x * 0.30, ir.y * 0.40) * frame.face_eye3.y);
             col = mix(col, frame.face_col0.rgb * 0.18,
                       iris_alpha * (1.0 - smoothstep(-AA, AA, d_pupil)));
             // Highlights alpha .95/.8 with soft halos (wet look).
-            vec2 h1 = ic + vec2(-side * 0.013, -0.014);
+            vec2 h1 = ic + vec2(side * ir.x * frame.face_eye3.z, -0.014);
             float dist1 = length(vec2(uv.x - h1.x, (uv.y + tilt - h1.y) * 0.83));
             float core1 = 1.0 - smoothstep(-AA, AA, dist1 - 0.010);
             float halo1 = exp(-pow(dist1 / 0.016, 2.0));
             col = mix(col, vec3(1.0),
                       iris_alpha * clamp(core1 * 0.95 + halo1 * 0.171, 0.0, 1.0));
-            vec2 h2 = ic + vec2(side * 0.012, 0.022);
+            vec2 h2 = ic + vec2(-side * (frame.face_eye3.z >= 0.0 ? 0.012 : -0.012), 0.022);
             float dist2 = length(vec2(uv.x - h2.x, (uv.y + tilt - h2.y) * 0.83));
             float core2 = 1.0 - smoothstep(-AA, AA, dist2 - 0.0035);
             float halo2 = exp(-pow(dist2 / 0.0056, 2.0));
@@ -286,6 +287,17 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
                     * smoothstep(-0.004, -0.0015, d_open)
                     * smoothstep(e.w * 0.30, e.w * 0.65, qy_w);
         col = mix(col, mix(frame.face_col2.rgb, skin, 0.45), lower * 0.55 * alpha);
+        // Sparse short lower-lash strokes (face_eye3.w strength).
+        if (frame.face_eye3.w > 0.0) {
+            float stripe = smoothstep(0.72, 0.95,
+                                      0.5 + 0.5 * sin(q.x * 260.0));
+            float strokes = stripe
+                * smoothstep(e.w * 0.75, e.w * 0.95, qy_w)
+                * (1.0 - smoothstep(e.w * 1.00, e.w * 1.25, qy_w))
+                * (1.0 - smoothstep(0.55, 0.85, abs(q.x) / e.z));
+            col = mix(col, frame.face_col2.rgb,
+                      strokes * 0.35 * frame.face_eye3.w * alpha);
+        }
         // Upper lash alpha graded root -> tip and along the wing, so
         // skin/sclera show through the tips (painted translucency).
         float corner_t = clamp(side * q.x / e.z, -1.0, 1.0);
