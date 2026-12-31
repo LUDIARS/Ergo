@@ -67,8 +67,9 @@ TEST(FaceFeature, CorrectionDirectionsAndCaps) {
         EXPECT_LE(c.eye_width[0], 1.45f);
         EXPECT_LE(c.eye_width[1], 1.0f);
         EXPECT_GE(c.eye_width[1], 0.60f);
-        // Mouth (1/cos)^0.5 partial compensation, capped ~1.55.
-        EXPECT_GE(c.mouth_width, 1.0f);
+        // Mouth (1/cos)^0.5 partial compensation to yaw 50, then
+        // released so the profile lips close (0.85 at yaw 80).
+        EXPECT_GE(c.mouth_width, 0.85f);
         EXPECT_LE(c.mouth_width, 1.65f);
         // Far eye / nose / mouth slide toward the camera side (+u for
         // +yaw); the near eye is pulled slightly back toward the nose.
@@ -132,10 +133,13 @@ TEST(FaceFeature, ShadeMaskAndLayers) {
     const auto lash = face_feature_shade(eye_u, p.eye_center_v - p.eye_half_h * 0.75f,
                                          skin, skin, p, c);
     EXPECT_LT(lash[0], 0.2f);
-    // Mouth arc centre and nose point differ from skin.
+    // Mouth arc centre is thin pink (lighter and pinker than skin:
+    // red high, green lowest) and the nose point differs from skin.
     const auto mouth = face_feature_shade(0.5f, p.mouth_center_v + p.mouth_depth,
                                           skin, skin, p, c);
-    EXPECT_LT(mouth[0], skin[0] - 0.2f);
+    EXPECT_GT(mouth[0], 0.7f);
+    EXPECT_GT(mouth[0], mouth[2]);
+    EXPECT_GT(mouth[2], mouth[1]);
     const auto nose = face_feature_shade(0.5f, p.nose_v, skin, skin, p, c);
     EXPECT_LT(nose[0], skin[0] - 0.05f);
     // Back of the head: fade 0, texel unchanged everywhere.
@@ -386,5 +390,40 @@ TEST(FaceFeature, GlassesFrameEnabledOnlyWithFace) {
     EXPECT_FLOAT_EQ(frame.glasses1[3], 0.0f);
 }
 
+
+TEST(FaceFeature, CompactLayoutAndClosedProfileLips) {
+    // Banko vertical layout is compacted against the long-face read:
+    // eyes lower, nose/mouth higher than painted, span 0.213 -> 0.197.
+    const auto& p = face_feature_params(FaceFeaturePreset::Banko);
+    EXPECT_FLOAT_EQ(p.eye_center_v, 0.641f);
+    EXPECT_FLOAT_EQ(p.nose_v, 0.744f);
+    EXPECT_FLOAT_EQ(p.mouth_center_v, 0.838f);
+    EXPECT_NEAR(p.mouth_center_v - p.eye_center_v, 0.197f, 1e-6f);
+    // Thin pink lips.
+    EXPECT_GT(p.mouth[0], 0.7f);
+    EXPECT_GT(p.mouth[0], p.mouth[2]);
+    EXPECT_GT(p.mouth[2], p.mouth[1]);
+    // Lower-face lift: zero at the eye line, peak at the chin
+    // (~0.0031 normalized, about 5mm on Banko), gone into the neck
+    // and at the back of the head; generic preset is off.
+    const auto c = face_correction(0.0f);
+    EXPECT_FLOAT_EQ(face_compact_offset_y(p.compact_eye_y, p, c), 0.0f);
+    EXPECT_NEAR(face_compact_offset_y(p.compact_eye_y - 0.057f, p, c),
+                0.055f * 0.057f, 1e-6f);
+    EXPECT_LT(face_compact_offset_y(p.compact_eye_y - 0.057f * 1.45f, p, c),
+              1e-6f);
+    EXPECT_FLOAT_EQ(face_compact_offset_y(p.compact_eye_y - 0.057f, p,
+                                          face_correction(180.0f)),
+                    0.0f);
+    const auto& g = face_feature_params(FaceFeaturePreset::Generic);
+    EXPECT_FLOAT_EQ(face_compact_offset_y(g.compact_eye_y - 0.057f, g, c),
+                    0.0f);
+    // Lips close in profile: arc flattens and width compensation is
+    // released from yaw 60, while the front keeps the smile arc.
+    EXPECT_FLOAT_EQ(face_correction(0.0f).mouth_depth_scale, 1.0f);
+    EXPECT_LT(face_correction(80.0f).mouth_depth_scale, 0.25f);
+    EXPECT_LT(face_correction(80.0f).mouth_width, 1.0f);
+    EXPECT_GT(face_correction(50.0f).mouth_width, 1.2f);
+}
 } // namespace
 } // namespace ergo::studio::plugins::asset_import

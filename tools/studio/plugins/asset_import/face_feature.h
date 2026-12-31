@@ -49,7 +49,13 @@ namespace ergo::studio::plugins::asset_import {
 // glasses frame is narrowed by kGlassesBaseScaleX to stay centred on
 // them); nose u 0.496-0.506,
 // v 0.740-0.764 (centre v = 0.752); mouth u 0.451-0.548, v 0.841-0.858
-// (centre v = 0.850). Presets carry the measured layout; the generic
+// (centre v = 0.850). The Banko preset then compacts the vertical
+// layout against the long-face (horse-face) read: eyes 0.004 v lower,
+// nose 0.008 v and mouth 0.012 v higher (eye-mouth span 0.213 ->
+// 0.197 v, about 4mm), plus a lower-face vertex lift
+// (compact_amount) that raises the chin ~5mm so the jaw itself reads
+// shorter, not just the features on it. Presets carry the measured
+// layout; the generic
 // preset is the same layout with neutral colours, for models whose face
 // unwrap follows the same convention.
 //
@@ -114,6 +120,17 @@ struct FaceFeatureParams {
     float lash[3] = {0.05f, 0.015f, 0.03f};
     float mouth[3] = {0.35f, 0.10f, 0.09f};
     float nose[3] = {0.67f, 0.27f, 0.24f};          // skin-line tone
+    // Lower-face compaction (vertex lift, normalized model units):
+    // vertices below compact_eye_y are lifted by compact_amount *
+    // (eye_y - y), windowed so the lift peaks at the chin (eye_y -
+    // 0.057) and fades out into the neck below it. 0 = off (generic /
+    // Suihime); Banko uses it against the long-face read.
+    float compact_amount = 0.0f;
+    float compact_eye_y = 0.890f;   // normalized eye-line height
+    // Glasses vertical shift (normalized units) so the frame follows
+    // the SDF eye line when a preset moves it (Banko eyes sit 0.004 v
+    // lower than painted, about 1.1mm).
+    float glasses_shift_y = 0.0f;
 };
 
 const FaceFeatureParams& face_feature_params(FaceFeaturePreset preset);
@@ -193,12 +210,16 @@ struct FaceCorrection {
     float mouth_width = 1;
     float mouth_shift = 0;        // signed UV u
     float mouth_alpha = 1;
+    float mouth_depth_scale = 1;  // smile-arc sag scale: flattens toward
+                                  // profile so the lips read closed (one
+                                  // line) instead of an open gap
     float iris_parallax = 0;      // signed UV u, applied to both irises
     // Glasses cheat (signed for the camera side; identity at yaw 0 and
     // faded out with the rest of the feature set toward the back).
     float glasses_rot_deg = 0;    // + turns the frame toward +X
     float glasses_scale_x = 1;
     float glasses_shift_x = 0;    // signed, normalized model units
+    float glasses_shift_y = 0;    // normalized model units (preset eye line)
     float glasses_push_z = 0;     // normalized model units, +Z forward
 };
 
@@ -218,6 +239,14 @@ std::array<float, 3> glasses_transform(const std::array<float, 3>& point,
 // sheared normal, and the shader does the same).
 std::array<float, 3> glasses_rotate_direction(const std::array<float, 3>& dir,
                                               const FaceCorrection& correction);
+
+// CPU mirror of the vertex-shader lower-face compaction
+// (asset_preview.vert / .tese): vertical lift in normalized model
+// units for a face-material vertex at height y. Peaks at the chin,
+// zero at/above the eye line and fading into the neck; scaled by the
+// correction fade so the back of the head keeps the modelled jaw.
+float face_compact_offset_y(float y, const FaceFeatureParams& params,
+                            const FaceCorrection& correction);
 
 // --- SDF primitives (identical formulas in asset_preview.frag) ------------
 // Approximate signed distance to an axis-aligned ellipse (Inigo Quilez's

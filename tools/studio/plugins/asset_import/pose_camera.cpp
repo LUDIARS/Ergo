@@ -327,10 +327,15 @@ PreviewFrame make_preview_frame(const PoseCameraState& state, float radius, floa
                    corr.mouth_shift, corr.mouth_alpha};
     frame.face_uv0 = {fp.eye_offset_u, fp.eye_center_v, fp.eye_half_w, fp.eye_half_h};
     frame.face_uv1 = {fp.iris_radius_u, fp.nose_v, fp.mouth_center_v, fp.mouth_half_w};
-    frame.face_uv2 = {fp.mouth_depth, 1.0f, 0.0f, 0.0f};
+    // face_uv2: mouth depth (profile-flattened), displacement scale,
+    // lower-face compaction amount / eye-line height (face_feature.h).
+    frame.face_uv2 = {fp.mouth_depth * corr.mouth_depth_scale, 1.0f,
+                      fp.compact_amount, fp.compact_eye_y};
     frame.face_col0 = {fp.iris_top[0], fp.iris_top[1], fp.iris_top[2], 0.0f};
     frame.face_col1 = {fp.iris_bottom[0], fp.iris_bottom[1], fp.iris_bottom[2], 0.0f};
-    frame.face_col2 = {fp.lash[0], fp.lash[1], fp.lash[2], 0.0f};
+    // face_col2.w carries the glasses vertical shift (preset eye line).
+    frame.face_col2 = {fp.lash[0], fp.lash[1], fp.lash[2],
+                       fp.glasses_shift_y * corr.fade};
     frame.face_col3 = {fp.mouth[0], fp.mouth[1], fp.mouth[2], 0.0f};
     frame.face_col4 = {fp.nose[0], fp.nose[1], fp.nose[2], 0.0f};
     // Glasses cheat: only with the SDF face (the painted texture needs

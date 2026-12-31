@@ -114,6 +114,16 @@ const FaceFeatureParams& face_feature_params(FaceFeaturePreset preset) {
         p.eye_offset_u = 0.171f;  // eyes drawn a touch closer together
                                   // than painted (0.177); glasses frame
                                   // narrows by kGlassesBaseScaleX to match
+        // Compact vertical layout against the long-face read (user
+        // judgement on the yaw shots): eyes a touch lower, nose and
+        // mouth higher, so the mid/lower face reads shorter and
+        // smarter without going childish. Painted: eye v 0.637,
+        // nose 0.752, mouth 0.850 (eye-mouth span 0.213 v).
+        p.eye_center_v = 0.641f;   // ~1.1mm lower
+        p.nose_v = 0.744f;         // ~2.1mm higher
+        p.mouth_center_v = 0.838f; // ~3.1mm higher; span now 0.197 v
+        p.compact_amount = 0.055f; // chin lift ~5mm (see header)
+        p.glasses_shift_y = -0.0007f;  // frame follows the lower eye line
         p.eye_half_h = 0.053f;    // almond opening, less tall than round
         p.iris_radius_u = 0.047f; // large iris, little sclera (reference)
         p.skin[0] = 0.9823f; p.skin[1] = 0.8228f; p.skin[2] = 0.7231f;   // #FDEADD
@@ -123,7 +133,7 @@ const FaceFeatureParams& face_feature_params(FaceFeaturePreset preset) {
         p.iris_top[0] = 0.0395f; p.iris_top[1] = 0.0027f; p.iris_top[2] = 0.0116f;  // #38091C
         p.iris_bottom[0] = 0.6939f; p.iris_bottom[1] = 0.0194f; p.iris_bottom[2] = 0.0685f;  // #D9264A
         p.lash[0] = 0.1022f; p.lash[1] = 0.0232f; p.lash[2] = 0.0482f;   // #5A2A3E
-        p.mouth[0] = 0.3916f; p.mouth[1] = 0.1022f; p.mouth[2] = 0.0844f;
+        p.mouth[0] = 0.8070f; p.mouth[1] = 0.3550f; p.mouth[2] = 0.4620f;  // #E8A1B5 thin pink
         p.nose[0] = 0.6654f; p.nose[1] = 0.2705f; p.nose[2] = 0.2384f;   // #D58E86
         return p;
     }();
@@ -155,7 +165,10 @@ const std::array<FaceSector, 9>& face_sectors() {
     // shifts toward the nose to stay on visible surface (far/near width
     // ratio >= 0.5 to yaw 30, >= 0.45 at 40, then fades out from 50
     // rather than floating an eye on the silhouette), mouth width is a
-    // (1/cos)^0.5 partial compensation capped at 1.55. Width scales act
+    // (1/cos)^0.5 partial compensation capped at 1.55, then released
+    // from yaw 60 so the profile mouth closes to a short single line
+    // (with mouth_depth_scale flattening the arc) instead of a wide
+    // open gap. Width scales act
     // about the eye centre, as in the measured prototype; the shifts
     // carry the inner-corner placement. yaw 0 is the identity.
     // Glasses columns (rot deg / scale x / push in normalized units,
@@ -178,9 +191,9 @@ const std::array<FaceSector, 9>& face_sectors() {
         {30.0f, 1.35f, 0.74f, 0.038f, -0.004f, 1.00f, 0.85f, 0.003f, 1.4f, 1.08f, 0.006f, 1.00f, 0.009f,  7.5f, 0.92f, 0.0009f},
         {40.0f, 1.45f, 0.68f, 0.055f, -0.006f, 1.00f, 0.70f, 0.004f, 1.6f, 1.15f, 0.008f, 1.00f, 0.011f, 10.0f, 0.91f, 0.0013f},
         {50.0f, 1.40f, 0.66f, 0.070f, -0.008f, 0.95f, 0.50f, 0.005f, 1.8f, 1.25f, 0.010f, 1.00f, 0.013f, 12.0f, 0.91f, 0.0016f},
-        {60.0f, 1.25f, 0.64f, 0.078f, -0.010f, 0.75f, 0.35f, 0.006f, 2.0f, 1.45f, 0.012f, 0.95f, 0.014f,  0.0f, 1.00f, 0.0000f},
-        {70.0f, 1.10f, 0.62f, 0.075f, -0.010f, 0.40f, 0.20f, 0.006f, 2.0f, 1.65f, 0.014f, 0.85f, 0.015f,  0.0f, 1.00f, 0.0000f},
-        {80.0f, 1.00f, 0.60f, 0.080f, -0.010f, 0.12f, 0.10f, 0.006f, 2.0f, 1.55f, 0.016f, 0.75f, 0.015f,  0.0f, 1.00f, 0.0000f},
+        {60.0f, 1.25f, 0.64f, 0.078f, -0.010f, 0.75f, 0.35f, 0.006f, 2.0f, 1.25f, 0.012f, 0.95f, 0.014f,  0.0f, 1.00f, 0.0000f},
+        {70.0f, 1.10f, 0.62f, 0.075f, -0.010f, 0.40f, 0.20f, 0.006f, 2.0f, 1.05f, 0.014f, 0.90f, 0.015f,  0.0f, 1.00f, 0.0000f},
+        {80.0f, 1.00f, 0.60f, 0.080f, -0.010f, 0.12f, 0.10f, 0.006f, 2.0f, 0.85f, 0.016f, 0.85f, 0.015f,  0.0f, 1.00f, 0.0000f},
     }};
     return sectors;
 }
@@ -224,6 +237,8 @@ FaceCorrection face_correction(float yaw_deg) {
     out.mouth_width = lerp(a.mouth_width, b.mouth_width);
     out.mouth_shift = sign * lerp(a.mouth_shift, b.mouth_shift);
     out.mouth_alpha = lerp(a.mouth_alpha, b.mouth_alpha);
+    // Lips close in profile: the smile arc flattens to one line.
+    out.mouth_depth_scale = 1.0f - 0.78f * smoothstep(45.0f, 80.0f, ay);
     out.iris_parallax = sign * lerp(a.iris_parallax, b.iris_parallax);
     // Glasses cheat: rotation/shift sign with the camera side, scale and
     // push are magnitudes. All of it fades with the feature set so the
@@ -246,7 +261,7 @@ std::array<float, 3> glasses_transform(const std::array<float, 3>& point,
     const float x = (point[0] - pivot[0]) * c.glasses_scale_x;
     const float z = point[2] - pivot[2];
     return {pivot[0] + x * cs + z * sn + c.glasses_shift_x,
-            point[1],
+            point[1] + c.glasses_shift_y,
             pivot[2] - x * sn + z * cs + c.glasses_push_z};
 }
 
@@ -255,6 +270,19 @@ std::array<float, 3> glasses_rotate_direction(const std::array<float, 3>& dir,
     const float rad = c.glasses_rot_deg * 3.14159265f / 180.0f;
     const float cs = std::cos(rad), sn = std::sin(rad);
     return {dir[0] * cs + dir[2] * sn, dir[1], -dir[0] * sn + dir[2] * cs};
+}
+
+float face_compact_offset_y(float y, const FaceFeatureParams& p,
+                            const FaceCorrection& c) {
+    if (p.compact_amount <= 0.0f || c.fade <= 0.0f) return 0.0f;
+    const float span = 0.057f;  // eye line to chin, normalized (Banko)
+    const float t = (p.compact_eye_y - y) / span;
+    if (t <= 0.0f) return 0.0f;
+    // Full lift at the chin (t=1), easing in below the eye line and
+    // back out into the neck (t=1.45) so the collar junction holds.
+    const float window = smoothstep(0.0f, 0.25f, t)
+                       * (1.0f - smoothstep(1.0f, 1.45f, t));
+    return p.compact_amount * (p.compact_eye_y - y) * window * c.fade;
 }
 
 float sd_ellipse(float px, float py, float rx, float ry) {
@@ -549,7 +577,8 @@ std::array<float, 3> face_feature_shade(float u, float v,
     {
         const float mx = u - (0.5f + c.mouth_shift);
         const float hw = p.mouth_half_w * c.mouth_width;
-        const float d = sd_mouth_arc(mx, v - p.mouth_center_v, hw, p.mouth_depth);
+        const float d = sd_mouth_arc(mx, v - p.mouth_center_v, hw,
+                                     p.mouth_depth * c.mouth_depth_scale);
         const float taper = 1.0f - 0.5f * smoothstep(0.80f, 1.0f, std::abs(mx) / hw);
         col = over(col, p.mouth,
                    c.mouth_alpha * fade * taper * smoothstep(0.0032f, 0.0012f, d));
@@ -584,7 +613,8 @@ float face_displacement(float u, float v, const FaceFeatureParams& p,
     {
         const float d = sd_mouth_arc(u - (0.5f + c.mouth_shift),
                                      v - p.mouth_center_v,
-                                     p.mouth_half_w * c.mouth_width, p.mouth_depth);
+                                     p.mouth_half_w * c.mouth_width,
+                                     p.mouth_depth * c.mouth_depth_scale);
         h += 0.0006f * std::exp(-(d / 0.010f) * (d / 0.010f)) * c.mouth_alpha;
     }
     return h * c.fade * clamp01(front);

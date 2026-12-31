@@ -181,6 +181,23 @@ float face_displacement(vec2 uv) {
     return h * fade * frame.face_uv2.y;
 }
 
+
+// Lower-face compaction (face_feature.h face_compact_offset_y): lift
+// face-material vertices below the eye line so the jaw/chin reads
+// shorter (long-face correction). Peaks at the chin (eye_y - 0.057),
+// fades into the neck; frame.face_uv2.zw = amount / eye-line height,
+// scaled by the feature fade. Identity when amount is 0.
+float face_compact_offset_y(float y) {
+    float amount = frame.face_uv2.z;
+    float eye_y = frame.face_uv2.w;
+    if (amount <= 0.0 || frame.face0.z <= 0.0) return 0.0;
+    float t = (eye_y - y) / 0.057;
+    if (t <= 0.0) return 0.0;
+    float window = smoothstep(0.0, 0.25, t)
+                 * (1.0 - smoothstep(1.0, 1.45, t));
+    return amount * (eye_y - y) * window * frame.face0.z;
+}
+
 void main() {
     vec3 w = gl_TessCoord;
     vec3 position = tePosition[0] * w.x + tePosition[1] * w.y + tePosition[2] * w.z;
@@ -190,6 +207,8 @@ void main() {
     vBary = w;
     vFaceFront = smoothstep(-0.005, 0.02, position.z);
 
+    if (material.face_flags.x > 0.5 && frame.face0.x > 0.5)
+        position.y += face_compact_offset_y(position.y);
     float twist;
     vec3 p = pose_deform(position, twist);
     vNormal = normalize(rotate_y(normal, twist));

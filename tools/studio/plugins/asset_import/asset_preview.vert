@@ -155,9 +155,27 @@ vec3 glasses_deform(vec3 p) {
     float x = (p.x - pivot.x) * frame.glasses0.y;
     float z = p.z - pivot.z;
     p.x = pivot.x + x * c + z * s + frame.glasses0.z;
+    p.y += frame.face_col2.w;  // frame follows the preset eye line
     p.z = pivot.z - x * s + z * c + frame.glasses0.w;
     return p;
 }
+
+// Lower-face compaction (face_feature.h face_compact_offset_y): lift
+// face-material vertices below the eye line so the jaw/chin reads
+// shorter (long-face correction). Peaks at the chin (eye_y - 0.057),
+// fades into the neck; frame.face_uv2.zw = amount / eye-line height,
+// scaled by the feature fade. Identity when amount is 0.
+float face_compact_offset_y(float y) {
+    float amount = frame.face_uv2.z;
+    float eye_y = frame.face_uv2.w;
+    if (amount <= 0.0 || frame.face0.z <= 0.0) return 0.0;
+    float t = (eye_y - y) / 0.057;
+    if (t <= 0.0) return 0.0;
+    float window = smoothstep(0.0, 0.25, t)
+                 * (1.0 - smoothstep(1.0, 1.45, t));
+    return amount * (eye_y - y) * window * frame.face0.z;
+}
+
 
 void main() {
     float twist;
@@ -170,6 +188,8 @@ void main() {
         nrm = rotate_y(nrm, rad);
         oln = rotate_y(oln, rad);
     }
+    if (material.face_flags.x > 0.5 && frame.face0.x > 0.5)
+        pos.y += face_compact_offset_y(pos.y);
     vec3 p = pose_deform(pos, twist);
     vNormal = normalize(rotate_y(nrm, twist));
     vColor = color;
