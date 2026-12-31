@@ -296,8 +296,14 @@
       },
       "placement": {
         "residency": "on-memory",
-        "why": "動いている放出器は、毎フレーム全部を計算する",
-        "memory": "IGpuBackend の実装が決める"
+        "why": "動いている放出器は、毎フレーム全部を計算する"
+      },
+      "gpu": {
+        "heap": "undecided",
+        "flow": "gpu-only",
+        "path": "初めの値と設定だけを CPU から送り、粒子の中身は計算シェーダが書く",
+        "stride": "粒子の構造体を 1 本の配列に並べる",
+        "alias": "しない"
       },
       "barrier": {
         "gpu": "計算の後、次の計算と描画が読む前に barrier_buffer を呼ぶ",
@@ -306,7 +312,12 @@
       "secrecy": "none",
       "faults": [],
       "reason": "放出器ごとに GPU のバッファを持つ。使う側は 64 ビットの番号で位置だけを動かす",
-      "gaps": []
+      "gaps": [
+        {
+          "what": "置き場所 (heap) は IGpuBackend の実装任せで、宣言できない",
+          "plan": "IGpuBackend の確保の関数に、用途を渡す引数を足す"
+        }
+      ]
     },
     {
       "name": "voices",
