@@ -111,7 +111,19 @@ inline Vec3 normalize(Vec3 v) {
 //  - grain: fine fbm (scale 520, ~3mm) micro albedo + bump
 //    (normal perturbation from the height gradient),
 //  - pores: sparse thresholded noise cells (scale 950, ~1.7mm)
-//    darkening + denting.
+//    darkening + denting,
+//  - dullness (くすみ): low/mid fbm patches (scales 36/110) that
+//    drop lightness and saturation toward yellow-grey (blue
+//    falls most), a few percent at most -- slight unevenness
+//    alongside the blood blotching, never dirty,
+//  - sebum oil (油分): a face-only zone map in normalized model
+//    space (forehead / nose bridge / high cheek / chin, front
+//    surface only) broken up by patchy fbm (scale 90). Oil
+//    lowers the roughness and sharpens/strengthens the specular
+//    in skin_sss_term, so the T-zone and cheekbones shine while
+//    the rest of the skin stays matte. Zone coordinates assume
+//    the normalized preview space (feet y=0, head top y=1,
+//    face toward +z, head roughly y 0.83..0.95 as on Banko v5).
 // Fine octaves fade by pixel footprint so they read in a face
 // close-up and disappear (instead of aliasing) at full-body range.
 // Amplitudes are a few percent: visible texture up close, never
@@ -123,6 +135,8 @@ struct SkinProcedural {
     float albedo[3];     // multiplier on the base colour
     float bump_grad[3];  // height gradient wrt model pos (for normal perturb)
     float roughness;     // 0..1-ish, modulates the skin specular
+    float dullness;      // 0..1 くすみ patch amount (in albedo)
+    float oil;           // 0..1 sebum amount (face zones; specular)
 };
 
 namespace preview_shading_detail {
@@ -188,9 +202,43 @@ inline float skin_height(const float p[3], float fade_grain, float fade_pore) {
     return (grain - 0.5f) * fade_grain - pore * 0.35f * fade_pore;
 }
 
+// Sebum zone map (face only): forehead, nose bridge/tip, high
+// cheek and a little chin, gated to the front surface so the
+// back of the head / ears stay matte. Patchy fbm breaks the
+// zones up so the shine is blotchy, not a uniform gloss coat.
+inline float skin_oil(const float pos[3], float face) {
+    if (face <= 0.0f) return 0.0f;
+    const float ax = std::fabs(pos[0]);
+    const float y = pos[1];
+    const float front = smoothstep(0.015f, 0.040f, pos[2]);
+    const float forehead = smoothstep(0.900f, 0.918f, y)
+                         * (1.0f - smoothstep(0.940f, 0.955f, y))
+                         * (1.0f - smoothstep(0.030f, 0.045f, ax));
+    const float nose = (1.0f - smoothstep(0.008f, 0.016f, ax))
+                     * smoothstep(0.848f, 0.862f, y)
+                     * (1.0f - smoothstep(0.900f, 0.915f, y))
+                     * smoothstep(0.048f, 0.062f, pos[2]);
+    const float cheek = smoothstep(0.016f, 0.026f, ax)
+                      * (1.0f - smoothstep(0.038f, 0.050f, ax))
+                      * smoothstep(0.858f, 0.872f, y)
+                      * (1.0f - smoothstep(0.890f, 0.902f, y));
+    const float chin = (1.0f - smoothstep(0.014f, 0.026f, ax))
+                     * smoothstep(0.828f, 0.840f, y)
+                     * (1.0f - smoothstep(0.852f, 0.864f, y)) * 0.55f;
+    const float zone = std::max(
+        std::max(forehead, nose), std::max(cheek * 0.85f, chin));
+    const float patch = 0.55f + 0.65f * skin_fbm(pos[0] * 90.0f + 7.9f,
+                                                 pos[1] * 90.0f + 17.3f,
+                                                 pos[2] * 90.0f + 3.7f);
+    return clamp01(face * zone * front * patch);
+}
+
 } // namespace preview_shading_detail
 
-inline SkinProcedural skin_procedural(const float pos[3], float footprint) {
+// face is 1 for the face material (sebum zones apply), 0 for
+// plain skin (neck/hands/legs: dullness yes, oil zones no).
+inline SkinProcedural skin_procedural(const float pos[3], float footprint,
+                                      float face = 0.0f) {
     using namespace preview_shading_detail;
     const float blood = skin_fbm(pos[0] * 48.0f + 3.1f, pos[1] * 48.0f + 7.7f,
                                  pos[2] * 48.0f + 1.9f);
@@ -207,14 +255,36 @@ inline SkinProcedural skin_procedural(const float pos[3], float footprint) {
                                     pos[2] * 950.0f + 31.9f);
     const float pore = smoothstep(0.80f, 0.95f, pore_n) * fade_pore;
 
+    // Dullness (くすみ): patchy lightness/saturation drop toward
+    // yellow-grey. Two fbm scales so patches have both broad and
+    // smaller structure; thresholded so most skin stays clean.
+    const float dull_low = skin_fbm(pos[0] * 36.0f + 19.7f,
+                                    pos[1] * 36.0f + 2.9f,
+                                    pos[2] * 36.0f + 11.3f);
+    const float dull_mid = skin_fbm(pos[0] * 110.0f + 5.3f,
+                                    pos[1] * 110.0f + 23.1f,
+                                    pos[2] * 110.0f + 8.7f);
+    const float dullness = clamp01(
+        0.80f * smoothstep(0.50f, 0.78f, dull_low)
+        + 0.50f * smoothstep(0.55f, 0.82f, dull_mid));
+    const float oil = skin_oil(pos, face);
+
     SkinProcedural out;
     const float b = blood - 0.5f;
     const float m = mottle - 0.5f;
     const float g = (grain - 0.5f) * fade_grain;
-    out.albedo[0] = 1.0f + b * 0.080f + m * 0.040f + g * 0.028f - pore * 0.040f;
-    out.albedo[1] = 1.0f + b * 0.026f + m * 0.030f + g * 0.028f - pore * 0.028f;
-    out.albedo[2] = 1.0f + b * 0.032f + m * 0.027f + g * 0.028f - pore * 0.024f;
-    out.roughness = clamp01(0.35f + 0.65f * mottle);
+    out.albedo[0] = 1.0f + b * 0.080f + m * 0.040f + g * 0.028f
+                  - pore * 0.040f - dullness * 0.046f;
+    out.albedo[1] = 1.0f + b * 0.026f + m * 0.030f + g * 0.028f
+                  - pore * 0.028f - dullness * 0.062f;
+    out.albedo[2] = 1.0f + b * 0.032f + m * 0.027f + g * 0.028f
+                  - pore * 0.024f - dullness * 0.095f;
+    out.dullness = dullness;
+    out.oil = oil;
+    // Sebum smooths the surface: oily zones get much lower
+    // roughness on top of the mottle variation.
+    out.roughness = std::max(0.07f,
+                             clamp01(0.35f + 0.65f * mottle - oil * 0.48f));
     // Bump gradient by central differences on the height field.
     const float eps = 1.0f / 520.0f;
     for (int i = 0; i < 3; ++i) {
@@ -235,7 +305,8 @@ inline SkinProcedural skin_procedural(const float pos[3], float footprint) {
 // l toward the light. roughness from skin_procedural.
 inline std::array<float, 3> skin_sss_term(const std::array<float, 3>& base,
                                           const float n[3], const float v[3],
-                                          const float l[3], float roughness) {
+                                          const float l[3], float roughness,
+                                          float oil = 0.0f) {
     using namespace preview_shading_detail;
     const Vec3 nn{n[0], n[1], n[2]};
     const Vec3 vv{v[0], v[1], v[2]};
@@ -261,16 +332,24 @@ inline std::array<float, 3> skin_sss_term(const std::array<float, 3>& base,
             + 0.25f * smoothstep(0.05f, 0.55f, -nn.y),
         1.15f);
     const float trans = std::pow(trans_dot, 3.0f) * thickness;
-    // Soft skin specular, roughness-modulated (oily patches shine).
+    // Skin specular: soft and roughness-modulated on matte skin;
+    // sebum oil sharpens (exponent 42 -> 90) and strengthens it,
+    // adds a broad oily-film sheen lobe, and lifts it at grazing
+    // angles where a sebum film catches the light (テカリ).
     const Vec3 h = normalize({ll.x + vv.x, ll.y + vv.y, ll.z + vv.z});
-    const float spec = std::pow(std::max(dot(nn, h), 0.0f), 42.0f)
-                     * 0.06f * (1.15f - 0.75f * roughness)
-                     * smoothstep(-0.05f, 0.25f, ndl);
+    const float ndh = std::max(dot(nn, h), 0.0f);
+    const float gate = smoothstep(-0.05f, 0.25f, ndl);
+    const float spec = std::pow(ndh, 42.0f + 48.0f * oil)
+                     * (0.06f + 0.16f * oil)
+                     * (1.15f - 0.75f * roughness)
+                     * (1.0f + 0.55f * oil * std::pow(1.0f - ndv, 2.0f))
+                     * gate;
+    const float film = std::pow(ndh, 9.0f) * 0.055f * oil * gate;
     std::array<float, 3> add;
     const float spec_col[3] = {1.0f, 0.92f, 0.88f};
     for (int i = 0; i < 3; ++i)
         add[i] = scatter[i] * (band * 0.16f + trans * 0.38f)
-               + spec_col[i] * spec;
+               + spec_col[i] * (spec + film);
     return add;
 }
 
@@ -318,11 +397,13 @@ inline std::array<float, 3> shade_preview_pixel(const PreviewMaterial& material,
     const bool skin_quality = input.quality && (material.face || material.skin);
     float base_mod[3] = {c[0], c[1], c[2]};
     float skin_roughness = 0.6f;
+    float skin_oil_amount = 0.0f;
     if (skin_quality) {
-        const SkinProcedural proc =
-            skin_procedural(input.model_pos, input.footprint);
+        const SkinProcedural proc = skin_procedural(
+            input.model_pos, input.footprint, material.face ? 1.0f : 0.0f);
         for (int i = 0; i < 3; ++i) base_mod[i] = c[i] * proc.albedo[i];
         skin_roughness = proc.roughness;
+        skin_oil_amount = proc.oil;
         Vec3 grad{proc.bump_grad[0], proc.bump_grad[1], proc.bump_grad[2]};
         const float gn = dot(grad, n);
         grad = {grad.x - n.x * gn, grad.y - n.y * gn, grad.z - n.z * gn};
@@ -377,7 +458,8 @@ inline std::array<float, 3> shade_preview_pixel(const PreviewMaterial& material,
         const float na[3] = {n.x, n.y, n.z};
         const float va[3] = {v.x, v.y, v.z};
         const float la[3] = {light.x, light.y, light.z};
-        const auto add = skin_sss_term(base_arr, na, va, la, skin_roughness);
+        const auto add = skin_sss_term(base_arr, na, va, la, skin_roughness,
+                                       skin_oil_amount);
         // Skin-colour mask: the SDF eyes/lips drawn into the base
         // must not scatter, so fade SSS out where the base colour
         // leaves the material skin tone (iris/lash/sclera/lips).

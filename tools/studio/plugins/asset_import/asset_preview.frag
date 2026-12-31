@@ -381,10 +381,14 @@ vec2 hair_strand(vec2 uv) {
 // Procedural texture: 3D value-noise fbm in normalized model space
 // (the plain skin material has no UVs), blood blotching + mottle +
 // fine grain bump + sparse pores, fine octaves faded by the pixel
-// footprint. SSS: warm terminator band at the cel shadow edge +
-// Barré-Brisebois-style transmission through thin parts (thickness
-// proxy: grazing + downward-facing) + soft roughness-modulated
-// specular, composited over the cel colour.
+// footprint, plus dullness patches (くすみ: lightness/saturation
+// drop toward yellow-grey) and a face-only sebum oil zone map
+// (forehead / nose / high cheek / chin, patchy) that lowers
+// roughness and sharpens the specular (テカリ). SSS: warm
+// terminator band at the cel shadow edge + Barré-Brisebois-style
+// transmission through thin parts (thickness proxy: grazing +
+// downward-facing) + oil-aware skin specular, composited over
+// the cel colour.
 float skin_hash(ivec3 c) {
     uint h = uint(c.x) * 0x8da6b343u ^ uint(c.y) * 0xd8163841u
            ^ uint(c.z) * 0xcb1ab31fu;
@@ -423,9 +427,35 @@ float skin_height(vec3 p, float fade_grain, float fade_pore) {
     float pore = smoothstep(0.80, 0.95, pore_n);
     return (grain - 0.5) * fade_grain - pore * 0.35 * fade_pore;
 }
-// Returns albedo multiplier; bump_grad / roughness via out params.
-vec3 skin_procedural(vec3 pos, float footprint,
-                     out vec3 bump_grad, out float roughness) {
+float skin_oil(vec3 pos, float face) {
+    if (face <= 0.0) return 0.0;
+    float ax = abs(pos.x);
+    float y = pos.y;
+    float front = smoothstep(0.015, 0.040, pos.z);
+    float forehead = smoothstep(0.900, 0.918, y)
+                   * (1.0 - smoothstep(0.940, 0.955, y))
+                   * (1.0 - smoothstep(0.030, 0.045, ax));
+    float nose = (1.0 - smoothstep(0.008, 0.016, ax))
+               * smoothstep(0.848, 0.862, y)
+               * (1.0 - smoothstep(0.900, 0.915, y))
+               * smoothstep(0.048, 0.062, pos.z);
+    float cheek = smoothstep(0.016, 0.026, ax)
+                * (1.0 - smoothstep(0.038, 0.050, ax))
+                * smoothstep(0.858, 0.872, y)
+                * (1.0 - smoothstep(0.890, 0.902, y));
+    float chin = (1.0 - smoothstep(0.014, 0.026, ax))
+               * smoothstep(0.828, 0.840, y)
+               * (1.0 - smoothstep(0.852, 0.864, y)) * 0.55;
+    float zone = max(max(forehead, nose), max(cheek * 0.85, chin));
+    float patch = 0.55 + 0.65 * skin_fbm(pos * 90.0
+                                          + vec3(7.9, 17.3, 3.7));
+    return clamp(face * zone * front * patch, 0.0, 1.0);
+}
+// Returns albedo multiplier; bump_grad / roughness / oil via
+// out params. face is 1 for the face material (sebum zones).
+vec3 skin_procedural(vec3 pos, float footprint, float face,
+                     out vec3 bump_grad, out float roughness,
+                     out float oil) {
     float blood = skin_fbm(pos * 48.0 + vec3(3.1, 7.7, 1.9));
     float mottle = skin_fbm(pos * 150.0 + vec3(13.7, 4.3, 9.8));
     float fade_grain = skin_fade(520.0, footprint);
@@ -433,13 +463,21 @@ vec3 skin_procedural(vec3 pos, float footprint,
     float grain = skin_fbm(pos * 520.0 + vec3(27.3, 8.9, 15.1));
     float pore_n = skin_noise(pos * 950.0 + vec3(41.1, 23.7, 31.9));
     float pore = smoothstep(0.80, 0.95, pore_n) * fade_pore;
+    float dull_low = skin_fbm(pos * 36.0 + vec3(19.7, 2.9, 11.3));
+    float dull_mid = skin_fbm(pos * 110.0 + vec3(5.3, 23.1, 8.7));
+    float dullness = clamp(
+        0.80 * smoothstep(0.50, 0.78, dull_low)
+        + 0.50 * smoothstep(0.55, 0.82, dull_mid), 0.0, 1.0);
+    oil = skin_oil(pos, face);
     float b = blood - 0.5;
     float m = mottle - 0.5;
     float g = (grain - 0.5) * fade_grain;
     vec3 albedo = vec3(1.0) + b * vec3(0.080, 0.026, 0.032)
                 + m * vec3(0.040, 0.030, 0.027)
-                + g * vec3(0.028) - pore * vec3(0.040, 0.028, 0.024);
-    roughness = clamp(0.35 + 0.65 * mottle, 0.0, 1.0);
+                + g * vec3(0.028) - pore * vec3(0.040, 0.028, 0.024)
+                - dullness * vec3(0.046, 0.062, 0.095);
+    roughness = max(0.07,
+                    clamp(0.35 + 0.65 * mottle - oil * 0.48, 0.0, 1.0));
     float eps = 1.0 / 520.0;
     bump_grad = vec3(
         skin_height(pos + vec3(eps, 0.0, 0.0), fade_grain, fade_pore)
@@ -451,7 +489,8 @@ vec3 skin_procedural(vec3 pos, float footprint,
         / (2.0 * eps);
     return albedo;
 }
-vec3 skin_sss_term(vec3 base, vec3 N, vec3 V, vec3 L, float roughness) {
+vec3 skin_sss_term(vec3 base, vec3 N, vec3 V, vec3 L, float roughness,
+                   float oil) {
     float ndl = dot(N, L);
     float ndv = max(dot(N, V), 0.0);
     vec3 scatter = vec3(0.55, 0.16, 0.12)
@@ -464,11 +503,16 @@ vec3 skin_sss_term(vec3 base, vec3 N, vec3 V, vec3 L, float roughness) {
                           + 0.25 * smoothstep(0.05, 0.55, -N.y), 1.15);
     float trans = pow(trans_dot, 3.0) * thickness;
     vec3 H = normalize(L + V);
-    float spec = pow(max(dot(N, H), 0.0), 42.0) * 0.06
+    float ndh = max(dot(N, H), 0.0);
+    float gate = smoothstep(-0.05, 0.25, ndl);
+    // Sebum oil sharpens/strengthens the specular, adds a broad
+    // oily-film sheen, and lifts it at grazing angles (テカリ).
+    float spec = pow(ndh, 42.0 + 48.0 * oil) * (0.06 + 0.16 * oil)
                * (1.15 - 0.75 * roughness)
-               * smoothstep(-0.05, 0.25, ndl);
+               * (1.0 + 0.55 * oil * pow(1.0 - ndv, 2.0)) * gate;
+    float film = pow(ndh, 9.0) * 0.055 * oil * gate;
     return scatter * (band * 0.16 + trans * 0.38)
-         + vec3(1.0, 0.92, 0.88) * spec;
+         + vec3(1.0, 0.92, 0.88) * (spec + film);
 }
 
 void main() {
@@ -486,10 +530,13 @@ void main() {
     bool skin_quality = material.flags.z > 0.5 && frame.face0.x > 0.5;
     vec3 skin_bump_grad = vec3(0.0);
     float skin_roughness = 0.6;
+    float skin_oil_amount = 0.0;
     if (skin_quality) {
         float footprint = length(fwidth(vModelPos));
         base *= skin_procedural(vModelPos, footprint,
-                                skin_bump_grad, skin_roughness);
+                                material.face_flags.x,
+                                skin_bump_grad, skin_roughness,
+                                skin_oil_amount);
     }
     // Procedural face: replace the painted features in the base colour
     // before cel shading, so shadow/rim apply to the SDF face as they did
@@ -578,8 +625,8 @@ void main() {
                 // not scatter (preview_shading.h mirror).
                 float skin_mask = 1.0 - smoothstep(
                     0.08, 0.30, length(base - material.base.rgb));
-                col += skin_sss_term(base, N, V, L, skin_roughness)
-                     * skin_mask;
+                col += skin_sss_term(base, N, V, L, skin_roughness,
+                                     skin_oil_amount) * skin_mask;
             }
             if (material.face_flags.z > 0.5) {
                 // G16: anisotropic-ish sheen -- specular stretched

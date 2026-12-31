@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -603,6 +604,54 @@ TEST(PreviewShading, SkinSssAndProcedural) {
     const auto shaded = shade_preview_pixel(skin, in, light);
     EXPECT_GT(shaded[0], plain[0]);
     EXPECT_GT(shaded[0] - plain[0], shaded[2] - plain[2]);
+
+    // Dullness (くすみ): patchy over the face, blue falls most
+    // (yellow-grey), amplitude stays slight.
+    float max_dull = 0.0f;
+    for (int i = 0; i < 24; ++i) {
+        for (int j = 0; j < 24; ++j) {
+            const float p[3] = {-0.04f + 0.0035f * i,
+                                0.84f + 0.0045f * j, 0.055f};
+            const auto pr = skin_procedural(p, 0.0002f, 1.0f);
+            max_dull = std::max(max_dull, pr.dullness);
+            EXPECT_GE(pr.dullness, 0.0f);
+            EXPECT_LE(pr.dullness, 1.0f);
+            for (int k = 0; k < 3; ++k) {
+                EXPECT_GT(pr.albedo[k], 0.85f);
+                EXPECT_LT(pr.albedo[k], 1.15f);
+            }
+        }
+    }
+    EXPECT_GT(max_dull, 0.5f);  // patches actually occur
+
+    // Sebum oil zones (face only): forehead / nose / high cheek
+    // shine, low cheek and non-face skin stay matte, and oil
+    // lowers the roughness at the same position.
+    const float forehead[3] = {0.0f, 0.925f, 0.060f};
+    const float nose[3] = {0.0f, 0.880f, 0.070f};
+    const float cheek_hi[3] = {0.032f, 0.880f, 0.050f};
+    const float cheek_lo[3] = {0.032f, 0.845f, 0.050f};
+    const auto oil_fore = skin_procedural(forehead, 0.0002f, 1.0f);
+    const auto oil_nose = skin_procedural(nose, 0.0002f, 1.0f);
+    const auto oil_cheek = skin_procedural(cheek_hi, 0.0002f, 1.0f);
+    const auto oil_low = skin_procedural(cheek_lo, 0.0002f, 1.0f);
+    const auto oil_plain = skin_procedural(nose, 0.0002f, 0.0f);
+    EXPECT_GT(oil_fore.oil, 0.3f);
+    EXPECT_GT(oil_nose.oil, 0.3f);
+    EXPECT_GT(oil_cheek.oil, 0.2f);
+    EXPECT_LT(oil_low.oil, oil_cheek.oil);
+    EXPECT_FLOAT_EQ(oil_plain.oil, 0.0f);
+    EXPECT_LT(oil_nose.roughness, oil_plain.roughness);
+
+    // Oily specular (テカリ): head-on light/view, oil adds a
+    // strong near-neutral highlight over matte skin.
+    const float n_front[3] = {0, 0, 1};
+    const auto matte = skin_sss_term(base, n_front, v_front, l_front,
+                                     0.3f, 0.0f);
+    const auto oily = skin_sss_term(base, n_front, v_front, l_front,
+                                    0.3f, 1.0f);
+    EXPECT_GT(oily[0] - matte[0], 0.05f);
+    EXPECT_GT(oily[2] - matte[2], 0.04f);
 }
 
 TEST(PreviewShading, FlatAndTexel) {
