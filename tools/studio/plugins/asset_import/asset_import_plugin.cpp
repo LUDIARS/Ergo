@@ -6,6 +6,7 @@
 #include "ergo/studio/platform/http_client.h"
 #include "pictor/visus/visus_serializer.h"
 
+#include <cmath>
 #include <condition_variable>
 #include <map>
 #include <mutex>
@@ -22,6 +23,21 @@ net::HttpResponse failure(int status, const std::string& error) {
 std::string query(const net::HttpRequest& request, const std::string& key) {
     const auto found = request.query.find(key);
     return found == request.query.end() ? std::string{} : found->second;
+}
+
+// Pose-camera overrides for /api/preview and /api/capture:
+// ?preset=hero|low|high|diag|side|back&azimuth=&elevation=&fov=&amount=
+std::optional<float> query_float(const net::HttpRequest& request, const std::string& key) {
+    const auto text = query(request, key);
+    if (text.empty()) return std::nullopt;
+    try {
+        std::size_t used = 0;
+        const float value = std::stof(text, &used);
+        if (used != text.size() || !std::isfinite(value)) return std::nullopt;
+        return value;
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
 }
 
 fs::path model_source(const WorkspaceProfile& profile, const CatalogEntry& entry, const pictor::VisusDesc& desc) {
@@ -222,8 +238,14 @@ net::HttpResponse AssetImportPlugin::handle(const net::HttpRequest& req, const s
             if (!preview_) return json_response(200, jobj({{"status", jstr("uncaptured")}}));
             if (asset->source.empty() || asset->revision.empty()) return failure(422, "model source is unavailable");
             if (const auto* issue = model_loader_issue(source_format(asset->source))) return failure(422, issue);
-            if (!preview_({asset->entry.name, asset->entry.visus_path(), asset->source,
-                           asset->revision, sub == "/api/capture", true})) return failure(409, "preview queue is full");
+            CaptureRequest capture{asset->entry.name, asset->entry.visus_path(), asset->source,
+                                   asset->revision, sub == "/api/capture", true};
+            capture.pose_preset = query(req, "preset");
+            capture.azimuth_deg = query_float(req, "azimuth");
+            capture.elevation_deg = query_float(req, "elevation");
+            capture.fov_deg = query_float(req, "fov");
+            capture.pose_amount = query_float(req, "amount");
+            if (!preview_(std::move(capture))) return failure(409, "preview queue is full");
             return json_response(202, jobj({{"status", jstr("queued")}}));
         }
         return failure(405, "method not allowed");

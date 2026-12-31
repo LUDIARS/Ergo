@@ -1,0 +1,199 @@
+#include "pose_camera.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace ergo::studio::plugins::asset_import {
+namespace {
+
+constexpr float kPi = 3.14159265358979323846f;
+float rad(float deg) { return deg * kPi / 180.0f; }
+float clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
+float smoothstep(float edge0, float edge1, float x) {
+    const float t = clamp01((x - edge0) / (edge1 - edge0));
+    return t * t * (3.0f - 2.0f * t);
+}
+float band(float h, float centre, float width) {
+    const float d = (h - centre) / width;
+    return std::exp(-d * d);
+}
+
+struct Vec3 { float x, y, z; };
+Vec3 sub(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec3 cross(Vec3 a, Vec3 b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+float dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+Vec3 normalize(Vec3 v) {
+    const float len = std::sqrt(dot(v, v));
+    return len > 0 ? Vec3{v.x / len, v.y / len, v.z / len} : v;
+}
+
+} // namespace
+
+const std::array<PosePreset, 6>& pose_presets() {
+    static const std::array<PosePreset, 6> presets{{
+        {"hero",  "正面ヒーロー",         0,   5,  38, 1.02f, 0.52f},
+        {"low",   "ローアングル煽り",     -18, -27, 55, 1.00f, 0.55f},
+        {"high",  "ハイアングル見下ろし", 20,  38, 42, 1.00f, 0.46f},
+        {"diag",  "斜め45°",              45,  12, 40, 1.00f, 0.52f},
+        {"side",  "真横プロフィール",     90,  4,  28, 1.05f, 0.52f},
+        {"back",  "背面",                 180, 10, 40, 1.05f, 0.52f},
+    }};
+    return presets;
+}
+
+const PosePreset* find_pose_preset(const char* id) {
+    if (!id) return nullptr;
+    for (const auto& preset : pose_presets()) {
+        bool same = true;
+        for (std::size_t i = 0;; ++i) {
+            if (preset.id[i] != id[i]) { same = false; break; }
+            if (id[i] == '\0') break;
+        }
+        if (same) return &preset;
+    }
+    return nullptr;
+}
+
+void apply_pose_preset(PoseCameraState& state, const PosePreset& preset) {
+    state.azimuth_deg = preset.azimuth_deg;
+    state.elevation_deg = preset.elevation_deg;
+    state.fov_deg = preset.fov_deg;
+    state.distance_scale = preset.distance_scale;
+    state.target_y = preset.target_y;
+}
+
+PoseWeights pose_weights_for(float azimuth_deg, float elevation_deg) {
+    const float az = rad(azimuth_deg);
+    // Front/side poses fade out as the camera goes strongly above or below;
+    // the low/high poses take over there.
+    const float level = 1.0f - clamp01((std::abs(elevation_deg) - 18.0f) / 25.0f);
+    PoseWeights w;
+    w.low = clamp01((-elevation_deg - 2.0f) / 26.0f);
+    w.high = clamp01((elevation_deg - 8.0f) / 28.0f);
+    w.side = std::pow(std::abs(std::sin(az)), 1.5f) * (0.35f + 0.65f * level);
+    w.front = std::pow(std::max(std::cos(az), 0.0f), 2.0f) * level;
+    w.twist_sign = std::sin(az) >= 0 ? 1.0f : -1.0f;
+    return w;
+}
+
+void smooth_pose_weights(PoseWeights& weights, const PoseWeights& target, float dt_seconds) {
+    const float damp = 1.0f - std::exp(-std::max(dt_seconds, 0.0f) * 5.0f);
+    weights.low += (target.low - weights.low) * damp;
+    weights.high += (target.high - weights.high) * damp;
+    weights.side += (target.side - weights.side) * damp;
+    weights.front += (target.front - weights.front) * damp;
+    weights.twist_sign = target.twist_sign;
+}
+
+const char* pose_name(const PoseWeights& weights, bool enabled, float amount) {
+    if (!enabled || amount < 0.02f) return "ニュートラル（変形なし）";
+    const struct { float weight; const char* name; } candidates[] = {
+        {weights.low, "煽りポーズ（脚伸長・胸張り）"},
+        {weights.high, "見下ろしポーズ（頭部強調）"},
+        {weights.side, "ツイストポーズ（上体・頭をカメラへ）"},
+        {weights.front, "ヒーローポーズ（肩幅・コントラポスト）"},
+    };
+    const auto* best = &candidates[0];
+    for (const auto& c : candidates) if (c.weight > best->weight) best = &c;
+    return best->weight > 0.25f ? best->name : "ニュートラル";
+}
+
+std::array<float, 3> pose_deform_cpu(const std::array<float, 3>& point,
+                                     const PoseWeights& w, float amount,
+                                     bool breath, float time_seconds) {
+    // Normalized space: min_y = 0, max_y = 1, height = 1. Keep in sync with
+    // pose_deform() in asset_preview.vert.
+    float x = point[0], y = point[1], z = point[2];
+    const float h = clamp01(y);
+    const float hip = band(h, 0.52f, 0.10f);
+    const float chest = band(h, 0.72f, 0.11f);
+    const float shoulder = band(h, 0.80f, 0.07f);
+    const float head = smoothstep(0.82f, 0.93f, h);
+    const float a = amount;
+    if (a > 0.001f) {
+        const float y_scale = 1.0f + a * (0.16f * w.low
+                                        - 0.10f * w.high * (1.0f - 0.6f * head)
+                                        - 0.025f * w.front);
+        y *= y_scale;
+        y += a * w.low * 0.05f * smoothstep(0.25f, 0.55f, h);
+        z += a * (w.low * (0.055f * chest - 0.030f * head + 0.020f * hip)
+                + w.high * (-0.020f * chest + 0.015f * head));
+        x += a * w.front * (0.035f * hip - 0.028f * chest);
+        x *= 1.0f + a * w.front * (0.13f * shoulder + 0.04f * hip);
+        const float head_scale = 1.0f + a * w.high * 0.20f * head;
+        x *= head_scale;
+        z *= head_scale;
+        y += a * w.high * 0.02f * head;
+        const float silhouette = 1.0f + a * w.side * 0.035f * (chest + hip);
+        x *= silhouette;
+        z *= silhouette;
+        const float twist = a * w.side * w.twist_sign
+                          * (0.38f * smoothstep(0.45f, 0.85f, h) + 0.30f * head);
+        const float c = std::cos(twist), s = std::sin(twist);
+        const float rx = c * x + s * z;
+        const float rz = -s * x + c * z;
+        x = rx;
+        z = rz;
+    }
+    if (breath) {
+        const float b = std::sin(time_seconds * 1.7f);
+        const float bs = 1.0f + 0.018f * b * chest;
+        x *= bs;
+        z *= bs;
+        y += 0.003f * b * (chest + head);
+    }
+    return {x, y, z};
+}
+
+PoseFrame make_pose_frame(const PoseCameraState& state, float radius, float aspect,
+                          float time_seconds, bool neutral) {
+    radius = std::max(radius, 0.05f);
+    aspect = std::max(aspect, 0.05f);
+    const float fov = rad(std::clamp(state.fov_deg, 5.0f, 120.0f));
+    const float distance = radius / std::sin(fov / 2.0f) * 1.02f
+                         * std::clamp(state.distance_scale, 0.2f, 5.0f);
+    const float az = rad(state.azimuth_deg);
+    const float el = rad(std::clamp(state.elevation_deg, -80.0f, 80.0f));
+    const Vec3 target{0, state.target_y, 0};
+    const Vec3 eye{target.x + std::sin(az) * std::cos(el) * distance,
+                   std::max(target.y + std::sin(el) * distance, 0.02f),
+                   target.z + std::cos(az) * std::cos(el) * distance};
+    const Vec3 forward = normalize(sub(target, eye));
+    const Vec3 right = normalize(cross(forward, Vec3{0, 1, 0}));
+    const Vec3 up = cross(right, forward);
+
+    // View matrix (row-major math, stored column-major below).
+    const float view[4][4] = {
+        {right.x, right.y, right.z, -dot(right, eye)},
+        {up.x, up.y, up.z, -dot(up, eye)},
+        {-forward.x, -forward.y, -forward.z, dot(forward, eye)},
+        {0, 0, 0, 1},
+    };
+    // Vulkan perspective: Y flipped, depth in [0, 1].
+    const float near_plane = std::max(distance - radius * 2.0f, distance * 0.05f);
+    const float far_plane = distance + radius * 4.0f;
+    const float f = 1.0f / std::tan(fov / 2.0f);
+    const float proj[4][4] = {
+        {f / aspect, 0, 0, 0},
+        {0, -f, 0, 0},
+        {0, 0, far_plane / (near_plane - far_plane),
+         near_plane * far_plane / (near_plane - far_plane)},
+        {0, 0, -1, 0},
+    };
+    PoseFrame frame;
+    for (int col = 0; col < 4; ++col)
+        for (int row = 0; row < 4; ++row) {
+            float sum = 0;
+            for (int k = 0; k < 4; ++k) sum += proj[row][k] * view[k][col];
+            frame.mvp[col * 4 + row] = sum;
+        }
+    const float amount = neutral || !state.enabled ? 0.0f : state.amount;
+    frame.pose0 = {amount, state.weights.low, state.weights.high, state.weights.side};
+    frame.pose1 = {state.weights.front, state.weights.twist_sign, 0.0f, 1.0f};
+    frame.pose2 = {time_seconds, !neutral && state.breath ? 1.0f : 0.0f, 0.0f, 0.0f};
+    return frame;
+}
+
+} // namespace ergo::studio::plugins::asset_import

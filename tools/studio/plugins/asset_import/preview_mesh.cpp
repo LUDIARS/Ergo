@@ -25,12 +25,6 @@ float3 cross(const float3& a, const float3& b) {
     return {a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x};
 }
 
-float3 camera_space(const float3& p) {
-    return {static_cast<float>(dot(p, {.707107f, 0, -.707107f})),
-            static_cast<float>(dot(p, {.301511f, -.904534f, .301511f})),
-            static_cast<float>(dot(p, {.639602f, .426401f, .639602f}))};
-}
-
 struct Triangle {
     std::array<float3, 3> points;
     float3 color;
@@ -51,11 +45,10 @@ void charge_triangle(lorica::input_budget& budget) {
 }
 
 float3 preview_point(const float3& position) {
-    const auto projected = camera_space(position);
-    if (!std::isfinite(projected.x) || !std::isfinite(projected.y) || !std::isfinite(projected.z)) {
+    if (!std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z)) {
         throw std::runtime_error("non-finite model preview vertex");
     }
-    return projected;
+    return position;
 }
 
 std::vector<Triangle> triangles(const pictor::FBXScene& scene) {
@@ -138,21 +131,37 @@ std::vector<PreviewVertex> preview_mesh(const std::filesystem::path& source, con
         low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
         high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
     }
+    // Normalized model space for the pose-camera shader (pose_camera.h):
+    // XZ centred on the origin, feet at y=0, head top at y=1. The camera
+    // and the deformation live on the GPU side now; nothing is projected
+    // here any more.
     const double width = static_cast<double>(high.x) - low.x;
-    const double height = static_cast<double>(high.y) - low.y;
     const double depth = static_cast<double>(high.z) - low.z;
-    const double side = std::max({width, height, 1e-9});
-    const double scale = 1.65 / side;
+    double height = static_cast<double>(high.y) - low.y;
+    if (!(height > 1e-9)) height = std::max({width, depth, 1e-9});
+    const double centre_x = low.x + width / 2;
+    const double centre_z = low.z + depth / 2;
     std::vector<PreviewVertex> vertices;
     vertices.reserve(mesh.size() * 3);
     for (const auto& triangle : mesh) for (const auto& p : triangle.points) {
         const float3 position{
-            static_cast<float>((p.x - (low.x + width / 2)) * scale),
-            static_cast<float>((p.y - (low.y + height / 2)) * scale),
-            static_cast<float>(depth > 0 ? (high.z - static_cast<double>(p.z)) / depth : .5)};
+            static_cast<float>((p.x - centre_x) / height),
+            static_cast<float>((p.y - low.y) / height),
+            static_cast<float>((p.z - centre_z) / height)};
         vertices.push_back({position, triangle.color});
     }
     return vertices;
+}
+
+float preview_radius(const std::vector<PreviewVertex>& vertices) {
+    double radius = 0.5;
+    for (const auto& vertex : vertices) {
+        const double dx = vertex.position.x;
+        const double dy = vertex.position.y - 0.5;
+        const double dz = vertex.position.z;
+        radius = std::max(radius, std::sqrt(dx * dx + dy * dy + dz * dz));
+    }
+    return static_cast<float>(radius);
 }
 
 } // namespace ergo::studio::plugins::asset_import

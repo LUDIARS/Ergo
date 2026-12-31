@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 #include <stdexcept>
 
 namespace ergo::studio::plugins::asset_import {
@@ -32,10 +33,14 @@ struct Buffer {
     VkDeviceMemory memory = VK_NULL_HANDLE;
     void* mapped = nullptr;
     explicit Buffer(VkDevice owner) : device(owner) {}
-    ~Buffer() {
+    ~Buffer() { reset(); }
+    void reset() {
         if (mapped) vkUnmapMemory(device, memory);
         if (buffer) vkDestroyBuffer(device, buffer, nullptr);
         if (memory) vkFreeMemory(device, memory, nullptr);
+        buffer = VK_NULL_HANDLE;
+        memory = VK_NULL_HANDLE;
+        mapped = nullptr;
     }
 
     void create(pictor::VulkanContext& vk, VkDeviceSize bytes, VkBufferUsageFlags usage) {
@@ -69,15 +74,25 @@ struct ScenePass {
 
     explicit ScenePass(VkDevice owner) : device(owner) {}
     ~ScenePass() {
+        reset_frame();
         if (pipeline) vkDestroyPipeline(device, pipeline, nullptr);
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
         if (vert) vkDestroyShaderModule(device, vert, nullptr);
         if (frag) vkDestroyShaderModule(device, frag, nullptr);
+    }
+    // Depth image, render pass and framebuffer depend on the swapchain
+    // image and extent; the pipeline does not and is cached across frames.
+    void reset_frame() {
         if (framebuffer) vkDestroyFramebuffer(device, framebuffer, nullptr);
         if (pass) vkDestroyRenderPass(device, pass, nullptr);
         if (depth_view) vkDestroyImageView(device, depth_view, nullptr);
         if (depth) vkDestroyImage(device, depth, nullptr);
         if (depth_memory) vkFreeMemory(device, depth_memory, nullptr);
+        framebuffer = VK_NULL_HANDLE;
+        pass = VK_NULL_HANDLE;
+        depth_view = VK_NULL_HANDLE;
+        depth = VK_NULL_HANDLE;
+        depth_memory = VK_NULL_HANDLE;
     }
 
     void create_depth(pictor::VulkanContext& vk, VkExtent2D extent) {
@@ -165,7 +180,13 @@ struct ScenePass {
     void create_pipeline(const std::filesystem::path& shaders) {
         load_shader(shaders / "asset_preview.vert.spv", vert);
         load_shader(shaders / "asset_preview.frag.spv", frag);
+        VkPushConstantRange push{};
+        push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+        push.offset = 0;
+        push.size = sizeof(PoseFrame);
         VkPipelineLayoutCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        info.pushConstantRangeCount = 1;
+        info.pPushConstantRanges = &push;
         check(vkCreatePipelineLayout(device, &info, nullptr, &layout), "could not create preview pipeline layout");
         pictor::GraphicsPipelineDesc desc;
         desc.vert = vert;
@@ -225,8 +246,32 @@ std::string thumbnail(const uint8_t* source, VkExtent2D extent, VkFormat format)
 
 } // namespace
 
-std::string draw_preview(pictor::VulkanContext& vk, const std::filesystem::path& shaders,
-                         const std::vector<PreviewVertex>& vertices, bool capture) {
+struct PreviewRenderer::Impl {
+    pictor::VulkanContext& vk;
+    std::filesystem::path shaders;
+    ScenePass scene;
+    Buffer mesh;
+    Buffer readback;
+    std::uint64_t mesh_revision = 0;
+    VkDeviceSize mesh_bytes = 0;
+    VkDeviceSize readback_bytes = 0;
+    uint32_t frame_index = UINT32_MAX;
+    VkExtent2D frame_extent{0, 0};
+
+    Impl(pictor::VulkanContext& context, std::filesystem::path shader_dir)
+        : vk(context), shaders(std::move(shader_dir)), scene(context.device()),
+          mesh(context.device()), readback(context.device()) {}
+};
+
+PreviewRenderer::PreviewRenderer(pictor::VulkanContext& vk, std::filesystem::path shaders)
+    : impl_(std::make_unique<Impl>(vk, std::move(shaders))) {}
+PreviewRenderer::~PreviewRenderer() = default;
+
+std::string PreviewRenderer::draw(const std::vector<PreviewVertex>& vertices,
+                                  std::uint64_t mesh_revision, const PoseFrame& frame,
+                                  bool capture) {
+    auto& impl = *impl_;
+    auto& vk = impl.vk;
     auto image = vk.acquire_frame();
     if (!image.has_image() && image.swapchain_recreated) image = vk.acquire_frame();
     if (!image.has_image()) throw std::runtime_error("could not acquire preview swapchain image");
@@ -238,15 +283,32 @@ std::string draw_preview(pictor::VulkanContext& vk, const std::filesystem::path&
     }
     const auto bytes = lorica::checked_multiply(vertices.size(), sizeof(PreviewVertex));
     if (!bytes || !*bytes) throw std::runtime_error("invalid preview mesh size");
-    Buffer mesh(vk.device());
-    mesh.create(vk, *bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-    std::memcpy(mesh.mapped, vertices.data(), *bytes);
-    Buffer readback(vk.device());
-    if (capture) readback.create(vk, VkDeviceSize(extent.width) * extent.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
-    ScenePass scene(vk.device());
-    scene.create_depth(vk, extent);
-    scene.create_pass(vk, index, extent);
-    scene.create_pipeline(shaders);
+    // The previous draw waited on its fence, so cached resources are idle.
+    if (impl.mesh_revision != mesh_revision || impl.mesh_bytes != *bytes) {
+        impl.mesh.reset();
+        impl.mesh.create(vk, *bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        std::memcpy(impl.mesh.mapped, vertices.data(), *bytes);
+        impl.mesh_revision = mesh_revision;
+        impl.mesh_bytes = *bytes;
+    }
+    if (capture) {
+        const VkDeviceSize needed = VkDeviceSize(extent.width) * extent.height * 4;
+        if (impl.readback_bytes != needed) {
+            impl.readback.reset();
+            impl.readback.create(vk, needed, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+            impl.readback_bytes = needed;
+        }
+    }
+    auto& scene = impl.scene;
+    if (impl.frame_index != index || impl.frame_extent.width != extent.width ||
+        impl.frame_extent.height != extent.height) {
+        scene.reset_frame();
+        scene.create_depth(vk, extent);
+        scene.create_pass(vk, index, extent);
+        impl.frame_index = index;
+        impl.frame_extent = extent;
+    }
+    if (!scene.pipeline) scene.create_pipeline(impl.shaders);
     const auto cmd = vk.command_buffers().at(index);
     check(vkResetCommandBuffer(cmd, 0), "could not reset preview command buffer");
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -266,11 +328,13 @@ std::string draw_preview(pictor::VulkanContext& vk, const std::filesystem::path&
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &pass.renderArea);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, scene.pipeline);
+    vkCmdPushConstants(cmd, scene.layout, VK_SHADER_STAGE_VERTEX_BIT, 0,
+                       sizeof(PoseFrame), &frame);
     VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(cmd, 0, 1, &mesh.buffer, &offset);
+    vkCmdBindVertexBuffers(cmd, 0, 1, &impl.mesh.buffer, &offset);
     vkCmdDraw(cmd, static_cast<uint32_t>(vertices.size()), 1, 0, 0);
     vkCmdEndRenderPass(cmd);
-    if (capture) copy_frame(cmd, vk.swapchain_images().at(index), readback.buffer, extent);
+    if (capture) copy_frame(cmd, vk.swapchain_images().at(index), impl.readback.buffer, extent);
     check(vkEndCommandBuffer(cmd), "could not end preview commands");
     const auto ready = vk.image_available_semaphore();
     const auto rendered = vk.render_finished_semaphore();
@@ -289,14 +353,17 @@ std::string draw_preview(pictor::VulkanContext& vk, const std::filesystem::path&
     const auto finished = vkWaitForFences(vk.device(), 1, &fence, VK_TRUE, UINT64_MAX);
     if (finished != VK_SUCCESS) vk.device_wait_idle();
     check(finished, "Visus preview did not finish");
-    // Release the temporary framebuffer before present can recreate the swapchain.
-    vkDestroyFramebuffer(vk.device(), scene.framebuffer, nullptr);
-    scene.framebuffer = VK_NULL_HANDLE;
     const auto present = vk.present_frame(index);
     if (present.status != pictor::FrameStatus::Ready && !present.swapchain_recreated) {
         throw std::runtime_error("could not present Visus preview");
     }
-    return capture ? thumbnail(static_cast<const uint8_t*>(readback.mapped), extent, format) : std::string{};
+    if (present.swapchain_recreated) {
+        // The cached framebuffer referenced the old swapchain image.
+        scene.reset_frame();
+        impl.frame_index = UINT32_MAX;
+    }
+    return capture ? thumbnail(static_cast<const uint8_t*>(impl.readback.mapped), extent, format)
+                   : std::string{};
 }
 
 } // namespace ergo::studio::plugins::asset_import
