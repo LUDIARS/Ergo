@@ -149,6 +149,16 @@ struct FaceFeatureParams {
     // Suihime); Banko uses it against the long-face read.
     float compact_amount = 0.0f;
     float compact_eye_y = 0.890f;   // normalized eye-line height
+    // Front chin sharpening (vertex deform, normalized units): while
+    // the camera is near the front, jaw vertices below the mouth are
+    // pulled toward the centre line (fraction chin_sharp at the jaw
+    // sides) and the chin tip drops a touch, so the round modelled
+    // chin reads sharp from the front without changing the model.
+    // Fades out by |yaw| 50 so diagonal/profile keep the modelled
+    // jaw. 0 = off (generic / Suihime); Banko 0.14 (user judgement
+    // 2027-01-01, fitted on yaw-0 shots: 0.10 subtle, 0.18 too
+    // pointy/long). Travels in frame.face_eye2.w.
+    float chin_sharp = 0.0f;
     // Glasses vertical shift (normalized units) so the frame follows
     // the SDF eye line when a preset moves it (Banko eyes sit 0.004 v
     // lower than painted, about 1.1mm).
@@ -243,6 +253,8 @@ struct FaceCorrection {
     float glasses_shift_x = 0;    // signed, normalized model units
     float glasses_shift_y = 0;    // normalized model units (preset eye line)
     float glasses_push_z = 0;     // normalized model units, +Z forward
+    float chin_front = 1;         // front factor for chin sharpening:
+                                  // 1 at yaw 0, 0 from |yaw| 50
 };
 
 FaceCorrection face_correction(float yaw_deg);
@@ -269,6 +281,15 @@ std::array<float, 3> glasses_rotate_direction(const std::array<float, 3>& dir,
 // correction fade so the back of the head keeps the modelled jaw.
 float face_compact_offset_y(float y, const FaceFeatureParams& params,
                             const FaceCorrection& correction);
+
+// CPU mirror of the vertex-shader front chin sharpening
+// (asset_preview.vert / .tese): pull jaw vertices toward the centre
+// line and drop the chin tip, windowed below the mouth and faded by
+// correction.chin_front. Point is normalized model space; identity
+// when params.chin_sharp is 0 or the camera is off the front.
+std::array<float, 3> face_chin_sharp_transform(
+    const std::array<float, 3>& point, const FaceFeatureParams& params,
+    const FaceCorrection& correction);
 
 // --- SDF primitives (identical formulas in asset_preview.frag) ------------
 // Approximate signed distance to an axis-aligned ellipse (Inigo Quilez's

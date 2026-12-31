@@ -37,6 +37,10 @@ struct ShadeInput {
     float texel[3] = {1, 1, 1};     // sampled texture, linear; used only
                                     // when material.texture >= 0
     bool front_facing = true;
+    // Quality pass (Elegantia G13/G16/G26, asset_preview.frag): skin
+    // contact shadow + warm translucency, hair sheen. On only while
+    // the SDF face is on, so the default painted look is unchanged.
+    bool quality = false;
 };
 
 namespace preview_shading_detail {
@@ -110,6 +114,40 @@ inline std::array<float, 3> shade_preview_pixel(const PreviewMaterial& material,
     const Vec3 rim_dir = normalize({light.x, light.y * 0.4f, -0.15f});
     const float rl = smoothstep(0.42f, 0.50f, r * smoothstep(-0.1f, 0.5f, dot(n, rim_dir)));
     for (int i = 0; i < 3; ++i) col[i] += rl * material.rim * (col[i] * 0.9f + 0.05f);
+
+    // Quality pass (asset_preview.frag mirror; Elegantia quality
+    // catalog G13 skin / G16 hair / G26 contact shadow).
+    if (input.quality && material.face) {
+        // G26 contact shadow under jaw/chin (downward-facing skin).
+        const float contact = smoothstep(0.05f, 0.55f, -n.y);
+        const float tint[3] = {0.80f, 0.70f, 0.72f};
+        for (int i = 0; i < 3; ++i)
+            col[i] *= 1.0f + (tint[i] - 1.0f) * contact * 0.55f;
+        // G13 warm translucency at grazing angles.
+        const float fres = std::pow(1.0f - std::max(dot(n, v), 0.0f), 3.0f);
+        const float back = smoothstep(-0.2f, 0.7f,
+                                      -(light.x * v.x + light.y * v.y
+                                        + light.z * v.z));
+        const float warm[3] = {0.45f, 0.12f, 0.10f};
+        for (int i = 0; i < 3; ++i)
+            col[i] += warm[i] * fres * (0.05f + 0.13f * back);
+    }
+    if (input.quality && material.hair) {
+        // G16 anisotropic-ish sheen along the locks + fresnel sheen.
+        const Vec3 h = normalize({light.x + v.x, light.y + v.y,
+                                  light.z + v.z});
+        const Vec3 tangent = normalize({n.x, 0.001f, n.z});
+        const float th = dot(tangent, h);
+        const float aniso = std::pow(
+            std::sqrt(std::max(1.0f - th * th, 0.0f)), 24.0f);
+        const float fres = std::pow(1.0f - std::max(dot(n, v), 0.0f), 3.0f);
+        const float gate = smoothstep(-0.1f, 0.4f, dot(n, light));
+        const float sheen[3] = {0.92f, 0.88f, 0.98f};
+        const float fsheen[3] = {0.80f, 0.74f, 0.90f};
+        for (int i = 0; i < 3; ++i)
+            col[i] += (sheen[i] * aniso * 0.10f
+                       + fsheen[i] * fres * 0.06f) * gate;
+    }
     return col;
 }
 

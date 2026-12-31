@@ -516,6 +516,43 @@ TEST(PreviewShading, Rim) {
     expect_rgb(shade_preview_pixel(material, input, light), 0.5f, 0.5f, 0.5f);
 }
 
+TEST(PreviewShading, QualityPassSkinAndHair) {
+    // Elegantia G13/G16/G26 quality pass: off by default (painted
+    // look unchanged), on with the SDF face.
+    const float light[3] = {0.4f, 0.62f, 0.95f};
+    PreviewMaterial skin = cel_material();
+    skin.face = true;
+    // Downward-facing skin (under jaw/chin) gets the warm contact
+    // shadow only when quality is on.
+    ShadeInput under = shade_input(0, -1, 0.2f);
+    const auto plain = shade_preview_pixel(skin, under, light);
+    under.quality = true;
+    const auto contact = shade_preview_pixel(skin, under, light);
+    EXPECT_LT(contact[0], plain[0]);
+    EXPECT_LT(contact[1], plain[1] * 0.95f);
+    // Grazing skin gains warm translucency (red lifts most).
+    ShadeInput graze = shade_input(1, 0, 0);
+    const auto graze_plain = shade_preview_pixel(skin, graze, light);
+    graze.quality = true;
+    const auto graze_q = shade_preview_pixel(skin, graze, light);
+    EXPECT_GT(graze_q[0] - graze_plain[0], graze_q[2] - graze_plain[2]);
+    EXPECT_GT(graze_q[0], graze_plain[0]);
+    // Hair sheen lifts lit hair; non-face/hair materials untouched.
+    PreviewMaterial hair = cel_material();
+    hair.hair = true;
+    ShadeInput hair_in = shade_input(0.3f, 0.2f, 0.93f);
+    const auto hair_plain = shade_preview_pixel(hair, hair_in, light);
+    hair_in.quality = true;
+    const auto hair_q = shade_preview_pixel(hair, hair_in, light);
+    EXPECT_GT(hair_q[0] + hair_q[1] + hair_q[2],
+              hair_plain[0] + hair_plain[1] + hair_plain[2]);
+    PreviewMaterial cloth = cel_material();
+    ShadeInput cloth_in = shade_input(0, -1, 0.2f);
+    cloth_in.quality = true;
+    expect_rgb(shade_preview_pixel(cloth, cloth_in, light),
+               plain[0], plain[1], plain[2]);
+}
+
 TEST(PreviewShading, FlatAndTexel) {
     PreviewMaterial material = cel_material();
     material.flat = true;

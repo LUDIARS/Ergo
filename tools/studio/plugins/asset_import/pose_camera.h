@@ -187,7 +187,8 @@ struct PreviewFrame {
     std::array<float, 4> face_eye{};
     // Fox-eye shape (face_feature.h): tsurime shear (v per eye half
     // width), wing tip reach (eye half widths), wing tip extra rise
-    // (eye half heights), reserved. Appended like face_eye.
+    // (eye half heights), front chin-sharpening amount. Appended
+    // like face_eye.
     std::array<float, 4> face_eye2{};
 };
 static_assert(sizeof(PreviewFrame) == 416, "std140 frame block layout");

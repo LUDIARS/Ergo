@@ -41,7 +41,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 glasses0; // rot deg, scale x, shift x, push z (face_feature.h)
     vec4 glasses1; // pivot xyz, enabled flag
     vec4 face_eye; // eye top power, lash scale, lash root alpha, tip drop
-    vec4 face_eye2; // eye tilt, wing reach, wing lift, reserved
+    vec4 face_eye2; // eye tilt, wing reach, wing lift, chin sharp
 } frame;
 layout(set = 0, binding = 1) uniform sampler2D uMap;
 
@@ -156,7 +156,11 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
     // and ears, which must not grow SDF eyes.
     float fade = frame.face0.z * clamp(vFaceFront, 0.0, 1.0);
     if (fade <= 0.0) return texel;
-    const float AA = 0.0015;
+    // Screen-space AA band (Elegantia G34): the SDF edge width tracks
+    // how much UV one pixel covers, so feature edges stay one pixel
+    // soft at any zoom instead of aliasing when close / blurring when
+    // far. Clamped around the old fixed 0.0015 UV band.
+    float AA = clamp(length(fwidth(uv)) * 0.75, 0.0006, 0.0030);
     // Mask painted features back to skin.
     float mask = 0.0;
     for (int i = 0; i < 2; i++) {
@@ -416,6 +420,43 @@ void main() {
                               r * smoothstep(-0.1, 0.5,
                                              dot(N, normalize(vec3(L.x, L.y * 0.4, -0.15)))));
         col += rl * material.params.y * (col * 0.9 + 0.05);
+        // Quality pass, only with the SDF face on so the default
+        // painted rendering is unchanged. Reference: Elegantia
+        // quality catalog (LUDIARS/Elegantia quality/items/
+        // G-グラフィックス): G13 skin (thin parts transmit warm
+        // light), G16 hair (directional sheen along the locks),
+        // G26 contact shadow (short-range occlusion where surfaces
+        // meet -- here under the jaw/chin, which also separates the
+        // sharpened chin from the neck).
+        if (frame.face0.x > 0.5) {
+            if (material.face_flags.x > 0.5) {
+                // G26: contact shadow on downward-facing skin
+                // (under jaw/chin), warm-tinted, not grey.
+                float contact = smoothstep(0.05, 0.55, -N.y);
+                col *= mix(vec3(1.0), vec3(0.80, 0.70, 0.72),
+                           contact * 0.55);
+                // G13: warm translucency at grazing angles (ears /
+                // jaw edge), stronger when the light is behind.
+                float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+                float back = smoothstep(-0.2, 0.7, dot(-L, V));
+                col += vec3(0.45, 0.12, 0.10) * fres
+                     * (0.05 + 0.13 * back);
+            }
+            if (material.face_flags.z > 0.5) {
+                // G16: anisotropic-ish sheen -- specular stretched
+                // along the (vertical) lock direction plus a soft
+                // fresnel sheen, tinted toward the hair highlight.
+                vec3 H = normalize(L + V);
+                vec3 tangent = normalize(vec3(N.x, 0.0, N.z)
+                                         + vec3(0.0, 0.001, 0.0));
+                float th = dot(tangent, H);
+                float aniso = pow(sqrt(max(1.0 - th * th, 0.0)), 24.0);
+                float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+                col += (vec3(0.92, 0.88, 0.98) * aniso * 0.10
+                        + vec3(0.80, 0.74, 0.90) * fres * 0.06)
+                     * smoothstep(-0.1, 0.4, dot(N, L));
+            }
+        }
     }
 
     int mode = int(frame.pose2.z + 0.5);
@@ -430,6 +471,14 @@ void main() {
         // material.line is the material's line colour, or the dark
         // fallback preview_gpu.cpp pushes when it has none.
         col = mix(col, material.line.rgb, wire_line_factor(frame.pose2.w));
+    }
+    // G33: ordered dither before output quantization so the cel
+    // shade / background gradients do not band. Sub-LSB amplitude;
+    // only with the SDF face on (default rendering unchanged).
+    if (frame.face0.x > 0.5) {
+        ivec2 fc = ivec2(gl_FragCoord.xy) & 3;
+        float bayer = float((fc.x ^ fc.y) + fc.y * 2) / 16.0;
+        col += (bayer - 0.5) / 255.0;
     }
     pixel = vec4(encode(col), alpha);
 }

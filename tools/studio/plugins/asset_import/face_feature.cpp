@@ -123,6 +123,7 @@ const FaceFeatureParams& face_feature_params(FaceFeaturePreset preset) {
         p.nose_v = 0.744f;         // ~2.1mm higher
         p.mouth_center_v = 0.838f; // ~3.1mm higher; span now 0.197 v
         p.compact_amount = 0.055f; // chin lift ~5mm (see header)
+        p.chin_sharp = 0.14f;     // sharp chin from the front (see header)
         p.glasses_shift_y = -0.0007f;  // frame follows the lower eye line
         p.eye_half_w = 0.079f;    // long, narrow opening (fox eye)
         p.eye_half_h = 0.049f;    // vertical opening held down
@@ -265,6 +266,9 @@ FaceCorrection face_correction(float yaw_deg) {
     out.glasses_shift_x = 0.0f;  // rotation about the ear pivot carries
                                  // the frame sideways; no extra shift
     out.glasses_push_z = lerp(a.glasses_push, b.glasses_push) * out.fade;
+    // Chin sharpening is a front-only read: full to |yaw| 20, gone by
+    // 50 so diagonal/profile silhouettes keep the modelled jaw.
+    out.chin_front = 1.0f - smoothstep(20.0f, 50.0f, ay);
     return out;
 }
 
@@ -298,6 +302,31 @@ float face_compact_offset_y(float y, const FaceFeatureParams& p,
     const float window = smoothstep(0.0f, 0.25f, t)
                        * (1.0f - smoothstep(1.0f, 1.45f, t));
     return p.compact_amount * (p.compact_eye_y - y) * window * c.fade;
+}
+
+std::array<float, 3> face_chin_sharp_transform(
+    const std::array<float, 3>& point, const FaceFeatureParams& p,
+    const FaceCorrection& c) {
+    if (p.chin_sharp <= 0.0f || c.chin_front <= 0.0f || c.fade <= 0.0f)
+        return point;
+    const float span = 0.057f;  // eye line to chin, normalized (Banko)
+    const float t = (p.compact_eye_y - point[1]) / span;
+    if (t <= 0.30f) return point;
+    // Jaw window: in below the mouth, easing slightly at the very tip
+    // (the tip itself is handled by the drop below).
+    const float window = smoothstep(0.35f, 0.80f, t)
+                       * (1.0f - 0.30f * smoothstep(0.95f, 1.10f, t));
+    const float side = smoothstep(0.004f, 0.020f, std::abs(point[0]));
+    const float frontness = smoothstep(-0.010f, 0.030f, point[2]);
+    std::array<float, 3> out = point;
+    out[0] *= 1.0f - p.chin_sharp * window * c.chin_front * side
+                         * (0.35f + 0.65f * frontness);
+    // Chin tip: centre-front vertices near the tip drop a touch so
+    // the point reads, instead of only narrowing into a flat edge.
+    const float tip = (1.0f - smoothstep(0.0f, 0.012f, std::abs(point[0])))
+                    * smoothstep(0.88f, 1.0f, t) * frontness;
+    out[1] -= p.chin_sharp * 0.013f * tip * c.chin_front;
+    return out;
 }
 
 float sd_ellipse(float px, float py, float rx, float ry) {

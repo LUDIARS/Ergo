@@ -45,7 +45,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 glasses0; // rot deg, scale x, shift x, push z (face_feature.h)
     vec4 glasses1; // pivot xyz, enabled flag
     vec4 face_eye; // eye top power, lash scale, lash root alpha, tip drop
-    vec4 face_eye2; // eye tilt, wing reach, wing lift, reserved
+    vec4 face_eye2; // eye tilt, wing reach, wing lift, chin sharp
 } frame;
 
 layout(push_constant) uniform Material {
@@ -213,6 +213,31 @@ float face_compact_offset_y(float y) {
     return amount * (eye_y - y) * window * frame.face0.z;
 }
 
+// Front chin sharpening (face_feature.h face_chin_sharp_transform):
+// while the camera is near the front, jaw vertices below the mouth
+// pull toward the centre line and the chin tip drops a touch, so
+// the round modelled chin reads sharp from the front. Fades out by
+// |yaw| 50; amount in frame.face_eye2.w (0 = off).
+vec3 face_chin_sharp(vec3 p) {
+    float amount = frame.face_eye2.w;
+    if (amount <= 0.0 || frame.face0.z <= 0.0) return p;
+    float front = 1.0 - smoothstep(20.0, 50.0, abs(frame.face0.y));
+    if (front <= 0.0) return p;
+    float eye_y = frame.face_uv2.w;
+    float t = (eye_y - p.y) / 0.057;
+    if (t <= 0.30) return p;
+    float window = smoothstep(0.35, 0.80, t)
+                 * (1.0 - 0.30 * smoothstep(0.95, 1.10, t));
+    float side = smoothstep(0.004, 0.020, abs(p.x));
+    float frontness = smoothstep(-0.010, 0.030, p.z);
+    p.x *= 1.0 - amount * window * front * side
+                      * (0.35 + 0.65 * frontness);
+    float tip = (1.0 - smoothstep(0.0, 0.012, abs(p.x)))
+              * smoothstep(0.88, 1.0, t) * frontness;
+    p.y -= amount * 0.013 * tip * front;
+    return p;
+}
+
 void main() {
     vec3 w = gl_TessCoord;
     vec3 position = tePosition[0] * w.x + tePosition[1] * w.y + tePosition[2] * w.z;
@@ -222,8 +247,10 @@ void main() {
     vBary = w;
     vFaceFront = smoothstep(-0.005, 0.02, position.z);
 
-    if (material.face_flags.x > 0.5 && frame.face0.x > 0.5)
+    if (material.face_flags.x > 0.5 && frame.face0.x > 0.5) {
         position.y += face_compact_offset_y(position.y);
+        position = face_chin_sharp(position);
+    }
     float twist;
     vec3 p = pose_deform(position, twist);
     vNormal = normalize(rotate_y(normal, twist));

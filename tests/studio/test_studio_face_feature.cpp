@@ -518,6 +518,39 @@ TEST(FaceFeature, CompactLayoutAndClosedProfileLips) {
     EXPECT_LT(face_correction(80.0f).mouth_width, 1.0f);
     EXPECT_GT(face_correction(50.0f).mouth_width, 1.2f);
 }
+TEST(FaceFeature, FrontChinSharpening) {
+    // Banko only; generic/Suihime keep the modelled chin.
+    const auto& p = face_feature_params(FaceFeaturePreset::Banko);
+    EXPECT_FLOAT_EQ(p.chin_sharp, 0.14f);
+    EXPECT_FLOAT_EQ(face_feature_params(FaceFeaturePreset::Suihime).chin_sharp,
+                    0.0f);
+    EXPECT_FLOAT_EQ(face_feature_params(FaceFeaturePreset::Generic).chin_sharp,
+                    0.0f);
+    // Front factor: full to |yaw| 20, gone by 50 (profile untouched).
+    EXPECT_FLOAT_EQ(face_correction(0.0f).chin_front, 1.0f);
+    EXPECT_FLOAT_EQ(face_correction(20.0f).chin_front, 1.0f);
+    EXPECT_NEAR(face_correction(35.0f).chin_front, 0.5f, 1e-6f);
+    EXPECT_FLOAT_EQ(face_correction(50.0f).chin_front, 0.0f);
+    EXPECT_FLOAT_EQ(face_correction(-80.0f).chin_front, 0.0f);
+    // Jaw side vertex below the mouth pulls toward the centre line
+    // from the front, and is identity in profile / above the mouth.
+    const std::array<float, 3> jaw{0.030f, p.compact_eye_y - 0.045f, 0.040f};
+    const auto sharp = face_chin_sharp_transform(jaw, p, face_correction(0.0f));
+    EXPECT_LT(sharp[0], jaw[0] * 0.90f);
+    EXPECT_GT(sharp[0], jaw[0] * 0.80f);
+    EXPECT_FLOAT_EQ(face_chin_sharp_transform(jaw, p, face_correction(60.0f))[0],
+                    jaw[0]);
+    const std::array<float, 3> cheek{0.040f, p.compact_eye_y, 0.030f};
+    EXPECT_FLOAT_EQ(face_chin_sharp_transform(cheek, p, face_correction(0.0f))[0],
+                    cheek[0]);
+    // Chin tip drops a touch; centre x stays centred.
+    const std::array<float, 3> tip{0.0f, p.compact_eye_y - 0.057f, 0.050f};
+    const auto tip_sharp = face_chin_sharp_transform(tip, p, face_correction(0.0f));
+    EXPECT_FLOAT_EQ(tip_sharp[0], 0.0f);
+    EXPECT_LT(tip_sharp[1], tip[1]);
+    EXPECT_GT(tip_sharp[1], tip[1] - 0.003f);
+}
+
 TEST(FaceFeature, HairStrandGrooves) {
     // Strand grooves are periodic in u (36 around the circle), the
     // groove alpha peaks at strand boundaries and the per-strand
