@@ -1,6 +1,40 @@
 {
   "version": 1,
   "service": "ergo",
+  "budget": {
+    "tiers": [
+      {
+        "name": "default",
+        "limits": {
+          "cpu": null,
+          "gpu": null
+        },
+        "basis": "undecided",
+        "reason": "環境を分けていない。上限は、使うゲームごとに違う"
+      }
+    ],
+    "usage": "まとめて見る所が無い。取れる領域は、それぞれの usage に書いた",
+    "over": "決まっていない",
+    "gaps": [
+      {
+        "what": "上限を決めていない。取り分が決まっているのは physics-bodies と stage-assets だけ",
+        "plan": "使うゲームが上限を渡し、各モジュールへ分ける形を決める。Pictor の分もここに足す"
+      },
+      {
+        "what": "領域ごとの使用量をまとめて見る所が無い",
+        "plan": "各モジュールが使用量を返す関数を持ち、ergo_perf などでまとめて見る"
+      }
+    ]
+  },
+  "platform": {
+    "cpus": [
+      "x86-64 (SSE2)",
+      "そのほかはスカラ"
+    ],
+    "cache": "想定していない。行にそろえる指定も無い",
+    "simd": "幅 4 (SSE2)。ergo/math/batch.h だけが使い、スカラと同じ結果を出す。読み書きは並びを求めない命令で行う",
+    "basis": "unmeasured"
+  },
   "regions": [
     {
       "name": "actors",
@@ -16,8 +50,39 @@
       "moves": [],
       "mutability": "borrower",
       "copy": "none",
-      "threads": "owner",
       "access": "event",
+      "sharing": [
+        {
+          "what": "Actor の中身",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "ゲームのスレッドだけが触る。型はこれを強制しない"
+        },
+        {
+          "what": "登録簿の一覧",
+          "kind": "mutable",
+          "by": "lock",
+          "how": "登録簿のロックを取って、足す・消す・探す"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": null
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "実体は使う側が持つ"
+      },
+      "barrier": {
+        "reclaim": "デストラクタが登録簿から外す。外した後に使わないことは、使う側が守る"
+      },
+      "secrecy": "none",
+      "faults": [],
       "reason": "実体は使う側が持ち、登録簿は一覧と親子のためだけに指す。登録と解除は、コンストラクタとデストラクタが行う。番号は 64 ビットで、使い回さない",
       "gaps": [
         {
@@ -45,17 +110,50 @@
       "moves": [],
       "mutability": "borrower",
       "copy": "none",
-      "threads": "owner",
       "access": "frame",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "ゲームのスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
       "budget": {
-        "limit": "1024 個",
-        "setting": "physics2d::WORLD_MAX_BODIES"
+        "space": "cpu",
+        "bytes": {
+          "default": 147456
+        },
+        "setting": "physics2d::WORLD_MAX_BODIES",
+        "full": "refuse",
+        "usage": "ObjectPool::size (個数。World の外からは見えない)",
+        "fragmentation": "起きない。1 個の大きさが同じ"
       },
+      "placement": {
+        "residency": "on-memory",
+        "why": "毎フレーム全部を更新する"
+      },
+      "layout": {
+        "form": "aos",
+        "order": "mixed",
+        "simd": "使わない。1 個 144 B で、位置、質量、形を 1 つの構造体に持つ"
+      },
+      "cache": {
+        "set": "World 1 つで 144 KiB。衝突は全部の組を調べ、組ごとに剛体を 2 つ丸ごと読む",
+        "false_sharing": "1 つのスレッドだけが触るので起きない",
+        "basis": "unmeasured"
+      },
+      "secrecy": "none",
+      "faults": [],
       "reason": "剛体を 1 つの塊に並べ、毎フレーム順に読む。力や速さは、get_body で借りた側も変える",
       "gaps": [
         {
           "what": "ObjectPool が消した番号を使い回すので、古い BodyHandle が次の剛体を指し、get_body も null を返さない (確認済み)",
           "plan": "ObjectPool の番号に世代を足す。使っているのは World だけ"
+        },
+        {
+          "what": "broadphase_and_solve が、毎回 vector と set を作り直す",
+          "plan": "フレーム用の領域か、使い回すメンバに置く"
         }
       ]
     },
@@ -73,8 +171,41 @@
       "moves": [],
       "mutability": "borrower",
       "copy": "bits",
-      "threads": "owner",
       "access": "frame",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "持ち主のスレッドだけが触る。Arena はロックを持たない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": "Arena のコンストラクタの大きさ",
+        "full": "refuse",
+        "usage": "Arena::used",
+        "fragmentation": "起きない。まとめて巻き戻す"
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "作業用なので、読み直す元が無い"
+      },
+      "layout": {
+        "form": "opaque",
+        "order": "sequential",
+        "simd": "並びは確保する型で決まる"
+      },
+      "cache": {
+        "set": "使う側が決める",
+        "false_sharing": "1 つのスレッドだけが触るので起きない",
+        "basis": "unmeasured"
+      },
+      "secrecy": "none",
+      "faults": [],
       "reason": "作業用のまとまりを 1 度に返す部品。reset はデストラクタを呼ばないので、資源を持つ型を置かない",
       "gaps": []
     },
@@ -94,8 +225,40 @@
       ],
       "mutability": "owner",
       "copy": "bits",
-      "threads": "owner",
       "access": "frame",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "ゲームのスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": "ParticleEffectConfig::emission_max_alive (放出器ごと。既定は 400 個)",
+        "full": "refuse",
+        "usage": "ParticleSystem::count (個数)"
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "毎フレーム作り直す"
+      },
+      "layout": {
+        "form": "aos",
+        "order": "sequential",
+        "simd": "使わない。1 個 32 B"
+      },
+      "cache": {
+        "set": "放出器 1 つで 12.5 KiB (既定の 400 個)",
+        "false_sharing": "1 つのスレッドだけが触るので起きない",
+        "basis": "unmeasured"
+      },
+      "secrecy": "none",
+      "faults": [],
       "reason": "描画へ渡す粒子の並び。毎フレーム作り直す。粒子の本体は外へ出さず、消すときに末尾と入れ替える",
       "gaps": []
     },
@@ -113,8 +276,35 @@
       "moves": [],
       "mutability": "owner",
       "copy": "none",
-      "threads": "owner",
       "access": "event",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "ゲームのスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "gpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": "EmitterDescriptor::max_particles (放出器ごと。既定は 1000 個)",
+        "full": "refuse",
+        "usage": null
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "動いている放出器は、毎フレーム全部を計算する",
+        "memory": "IGpuBackend の実装が決める"
+      },
+      "barrier": {
+        "gpu": "計算の後、次の計算と描画が読む前に barrier_buffer を呼ぶ",
+        "reclaim": "backend の破棄の関数に任せる。GPU が読み終えたかを待つ決まりは、書かれていない"
+      },
+      "secrecy": "none",
+      "faults": [],
       "reason": "放出器ごとに GPU のバッファを持つ。使う側は 64 ビットの番号で位置だけを動かす",
       "gaps": []
     },
@@ -132,10 +322,51 @@
       "moves": [],
       "mutability": "owner",
       "copy": "none",
-      "threads": "any",
       "access": "frame",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "lock",
+          "how": "voicesMutex_ を取って触る。音のコールバックも同じロックを取る"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": "AudioEngineConfig::maxVoices (32 個)",
+        "full": "refuse",
+        "usage": null,
+        "fragmentation": "起きない。数が決まっている"
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "鳴っている間だけ使う"
+      },
+      "layout": {
+        "form": "aos",
+        "order": "sequential",
+        "simd": "使わない"
+      },
+      "cache": {
+        "set": "32 個の声と、1 回分の混ぜる場所 (512 フレーム × 2 ch で 4 KiB)",
+        "false_sharing": "ロックで 1 人ずつ触る",
+        "basis": "unmeasured"
+      },
+      "barrier": {
+        "reclaim": "ロックの中で消す"
+      },
+      "secrecy": "none",
+      "faults": [],
       "reason": "同時に鳴らす数を決めて使い回す。再生が終わると勝手に消えるので、使う側の番号が無効になるのは普通の出来事",
-      "gaps": []
+      "gaps": [
+        {
+          "what": "mixVoices が、ロックを取ったまま vector を確保する。音のスレッドが待たされる",
+          "plan": "混ぜる場所を起動時に確保し、使い回す"
+        }
+      ]
     },
     {
       "name": "audio-streams",
@@ -151,13 +382,57 @@
       "moves": [],
       "mutability": "borrower",
       "copy": "none",
-      "threads": "any",
       "access": "frame",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "lock",
+          "how": "再生中は voicesMutex_ の中で読む。使う側が直接読むと、守るロックが無い"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": null
+      },
+      "placement": {
+        "residency": "streaming",
+        "why": "長い曲を全部広げると大きい",
+        "stream": {
+          "unit": "4096 フレーム",
+          "load": "足りなくなったとき。mixVoices の中で、ロックを取ったまま読む",
+          "evict": "次の分で上書きする"
+        }
+      },
+      "layout": {
+        "form": "single",
+        "order": "sequential",
+        "simd": "使わない"
+      },
+      "cache": {
+        "set": "1 本で 4096 フレーム (2 ch の float で 32 KiB)",
+        "false_sharing": "ロックで 1 人ずつ触る",
+        "basis": "unmeasured"
+      },
+      "barrier": {
+        "reclaim": "shared_ptr の数が 0 になったとき"
+      },
+      "secrecy": "none",
+      "faults": [],
       "reason": "読み込んだ音を、使う側と再生中の声が分け合う",
       "gaps": [
         {
           "what": "AudioStream は読む位置を中に持つので、変わらない物ではない。同じ stream を 2 つの声で鳴らすと、位置を取り合う (コードで確認。実行はしていない)",
           "plan": "デコード済みの音 (変えない) と、読む位置 (声ごと) に分ける"
+        },
+        {
+          "what": "音のスレッドが、ロックを取ったままファイルを読む (コードで確認。音切れは測っていない)",
+          "plan": "先読みを別のスレッドで行い、音のスレッドは読み終えた分だけを使う"
         }
       ]
     },
@@ -177,8 +452,33 @@
       "moves": [],
       "mutability": "owner",
       "copy": "none",
-      "threads": "owner",
       "access": "load",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "lock",
+          "how": "実装ごとのロックを取って触る"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": null
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "効果音は、鳴らす瞬間に読み込みを待てない"
+      },
+      "barrier": {
+        "reclaim": "実装ごとに違う。miniaudio は、再生中の声が shared_ptr で中身を持つ"
+      },
+      "secrecy": "none",
+      "faults": [],
       "reason": "効果音と BGM の素材。どの再生の実装でも、番号を増やし続けて使い回さない",
       "gaps": []
     },
@@ -197,8 +497,39 @@
       "moves": [],
       "mutability": "borrower",
       "copy": "none",
-      "threads": "any",
       "access": "event",
+      "sharing": [
+        {
+          "what": "登録の表",
+          "kind": "mutable",
+          "by": "lock",
+          "how": "登録の表は、VariableRegistry のロックを取って触る"
+        },
+        {
+          "what": "指している変数",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "変数の本体を守る決まりは、書式の上では使う側にある"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": null
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "変数の本体は使う側が持つ"
+      },
+      "barrier": {
+        "reclaim": "unbind の後。使う側が変数を先に消さない"
+      },
+      "secrecy": "none",
+      "faults": [],
       "reason": "使う側の変数を、調整ツールから読み書きする。変数の実体は使う側が持つ",
       "gaps": [
         {
@@ -221,8 +552,30 @@
       "moves": [],
       "mutability": "borrower",
       "copy": "none",
-      "threads": "owner",
       "access": "event",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "ゲームのスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": null
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "名前でいつでも引く"
+      },
+      "secrecy": "none",
+      "faults": [],
       "reason": "値の実体は使う側が持ち、名前で探して購読する。購読は RAII で、登録が先に消えると自動で閉じる",
       "gaps": []
     },
@@ -240,8 +593,33 @@
       "moves": [],
       "mutability": "owner",
       "copy": "none",
-      "threads": "any",
       "access": "event",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "lock",
+          "how": "mutex_ を取って触る"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": "BlockRegistry::count (個数)"
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "要求は数個で、いつでも調べる"
+      },
+      "barrier": {
+        "reclaim": "ロックの中で消す"
+      },
+      "secrecy": "none",
+      "faults": [],
       "reason": "入力を止める要求。要求した側が BlockToken を持ち、手放すと必ず消える。InputSystem が先に消えてもよい",
       "gaps": []
     },
@@ -259,8 +637,40 @@
       "moves": [],
       "mutability": "borrower",
       "copy": "none",
-      "threads": "owner",
       "access": "frame",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "ゲームのスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": "差し替える側が返す状態の大きさ",
+        "full": "grow",
+        "usage": null
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "差し替えの前後で、同じ中身を使い続ける"
+      },
+      "layout": {
+        "form": "opaque",
+        "order": "mixed",
+        "simd": "並びは状態の型で決まる"
+      },
+      "cache": {
+        "set": "ゲームの状態の型で決まる",
+        "false_sharing": "1 つのスレッドだけが触る",
+        "basis": "unmeasured"
+      },
+      "secrecy": "none",
+      "faults": [],
       "reason": "ゲームの状態を、コードを差し替えても残すため、差し替える側の外に置く。状態の中に、差し替わるコードの関数や表へのポインタを残せない",
       "gaps": []
     },
@@ -281,8 +691,30 @@
       ],
       "mutability": "borrower",
       "copy": "clone",
-      "threads": "owner",
       "access": "event",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "ゲームのスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": null
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "mount している間は、どの Actor も引かれる"
+      },
+      "secrecy": "none",
+      "faults": [],
       "reason": "読み込んだシーンの文書。持ち主は 1 人で、mount で unique_ptr ごと渡す",
       "gaps": []
     },
@@ -301,10 +733,184 @@
       "moves": [],
       "mutability": "frozen",
       "copy": "none",
-      "threads": "read-shared",
       "access": "event",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "immutable",
+          "publish": "作り終えてから shared_ptr<const Set> で渡す"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": null
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "条件を、いつでも全部調べる"
+      },
+      "secrecy": "none",
+      "faults": [],
       "reason": "状況の定義。読み込んだ後は変えず、差し替えるときは新しいものを渡す。実行中の側は、前のものを最後まで読める",
       "gaps": []
+    },
+    {
+      "name": "stage-assets",
+      "domain": "scene-composition",
+      "files": [
+        "src/situation/stage_cache.cpp"
+      ],
+      "lifetime": "pool",
+      "owner": "situation::detail::AssetCache",
+      "ends": "AssetCache::evict",
+      "identity": "unique",
+      "hold": "call",
+      "moves": [],
+      "mutability": "owner",
+      "copy": "none",
+      "access": "event",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "ゲームのスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": 268435456
+        },
+        "setting": "StageOptions::cache_bytes",
+        "full": "evict",
+        "usage": "AssetCache::total_bytes"
+      },
+      "placement": {
+        "residency": "streaming",
+        "why": "次の場面で使い回す物だけを残し、全部は持たない",
+        "stream": {
+          "unit": "アセット 1 ファイル (64 MiB まで)",
+          "load": "場面の準備の間に、同じスレッドで読む",
+          "evict": "使っていない時間が長い順。今の場面が使う物は消さない"
+        }
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "場面のアセットを、名前で引いて使い回す。返すポインタは追い出すまで有効だが、同じ名前を読み直すと中身が入れ替わる",
+      "gaps": [
+        {
+          "what": "今の場面が使う物だけで上限を超えると、追い出せずに超えたままになる",
+          "plan": "準備の時に合計を調べ、超える場面を断る"
+        },
+        {
+          "what": "追い出すのは準備が終わった時なので、準備の間は上限を超える",
+          "plan": "読む前に、入る分を先に追い出す"
+        }
+      ]
+    },
+    {
+      "name": "stage-scenes",
+      "domain": "scene-composition",
+      "files": [
+        "src/situation/stage_cache.cpp"
+      ],
+      "lifetime": "pool",
+      "owner": "situation::detail::SceneCache",
+      "ends": "64 件を超えたとき",
+      "identity": "unique",
+      "hold": "call",
+      "moves": [],
+      "mutability": "owner",
+      "copy": "clone",
+      "access": "event",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "ゲームのスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": "SceneCache::kMaxEntries (64 件)",
+        "full": "evict",
+        "usage": null
+      },
+      "placement": {
+        "residency": "streaming",
+        "why": "同じ場面へ戻る時の読み直しを省く",
+        "stream": {
+          "unit": "シーン 1 ファイル (8 MiB まで)",
+          "load": "場面の準備の間に、同じスレッドで読む",
+          "evict": "使っていない時間が長い順"
+        }
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "解析したシーンの文書を持ち、使う側には写しを渡す",
+      "gaps": []
+    },
+    {
+      "name": "review-token",
+      "domain": "observability",
+      "files": [
+        "src/live_review/session.cpp"
+      ],
+      "lifetime": "unique",
+      "owner": "live_review の Session",
+      "ends": "Session の破棄",
+      "identity": "none",
+      "hold": "call",
+      "moves": [],
+      "mutability": "owner",
+      "copy": "clone",
+      "access": "event",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "ゲームのスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": null
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "送る間だけ要る短い文字列"
+      },
+      "secrecy": {
+        "against": "ログ、保存したファイル、メモリの書き出しから読む人",
+        "means": [],
+        "plaintext": "Session がある間ずっと",
+        "key": "使わない",
+        "erase": "消していない。std::string が解放されるだけ"
+      },
+      "faults": [],
+      "reason": "送り先に渡す認証のトークン。設定から受け取り、保存もログにも出さない",
+      "gaps": [
+        {
+          "what": "解放した場所に、トークンが残る。送信の要求 (TransportRequest) にも写しが渡る",
+          "plan": "消す前に 0 で埋める型で持つ"
+        }
+      ]
     }
   ]
 }
