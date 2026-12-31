@@ -1,0 +1,70 @@
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+namespace ergo::studio::plugins::asset_import {
+
+// CPU-side scene for the asset-import preview, loaded straight from a GLB by
+// glb_preview.h. Pictor's static import drops UVs, vertex colours, the
+// _OUTLINE attribute, material extras, textures and skinning, so the cel
+// look of the reference viewer (banko.js: cel shade, texture, outline,
+// crystal) cannot be rebuilt from it; this is the data that can.
+//
+// No Pictor/GLFW dependency: the loader and the shading mirror
+// (preview_shading.h) build and test anywhere, and the GPU side uploads
+// these arrays as they are.
+//
+// Colour space: material base/shade/line and vertex colours are linear.
+// Texture pixels stay sRGB bytes; the GPU side is expected to sample them
+// through an sRGB view (or convert in the shader), matching banko.js where
+// the map is sRGB and everything else is linear working space.
+
+struct PreviewVertex {
+    float position[3] = {};  // normalized model space (see PreviewScene)
+    float normal[3] = {};    // unit, world orientation
+    float color[4] = {1, 1, 1, 1};  // COLOR_0, linear; alpha drives cel shade
+    float uv[2] = {};
+    float outline[3] = {};   // unit; _OUTLINE direction, or the normal
+};
+
+struct PreviewMaterial {
+    float base[3] = {1, 1, 1};   // linear
+    float shade[3] = {1, 1, 1};  // linear; == base when the model has none
+    float line[3] = {0, 0, 0};   // linear; valid only when has_line
+    float bias = 0;              // cel-shadow boundary shift (extras.bias)
+    float rim = 0;               // rim strength (extras.rim)
+    float alpha = 1;
+    float line_width = 1;        // extras.lw, relative outline width
+    bool has_line = false;
+    bool flat = false;           // unlit (extras.flat)
+    bool crystal = false;        // fresnel crystal (extras.crystal)
+    bool double_sided = false;
+    bool transparent = false;    // alpha < 1 or alphaMode BLEND
+    int texture = -1;            // PreviewScene::textures index, -1 = none
+};
+
+struct PreviewTexture {
+    int width = 0;
+    int height = 0;
+    std::vector<uint8_t> rgba;  // sRGB bytes, row-major, top row first
+};
+
+struct PreviewDraw {
+    uint32_t first = 0;  // first vertex in PreviewScene::vertices
+    uint32_t count = 0;  // vertex count, multiple of 3, non-indexed
+    int material = 0;    // PreviewScene::materials index
+};
+
+struct PreviewScene {
+    // Non-indexed triangles, normalized: XZ centred on the origin, feet at
+    // y=0, head top at y=1 (the space pose_camera.h deforms in).
+    std::vector<PreviewVertex> vertices;
+    std::vector<PreviewDraw> draws;  // opaque first, transparent last
+    std::vector<PreviewMaterial> materials;
+    std::vector<PreviewTexture> textures;
+    float model_height = 1;  // metres before normalization (outline width)
+    float radius = 0.6f;     // bounding radius around (0, 0.5, 0), normalized
+};
+
+} // namespace ergo::studio::plugins::asset_import

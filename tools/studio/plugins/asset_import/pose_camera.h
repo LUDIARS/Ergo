@@ -83,6 +83,35 @@ static_assert(sizeof(PoseFrame) == 112, "push constants must stay under the 128 
 PoseFrame make_pose_frame(const PoseCameraState& state, float radius, float aspect,
                           float time_seconds, bool neutral = false);
 
+// Full per-frame uniform block for the cel-shaded preview (asset_preview.*).
+// PoseFrame above stays as the deformation subset; this adds what the
+// reference viewer (banko.js) shading needs: the light direction (rotated
+// with the camera azimuth, as in banko.js render()), the camera position in
+// normalized model space (view direction for rim / crystal), and the values
+// the outline pass needs to keep a constant screen-space width.
+// std140 layout; keep in sync with the shader's Frame block.
+struct PreviewFrame {
+    std::array<float, 16> mvp{};    // column-major, Vulkan clip space
+    std::array<float, 4> pose0{};   // amount, low, high, side
+    std::array<float, 4> pose1{};   // front, twist_sign, min_y, max_y
+    std::array<float, 4> pose2{};   // time_seconds, breath, 0, 0
+    std::array<float, 4> light{};   // xyz: light direction (normalized), w: 0
+    std::array<float, 4> camera{};  // xyz: camera position (normalized space)
+    // x: viewport height px, y: projection[1][1] magnitude,
+    // z: model height in metres (outline real-size cap), w: sRGB encode flag
+    std::array<float, 4> misc{};
+};
+static_assert(sizeof(PreviewFrame) == 160, "std140 frame block layout");
+
+// Light direction for a camera azimuth, matching banko.js: base direction
+// (.40, .62, .95) normalized, rotated around Y with the camera so the light
+// stays up and to the viewer's right.
+std::array<float, 3> preview_light_direction(float azimuth_deg);
+
+PreviewFrame make_preview_frame(const PoseCameraState& state, float radius, float aspect,
+                               float time_seconds, bool neutral, float viewport_height_px,
+                               float model_height);
+
 // CPU mirror of the vertex-shader deformation, in normalized model space.
 std::array<float, 3> pose_deform_cpu(const std::array<float, 3>& point,
                                      const PoseWeights& weights, float amount,

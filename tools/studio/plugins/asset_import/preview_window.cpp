@@ -59,7 +59,7 @@ struct PreviewWindow::State {
     // shown: drag to orbit, wheel to dolly, 1-6 for presets, [ ] for the
     // deformation amount, P/B to toggle pose/breathing, R to reset.
     PoseCameraState camera;
-    std::vector<PreviewVertex> mesh;
+    PreviewScene mesh;
     float mesh_radius = 0.6f;
     std::uint64_t mesh_revision = 0;
     std::string model_name;
@@ -253,7 +253,7 @@ void PreviewWindow::pump(const fs::path& project_root) {
                 && (request->explicit_request || !request->capture
                     || !has_capture(FolderAssetCatalog(catalog_root).find(request->name), request->revision))) {
                 state.mesh = preview_mesh(request->source, *model);
-                state.mesh_radius = preview_radius(state.mesh);
+                state.mesh_radius = state.mesh.radius;
                 ++state.mesh_revision;
                 state.model_name = request->name;
                 if (request->pose_specified()) state.apply_request_pose(*request);
@@ -269,9 +269,10 @@ void PreviewWindow::pump(const fs::path& project_root) {
                         shot = PoseCameraState{};
                         shot.weights = pose_weights_for(shot.azimuth_deg, shot.elevation_deg);
                     }
-                    const auto frame = make_pose_frame(shot, state.mesh_radius, 1.0f,
-                                                       state.elapsed(),
-                                                       !request->pose_specified());
+                    const auto frame = make_preview_frame(shot, state.mesh_radius, 1.0f,
+                                                          state.elapsed(),
+                                                          !request->pose_specified(), 900.0f,
+                                                          state.mesh.model_height);
                     const auto png = state.window->renderer->draw(
                         state.mesh, state.mesh_revision, frame, true);
                     FolderAssetCatalog catalog(catalog_root);
@@ -280,9 +281,10 @@ void PreviewWindow::pump(const fs::path& project_root) {
                 state.dirty = true;
             }
         }
-        if (state.window && !state.mesh.empty() && state.advance(dt)) {
-            const auto frame = make_pose_frame(state.camera, state.mesh_radius, 1.0f,
-                                               state.elapsed());
+        if (state.window && !state.mesh.vertices.empty() && state.advance(dt)) {
+            const auto frame = make_preview_frame(state.camera, state.mesh_radius, 1.0f,
+                                                  state.elapsed(), false, 900.0f,
+                                                  state.mesh.model_height);
             state.window->renderer->draw(state.mesh, state.mesh_revision, frame, false);
             state.update_title();
             state.dirty = false;
@@ -295,7 +297,7 @@ void PreviewWindow::pump(const fs::path& project_root) {
 
 void PreviewWindow::close() {
     state_->window.reset();
-    state_->mesh.clear();
+    state_->mesh = PreviewScene{};
     state_->title.clear();
 }
 

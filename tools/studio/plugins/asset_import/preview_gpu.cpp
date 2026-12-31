@@ -2,7 +2,6 @@
 
 #include "asset_catalog.h"
 #include "png_writer.h"
-#include "pictor/shader/graphics_pipeline_builder.h"
 
 #include <lorica/checked_size.hpp>
 
@@ -10,6 +9,7 @@
 #include <cstring>
 #include <utility>
 #include <stdexcept>
+#include <vector>
 
 namespace ergo::studio::plugins::asset_import {
 namespace {
@@ -42,7 +42,6 @@ struct Buffer {
         memory = VK_NULL_HANDLE;
         mapped = nullptr;
     }
-
     void create(pictor::VulkanContext& vk, VkDeviceSize bytes, VkBufferUsageFlags usage) {
         VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         info.size = bytes;
@@ -60,6 +59,62 @@ struct Buffer {
     }
 };
 
+// One embedded texture (or the 1x1 dummy) plus its descriptor set. The set
+// also binds the shared frame UBO, so a material draw is: bind set, push
+// material constants, draw range.
+struct GpuTexture {
+    VkDevice device;
+    VkImage image = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    explicit GpuTexture(VkDevice owner) : device(owner) {}
+    ~GpuTexture() { reset(); }
+    GpuTexture(const GpuTexture&) = delete;
+    GpuTexture& operator=(const GpuTexture&) = delete;
+    GpuTexture(GpuTexture&& other) noexcept
+        : device(other.device), image(other.image), memory(other.memory),
+          view(other.view), set(other.set) {
+        other.image = VK_NULL_HANDLE; other.memory = VK_NULL_HANDLE;
+        other.view = VK_NULL_HANDLE; other.set = VK_NULL_HANDLE;
+    }
+    void reset() {
+        if (view) vkDestroyImageView(device, view, nullptr);
+        if (image) vkDestroyImage(device, image, nullptr);
+        if (memory) vkFreeMemory(device, memory, nullptr);
+        view = VK_NULL_HANDLE; image = VK_NULL_HANDLE; memory = VK_NULL_HANDLE;
+        set = VK_NULL_HANDLE; // owned by the pool, freed with it
+    }
+};
+
+// Push-constant material block; keep in sync with asset_preview.vert/frag.
+struct MaterialPush {
+    float base[4];
+    float shade[4];
+    float line[4];   // rgb + line width scale
+    float params[4]; // bias, rim, outline pass, has texture
+    float flags[4];  // flat, crystal, double sided, transparent
+};
+static_assert(sizeof(MaterialPush) == 80, "push constants must stay under 128 bytes");
+
+MaterialPush material_push(const PreviewMaterial& m, bool outline_pass) {
+    MaterialPush push{};
+    std::copy(std::begin(m.base), std::end(m.base), push.base);
+    push.base[3] = m.alpha;
+    std::copy(std::begin(m.shade), std::end(m.shade), push.shade);
+    std::copy(std::begin(m.line), std::end(m.line), push.line);
+    push.line[3] = m.line_width;
+    push.params[0] = m.bias;
+    push.params[1] = m.rim;
+    push.params[2] = outline_pass ? 1.0f : 0.0f;
+    push.params[3] = m.texture >= 0 ? 1.0f : 0.0f;
+    push.flags[0] = m.flat ? 1.0f : 0.0f;
+    push.flags[1] = m.crystal ? 1.0f : 0.0f;
+    push.flags[2] = m.double_sided ? 1.0f : 0.0f;
+    push.flags[3] = m.transparent ? 1.0f : 0.0f;
+    return push;
+}
+
 struct ScenePass {
     VkDevice device;
     VkImage depth = VK_NULL_HANDLE;
@@ -69,19 +124,25 @@ struct ScenePass {
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
     VkShaderModule vert = VK_NULL_HANDLE;
     VkShaderModule frag = VK_NULL_HANDLE;
+    VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
-    VkPipeline pipeline = VK_NULL_HANDLE;
+    // Opaque (back culled), double-sided (no cull), outline (front culled),
+    // transparent (no cull, blended, no depth write).
+    VkPipeline pipeline_opaque = VK_NULL_HANDLE;
+    VkPipeline pipeline_double = VK_NULL_HANDLE;
+    VkPipeline pipeline_outline = VK_NULL_HANDLE;
+    VkPipeline pipeline_blend = VK_NULL_HANDLE;
 
     explicit ScenePass(VkDevice owner) : device(owner) {}
     ~ScenePass() {
         reset_frame();
-        if (pipeline) vkDestroyPipeline(device, pipeline, nullptr);
+        for (auto* p : {&pipeline_opaque, &pipeline_double, &pipeline_outline, &pipeline_blend})
+            if (*p) vkDestroyPipeline(device, *p, nullptr);
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
+        if (set_layout) vkDestroyDescriptorSetLayout(device, set_layout, nullptr);
         if (vert) vkDestroyShaderModule(device, vert, nullptr);
         if (frag) vkDestroyShaderModule(device, frag, nullptr);
     }
-    // Depth image, render pass and framebuffer depend on the swapchain
-    // image and extent; the pipeline does not and is cached across frames.
     void reset_frame() {
         if (framebuffer) vkDestroyFramebuffer(device, framebuffer, nullptr);
         if (pass) vkDestroyRenderPass(device, pass, nullptr);
@@ -177,29 +238,136 @@ struct ScenePass {
         check(vkCreateShaderModule(device, &info, nullptr, &module), "could not load preview shader");
     }
 
-    void create_pipeline(const std::filesystem::path& shaders) {
+    VkPipeline make_pipeline(VkCullModeFlags cull, bool blend, bool depth_write) {
+        VkPipelineShaderStageCreateInfo stages[2]{};
+        stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+        stages[0].module = vert;
+        stages[0].pName = "main";
+        stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+        stages[1].module = frag;
+        stages[1].pName = "main";
+
+        VkVertexInputBindingDescription binding{};
+        binding.stride = sizeof(PreviewVertex);
+        const VkVertexInputAttributeDescription attributes[] = {
+            {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(PreviewVertex, position)},
+            {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(PreviewVertex, normal)},
+            {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(PreviewVertex, color)},
+            {3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(PreviewVertex, uv)},
+            {4, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(PreviewVertex, outline)},
+        };
+        VkPipelineVertexInputStateCreateInfo vertex_input{
+            VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        vertex_input.vertexBindingDescriptionCount = 1;
+        vertex_input.pVertexBindingDescriptions = &binding;
+        vertex_input.vertexAttributeDescriptionCount = 5;
+        vertex_input.pVertexAttributeDescriptions = attributes;
+
+        VkPipelineInputAssemblyStateCreateInfo assembly{
+            VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+        assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+        VkPipelineViewportStateCreateInfo viewport{
+            VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+        viewport.viewportCount = 1;
+        viewport.scissorCount = 1;
+
+        VkPipelineRasterizationStateCreateInfo raster{
+            VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        raster.polygonMode = VK_POLYGON_MODE_FILL;
+        raster.cullMode = cull;
+        // The Vulkan Y-flip in the projection reverses winding, so glTF
+        // counter-clockwise front faces arrive clockwise in framebuffer space.
+        raster.frontFace = VK_FRONT_FACE_CLOCKWISE;
+        raster.lineWidth = 1.0f;
+
+        VkPipelineMultisampleStateCreateInfo multisample{
+            VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+        multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+        VkPipelineDepthStencilStateCreateInfo depth_state{
+            VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+        depth_state.depthTestEnable = VK_TRUE;
+        depth_state.depthWriteEnable = depth_write ? VK_TRUE : VK_FALSE;
+        depth_state.depthCompareOp = VK_COMPARE_OP_LESS;
+
+        VkPipelineColorBlendAttachmentState blend_attachment{};
+        blend_attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                          VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+        if (blend) {
+            blend_attachment.blendEnable = VK_TRUE;
+            blend_attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+            blend_attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+            blend_attachment.colorBlendOp = VK_BLEND_OP_ADD;
+            blend_attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+            blend_attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+            blend_attachment.alphaBlendOp = VK_BLEND_OP_ADD;
+        }
+        VkPipelineColorBlendStateCreateInfo blend_state{
+            VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+        blend_state.attachmentCount = 1;
+        blend_state.pAttachments = &blend_attachment;
+
+        const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        VkPipelineDynamicStateCreateInfo dynamic{
+            VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+        dynamic.dynamicStateCount = 2;
+        dynamic.pDynamicStates = dynamic_states;
+
+        VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+        info.stageCount = 2;
+        info.pStages = stages;
+        info.pVertexInputState = &vertex_input;
+        info.pInputAssemblyState = &assembly;
+        info.pViewportState = &viewport;
+        info.pRasterizationState = &raster;
+        info.pMultisampleState = &multisample;
+        info.pDepthStencilState = &depth_state;
+        info.pColorBlendState = &blend_state;
+        info.pDynamicState = &dynamic;
+        info.layout = layout;
+        info.renderPass = pass;
+        VkPipeline pipeline = VK_NULL_HANDLE;
+        check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline),
+              "could not create preview pipeline");
+        return pipeline;
+    }
+
+    void create_pipelines(const std::filesystem::path& shaders) {
         load_shader(shaders / "asset_preview.vert.spv", vert);
         load_shader(shaders / "asset_preview.frag.spv", frag);
+        VkDescriptorSetLayoutBinding bindings[2]{};
+        bindings[0].binding = 0;
+        bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        bindings[0].descriptorCount = 1;
+        bindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        bindings[1].binding = 1;
+        bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        bindings[1].descriptorCount = 1;
+        bindings[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        VkDescriptorSetLayoutCreateInfo set_info{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        set_info.bindingCount = 2;
+        set_info.pBindings = bindings;
+        check(vkCreateDescriptorSetLayout(device, &set_info, nullptr, &set_layout),
+              "could not create preview descriptor layout");
         VkPushConstantRange push{};
-        push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+        push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         push.offset = 0;
-        push.size = sizeof(PoseFrame);
+        push.size = sizeof(MaterialPush);
         VkPipelineLayoutCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        info.setLayoutCount = 1;
+        info.pSetLayouts = &set_layout;
         info.pushConstantRangeCount = 1;
         info.pPushConstantRanges = &push;
-        check(vkCreatePipelineLayout(device, &info, nullptr, &layout), "could not create preview pipeline layout");
-        pictor::GraphicsPipelineDesc desc;
-        desc.vert = vert;
-        desc.frag = frag;
-        desc.render_pass = pass;
-        desc.layout = layout;
-        desc.depth_test = true;
-        desc.vertex_layout.stride = sizeof(PreviewVertex);
-        desc.vertex_layout.attributes = {
-            {pictor::VertexSemantic::POSITION, pictor::VertexAttributeType::FLOAT3, offsetof(PreviewVertex, position)},
-            {pictor::VertexSemantic::COLOR0, pictor::VertexAttributeType::FLOAT3, offsetof(PreviewVertex, color)},
-        };
-        if (!pictor::build_graphics_pipeline(device, desc, pipeline)) throw std::runtime_error("could not create preview pipeline");
+        check(vkCreatePipelineLayout(device, &info, nullptr, &layout),
+              "could not create preview pipeline layout");
+        pipeline_opaque = make_pipeline(VK_CULL_MODE_BACK_BIT, false, true);
+        pipeline_double = make_pipeline(VK_CULL_MODE_NONE, false, true);
+        pipeline_outline = make_pipeline(VK_CULL_MODE_FRONT_BIT, false, true);
+        pipeline_blend = make_pipeline(VK_CULL_MODE_NONE, true, false);
     }
 };
 
@@ -251,8 +419,13 @@ struct PreviewRenderer::Impl {
     std::filesystem::path shaders;
     ScenePass scene;
     Buffer mesh;
+    Buffer frame_ubo;
+    Buffer staging;
     Buffer readback;
-    std::uint64_t mesh_revision = 0;
+    VkSampler sampler = VK_NULL_HANDLE;
+    VkDescriptorPool pool = VK_NULL_HANDLE;
+    std::vector<GpuTexture> textures; // index 0 = dummy, then scene textures
+    std::uint64_t scene_revision = 0;
     VkDeviceSize mesh_bytes = 0;
     VkDeviceSize readback_bytes = 0;
     uint32_t frame_index = UINT32_MAX;
@@ -260,16 +433,165 @@ struct PreviewRenderer::Impl {
 
     Impl(pictor::VulkanContext& context, std::filesystem::path shader_dir)
         : vk(context), shaders(std::move(shader_dir)), scene(context.device()),
-          mesh(context.device()), readback(context.device()) {}
+          mesh(context.device()), frame_ubo(context.device()),
+          staging(context.device()), readback(context.device()) {}
+    ~Impl() {
+        textures.clear();
+        if (pool) vkDestroyDescriptorPool(vk.device(), pool, nullptr);
+        if (sampler) vkDestroySampler(vk.device(), sampler, nullptr);
+    }
+
+    void ensure_sampler_and_pool() {
+        if (!sampler) {
+            VkSamplerCreateInfo info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+            info.magFilter = VK_FILTER_LINEAR;
+            info.minFilter = VK_FILTER_LINEAR;
+            info.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+            info.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+            info.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+            check(vkCreateSampler(vk.device(), &info, nullptr, &sampler),
+                  "could not create preview sampler");
+        }
+        if (!pool) {
+            VkDescriptorPoolSize sizes[2]{};
+            sizes[0] = {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 64};
+            sizes[1] = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 64};
+            VkDescriptorPoolCreateInfo info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+            info.maxSets = 64;
+            info.poolSizeCount = 2;
+            info.pPoolSizes = sizes;
+            check(vkCreateDescriptorPool(vk.device(), &info, nullptr, &pool),
+                  "could not create preview descriptor pool");
+        }
+        if (!frame_ubo.buffer)
+            frame_ubo.create(vk, sizeof(PreviewFrame), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+    }
+
+    // Upload one texture through a staging buffer. Runs outside a frame;
+    // the previous draw waited on its fence, so the queue is idle.
+    GpuTexture upload_texture(const PreviewTexture& source) {
+        GpuTexture texture(vk.device());
+        const uint32_t width = static_cast<uint32_t>(std::max(source.width, 1));
+        const uint32_t height = static_cast<uint32_t>(std::max(source.height, 1));
+        const VkDeviceSize bytes = VkDeviceSize(width) * height * 4;
+        staging.reset();
+        staging.create(vk, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        if (source.rgba.size() >= bytes)
+            std::memcpy(staging.mapped, source.rgba.data(), static_cast<std::size_t>(bytes));
+        else
+            std::memset(staging.mapped, 0xff, static_cast<std::size_t>(bytes));
+
+        VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        image.imageType = VK_IMAGE_TYPE_2D;
+        image.format = VK_FORMAT_R8G8B8A8_SRGB; // hardware sRGB decode on sample
+        image.extent = {width, height, 1};
+        image.mipLevels = image.arrayLayers = 1;
+        image.samples = VK_SAMPLE_COUNT_1_BIT;
+        image.tiling = VK_IMAGE_TILING_OPTIMAL;
+        image.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        check(vkCreateImage(vk.device(), &image, nullptr, &texture.image),
+              "could not create preview texture");
+        VkMemoryRequirements needed{};
+        vkGetImageMemoryRequirements(vk.device(), texture.image, &needed);
+        VkMemoryAllocateInfo memory{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        memory.allocationSize = needed.size;
+        memory.memoryTypeIndex = memory_type(vk, needed.memoryTypeBits,
+                                             VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        check(vkAllocateMemory(vk.device(), &memory, nullptr, &texture.memory),
+              "could not allocate preview texture");
+        check(vkBindImageMemory(vk.device(), texture.image, texture.memory, 0),
+              "could not bind preview texture");
+        VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        view.image = texture.image;
+        view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        view.format = image.format;
+        view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        check(vkCreateImageView(vk.device(), &view, nullptr, &texture.view),
+              "could not create preview texture view");
+
+        const auto cmd = vk.command_buffers().front();
+        check(vkResetCommandBuffer(cmd, 0), "could not reset preview upload commands");
+        VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        check(vkBeginCommandBuffer(cmd, &begin), "could not begin preview upload");
+        VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.image = texture.image;
+        barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+        VkBufferImageCopy region{};
+        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.imageExtent = {width, height, 1};
+        vkCmdCopyBufferToImage(cmd, staging.buffer, texture.image,
+                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr,
+                             1, &barrier);
+        check(vkEndCommandBuffer(cmd), "could not end preview upload");
+        VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        submit.commandBufferCount = 1;
+        submit.pCommandBuffers = &cmd;
+        check(vkQueueSubmit(vk.graphics_queue(), 1, &submit, VK_NULL_HANDLE),
+              "could not submit preview upload");
+        vk.device_wait_idle();
+
+        VkDescriptorSetAllocateInfo alloc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        alloc.descriptorPool = pool;
+        alloc.descriptorSetCount = 1;
+        alloc.pSetLayouts = &scene.set_layout;
+        check(vkAllocateDescriptorSets(vk.device(), &alloc, &texture.set),
+              "could not allocate preview descriptor set");
+        VkDescriptorBufferInfo buffer_info{frame_ubo.buffer, 0, sizeof(PreviewFrame)};
+        VkDescriptorImageInfo image_info{sampler, texture.view,
+                                         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkWriteDescriptorSet writes[2]{};
+        writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[0].dstSet = texture.set;
+        writes[0].dstBinding = 0;
+        writes[0].descriptorCount = 1;
+        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        writes[0].pBufferInfo = &buffer_info;
+        writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[1].dstSet = texture.set;
+        writes[1].dstBinding = 1;
+        writes[1].descriptorCount = 1;
+        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[1].pImageInfo = &image_info;
+        vkUpdateDescriptorSets(vk.device(), 2, writes, 0, nullptr);
+        return texture;
+    }
+
+    void rebuild_scene(const PreviewScene& model) {
+        const auto bytes = lorica::checked_multiply(model.vertices.size(), sizeof(PreviewVertex));
+        if (!bytes || !*bytes) throw std::runtime_error("invalid preview mesh size");
+        mesh.reset();
+        mesh.create(vk, *bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        std::memcpy(mesh.mapped, model.vertices.data(), *bytes);
+        mesh_bytes = *bytes;
+        textures.clear();
+        if (pool) vkResetDescriptorPool(vk.device(), pool, 0);
+        PreviewTexture dummy;
+        dummy.width = dummy.height = 1;
+        dummy.rgba = {255, 255, 255, 255};
+        textures.push_back(upload_texture(dummy));
+        for (const auto& texture : model.textures) textures.push_back(upload_texture(texture));
+    }
 };
 
 PreviewRenderer::PreviewRenderer(pictor::VulkanContext& vk, std::filesystem::path shaders)
     : impl_(std::make_unique<Impl>(vk, std::move(shaders))) {}
 PreviewRenderer::~PreviewRenderer() = default;
 
-std::string PreviewRenderer::draw(const std::vector<PreviewVertex>& vertices,
-                                  std::uint64_t mesh_revision, const PoseFrame& frame,
-                                  bool capture) {
+std::string PreviewRenderer::draw(const PreviewScene& model, std::uint64_t scene_revision,
+                                  const PreviewFrame& frame_in, bool capture) {
     auto& impl = *impl_;
     auto& vk = impl.vk;
     auto image = vk.acquire_frame();
@@ -281,24 +603,7 @@ std::string PreviewRenderer::draw(const std::vector<PreviewVertex>& vertices,
     if (!extent.width || !extent.height || extent.width > 4096 || extent.height > 4096) {
         throw std::runtime_error("Visus preview framebuffer exceeds size limit");
     }
-    const auto bytes = lorica::checked_multiply(vertices.size(), sizeof(PreviewVertex));
-    if (!bytes || !*bytes) throw std::runtime_error("invalid preview mesh size");
-    // The previous draw waited on its fence, so cached resources are idle.
-    if (impl.mesh_revision != mesh_revision || impl.mesh_bytes != *bytes) {
-        impl.mesh.reset();
-        impl.mesh.create(vk, *bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-        std::memcpy(impl.mesh.mapped, vertices.data(), *bytes);
-        impl.mesh_revision = mesh_revision;
-        impl.mesh_bytes = *bytes;
-    }
-    if (capture) {
-        const VkDeviceSize needed = VkDeviceSize(extent.width) * extent.height * 4;
-        if (impl.readback_bytes != needed) {
-            impl.readback.reset();
-            impl.readback.create(vk, needed, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
-            impl.readback_bytes = needed;
-        }
-    }
+    impl.ensure_sampler_and_pool();
     auto& scene = impl.scene;
     if (impl.frame_index != index || impl.frame_extent.width != extent.width ||
         impl.frame_extent.height != extent.height) {
@@ -308,13 +613,37 @@ std::string PreviewRenderer::draw(const std::vector<PreviewVertex>& vertices,
         impl.frame_index = index;
         impl.frame_extent = extent;
     }
-    if (!scene.pipeline) scene.create_pipeline(impl.shaders);
+    if (!scene.pipeline_opaque) scene.create_pipelines(impl.shaders);
+    // The previous draw waited on its fence, so cached resources are idle.
+    if (impl.scene_revision != scene_revision || impl.textures.empty()) {
+        impl.rebuild_scene(model);
+        impl.scene_revision = scene_revision;
+    }
+    if (capture) {
+        const VkDeviceSize needed = VkDeviceSize(extent.width) * extent.height * 4;
+        if (impl.readback_bytes != needed) {
+            impl.readback.reset();
+            impl.readback.create(vk, needed, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+            impl.readback_bytes = needed;
+        }
+    }
+    PreviewFrame frame = frame_in;
+    // Manual sRGB encode only when the swapchain will not do it for us.
+    const bool srgb_swapchain = format == VK_FORMAT_B8G8R8A8_SRGB ||
+                                format == VK_FORMAT_R8G8B8A8_SRGB;
+    frame.misc[3] = srgb_swapchain ? 0.0f : 1.0f;
+    frame.misc[0] = static_cast<float>(std::min(extent.width, extent.height));
+    std::memcpy(impl.frame_ubo.mapped, &frame, sizeof(frame));
+
     const auto cmd = vk.command_buffers().at(index);
     check(vkResetCommandBuffer(cmd, 0), "could not reset preview command buffer");
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     check(vkBeginCommandBuffer(cmd, &begin), "could not begin preview commands");
     VkClearValue clear[2]{};
-    clear[0].color = {{.025f, .032f, .046f, 1.f}};
+    // Reference viewer background is a light blue-grey gradient
+    // (#D5E2E9 -> #EFF6F9); a single clear colour at its midpoint stands in
+    // for it here (linear values for the sRGB swapchain).
+    clear[0].color = {{.72f, .80f, .86f, 1.f}};
     clear[1].depthStencil.depth = 1.f;
     VkRenderPassBeginInfo pass{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     pass.renderPass = scene.pass;
@@ -327,12 +656,47 @@ std::string PreviewRenderer::draw(const std::vector<PreviewVertex>& vertices,
     const VkViewport viewport{(extent.width - side) / 2, (extent.height - side) / 2, side, side, 0, 1};
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &pass.renderArea);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, scene.pipeline);
-    vkCmdPushConstants(cmd, scene.layout, VK_SHADER_STAGE_VERTEX_BIT, 0,
-                       sizeof(PoseFrame), &frame);
     VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &impl.mesh.buffer, &offset);
-    vkCmdDraw(cmd, static_cast<uint32_t>(vertices.size()), 1, 0, 0);
+
+    const auto draw_range = [&](const PreviewDraw& range, bool outline_pass) {
+        const auto& material = model.materials.at(static_cast<std::size_t>(range.material));
+        const std::size_t texture_index = material.texture >= 0
+            ? static_cast<std::size_t>(material.texture) + 1 : 0;
+        const auto set = impl.textures.at(std::min(texture_index, impl.textures.size() - 1)).set;
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, scene.layout, 0, 1,
+                                &set, 0, nullptr);
+        const auto push = material_push(material, outline_pass);
+        vkCmdPushConstants(cmd, scene.layout,
+                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                           sizeof(push), &push);
+        vkCmdDraw(cmd, range.count, 1, range.first, 0);
+    };
+
+    // Outline pass first (back faces pushed out; the main pass covers the
+    // interior), then opaque, then transparent.
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, scene.pipeline_outline);
+    for (const auto& range : model.draws) {
+        const auto& material = model.materials.at(static_cast<std::size_t>(range.material));
+        if (material.has_line && !material.transparent) draw_range(range, true);
+    }
+    VkPipeline bound = VK_NULL_HANDLE;
+    for (const auto& range : model.draws) {
+        const auto& material = model.materials.at(static_cast<std::size_t>(range.material));
+        if (material.transparent) continue;
+        const auto pipeline = material.double_sided ? scene.pipeline_double
+                                                    : scene.pipeline_opaque;
+        if (pipeline != bound) {
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            bound = pipeline;
+        }
+        draw_range(range, false);
+    }
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, scene.pipeline_blend);
+    for (const auto& range : model.draws) {
+        const auto& material = model.materials.at(static_cast<std::size_t>(range.material));
+        if (material.transparent) draw_range(range, false);
+    }
     vkCmdEndRenderPass(cmd);
     if (capture) copy_frame(cmd, vk.swapchain_images().at(index), impl.readback.buffer, extent);
     check(vkEndCommandBuffer(cmd), "could not end preview commands");
@@ -358,7 +722,6 @@ std::string PreviewRenderer::draw(const std::vector<PreviewVertex>& vertices,
         throw std::runtime_error("could not present Visus preview");
     }
     if (present.swapchain_recreated) {
-        // The cached framebuffer referenced the old swapchain image.
         scene.reset_frame();
         impl.frame_index = UINT32_MAX;
     }

@@ -359,6 +359,18 @@ Lorica を共有する。モデル表示窓は Tela ランチャーのある Vul
 `preset`・`azimuth`・`elevation`・`fov`・`amount` クエリでカメラを指定でき、指定時は
 変形込みで撮影する。指定なしの撮影は従来どおり中立（変形なし）で、サムネイルの比較可能性を保つ。
 
+描画はモデル側ビューア（バン子・翠姫の `banko.js`）のセルシェーディングを再現する。
+GLB は Pictor を介さず直接読む（`plugins/asset_import/glb_preview.{h,cpp}`）ことで、UV・
+頂点色（アルファは影の付きやすさ）・`_OUTLINE` 法線・マテリアル `extras`
+（`base`/`shade`/`line`/`lw`/`bias`/`rim`/`alpha`/`tex`/`flat`/`double`/`crystal`）・
+埋め込み PNG テクスチャ・スキニング（レストポーズで CPU 適用）を保持する。
+フラグメント（`asset_preview.frag`）は二値セル影（`smoothstep(.49,.51, …)`）と
+リムライト、FLAT、CRYSTAL（フレネル＋スペキュラ）を実装し、光方向はカメラ方位に
+連動して回る。輪郭線は `_OUTLINE` 法線方向へ画面上一定幅（実寸上限つき）で押し出す
+背面パスで描く。色は linear で計算し sRGB 出力、トーンマッピングなし。
+シャドウマップによる落影、接地影、結晶グローは未実装。GLB 以外（FBX/OBJ/glTF）は
+従来どおり Pictor 経由で、マテリアル色のみの簡易セル影になる。
+
 ### `web`
 - ブラウザで開く Studio (アセット・ライティング・調整値・ゲームの起動と遠隔プレイ)。Cloudflare Access で限定公開する。仕様は [web.md](web.md)
 

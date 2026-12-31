@@ -1,38 +1,64 @@
 #version 450
-// Visus model preview with camera-linked pose deformation.
+// Visus model preview: camera-linked pose deformation + cel shading inputs.
 //
-// Vertices arrive in normalized model space (XZ centred, feet y=0, head
-// y=1; see preview_mesh.cpp) with a flat lit colour. The CPU side of the
-// contract is pose_camera.h: it owns the camera (azimuth / elevation / FOV),
-// turns the camera direction into pose weights, smooths them, and passes
-// everything through push constants. pose_deform() below mirrors
-// pose_deform_cpu() exactly; keep the two in sync.
-//
-// The colour attribute is passed through untouched, so material colour and
-// the CPU flat lighting are unaffected by the deformation.
+// This mirrors the reference viewer shading (banko.js in the Banko/Suihime
+// model package): vertices arrive in normalized model space (XZ centred,
+// feet y=0, head y=1) with normal, vertex colour (alpha = how easily the
+// cel shadow takes), UV and the _OUTLINE normal. The pose deformation from
+// the pose camera is applied first (pose_deform mirrors pose_deform_cpu in
+// pose_camera.cpp; keep the two in sync), then the fragment shader does the
+// cel shadow / rim / crystal shading. The outline pass reuses this shader
+// with material.flags.x set: it pushes vertices along the outline normal by
+// a constant screen-space width and is drawn with front-face culling.
 layout(location = 0) in vec3 position;
-layout(location = 1) in vec3 color;
-layout(location = 0) out vec3 litColor;
+layout(location = 1) in vec3 normal;
+layout(location = 2) in vec4 color;
+layout(location = 3) in vec2 uv;
+layout(location = 4) in vec3 outlineNormal;
 
-layout(push_constant) uniform PoseFrame {
+layout(location = 0) out vec3 vNormal;
+layout(location = 1) out vec3 vViewDir;
+layout(location = 2) out vec4 vColor;
+layout(location = 3) out vec2 vUv;
+
+layout(set = 0, binding = 0) uniform Frame {
     mat4 mvp;
-    vec4 pose0; // amount, low, high, side
-    vec4 pose1; // front, twist_sign, min_y, max_y
-    vec4 pose2; // time_seconds, breath, 0, 0
+    vec4 pose0;  // amount, low, high, side
+    vec4 pose1;  // front, twist_sign, min_y, max_y
+    vec4 pose2;  // time_seconds, breath, 0, 0
+    vec4 light;  // xyz: light direction (normalized model space)
+    vec4 camera; // xyz: camera position (normalized model space)
+    vec4 misc;   // viewport height px, proj[1][1], model height m, sRGB flag
 } frame;
+
+layout(push_constant) uniform Material {
+    vec4 base;   // rgb linear, a: alpha
+    vec4 shade;  // rgb linear
+    vec4 line;   // rgb linear, a: line width scale (lw)
+    vec4 params; // bias, rim, outline pass flag, has texture flag
+    vec4 flags;  // flat, crystal, double sided, transparent
+} material;
 
 float band(float h, float centre, float width) {
     float d = (h - centre) / width;
     return exp(-d * d);
 }
 
-vec3 pose_deform(vec3 p) {
+// Twist angle at a given normalized height; shared by position and normal.
+float pose_twist(float h, float head) {
+    float amount = frame.pose0.x;
+    float side = frame.pose0.w;
+    float twist_sign = frame.pose1.y;
+    return amount * side * twist_sign
+         * (0.38 * smoothstep(0.45, 0.85, h) + 0.30 * head);
+}
+
+vec3 pose_deform(vec3 p, out float twist) {
     float amount = frame.pose0.x;
     float low = frame.pose0.y;
     float high = frame.pose0.z;
     float side = frame.pose0.w;
     float front = frame.pose1.x;
-    float twist_sign = frame.pose1.y;
     float min_y = frame.pose1.z;
     float height = max(frame.pose1.w - min_y, 0.0001);
     float h = clamp((p.y - min_y) / height, 0.0, 1.0);
@@ -41,6 +67,7 @@ vec3 pose_deform(vec3 p) {
     float chest = band(h, 0.72, 0.11);
     float shoulder = band(h, 0.80, 0.07);
     float head = smoothstep(0.82, 0.93, h);
+    twist = pose_twist(h, head);
 
     if (amount > 0.001) {
         // Vertical: low angle stretches, high angle compresses (head less),
@@ -69,8 +96,6 @@ vec3 pose_deform(vec3 p) {
         float silhouette = 1.0 + amount * side * 0.035 * (chest + hip);
         p.x *= silhouette;
         p.z *= silhouette;
-        float twist = amount * side * twist_sign
-                    * (0.38 * smoothstep(0.45, 0.85, h) + 0.30 * head);
         float c = cos(twist), s = sin(twist);
         p.xz = mat2(c, -s, s, c) * p.xz;
     }
@@ -86,7 +111,36 @@ vec3 pose_deform(vec3 p) {
     return p;
 }
 
+vec3 rotate_y(vec3 v, float angle) {
+    float c = cos(angle), s = sin(angle);
+    v.xz = mat2(c, -s, s, c) * v.xz;
+    return v;
+}
+
 void main() {
-    gl_Position = frame.mvp * vec4(pose_deform(position), 1.0);
-    litColor = color;
+    float twist;
+    vec3 p = pose_deform(position, twist);
+    vNormal = normalize(rotate_y(normal, twist));
+    vColor = color;
+    vUv = uv;
+
+    if (material.params.z > 0.5) {
+        // Outline pass (banko.js OV): constant screen-space width, capped
+        // at a real-world size so distant shots thin out. uW in the
+        // reference is 1.75px at a 900px-tall viewport, scaled by lw; the
+        // cap is 0.0022m * lw. Positions here are normalized by model
+        // height, so both terms divide by it.
+        vec4 clip = frame.mvp * vec4(p, 1.0);
+        float px = clip.w * 2.0 / (frame.misc.y * frame.misc.x); // model units per px (normalized)
+        float k = max(1.0, frame.misc.x / 900.0);
+        float w = min(1.75 * k * material.line.a * px,
+                      0.0022 * material.line.a / frame.misc.z);
+        vec3 n = normalize(rotate_y(outlineNormal, twist));
+        p += n * w;
+        // Reference pushes the outline slightly away from the camera.
+        p -= normalize(frame.camera.xyz - p) * w * 0.12;
+    }
+
+    vViewDir = frame.camera.xyz - p;
+    gl_Position = frame.mvp * vec4(p, 1.0);
 }

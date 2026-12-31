@@ -1992,6 +1992,7 @@ if(ERGO_BUILD_STUDIO)
         tools/studio/plugins/lookdev/lookdev_post.cpp
         tools/studio/plugins/lookdev/lookdev_store.cpp
         tools/studio/plugins/asset_import/pose_camera.cpp
+        tools/studio/plugins/asset_import/glb_preview.cpp
         tools/studio/plugins/variable/variable_plugin.cpp
         tools/studio/plugins/variable/variable_registry.cpp
         tools/studio/plugins/visus/visus_plugin.cpp
@@ -2114,6 +2115,7 @@ if(ERGO_BUILD_STUDIO)
             tests/studio/test_studio_ui_layout.cpp
             tests/studio/test_studio_render_pipeline.cpp
             tests/studio/test_studio_pose_camera.cpp
+            tests/studio/test_studio_glb_preview.cpp
             tests/studio/test_studio_vfx_suggest.cpp
             tests/studio/test_studio_vfx_breed.cpp
             tests/studio/test_studio_studio_domain.cpp

@@ -196,4 +196,41 @@ PoseFrame make_pose_frame(const PoseCameraState& state, float radius, float aspe
     return frame;
 }
 
+std::array<float, 3> preview_light_direction(float azimuth_deg) {
+    // banko.js render(): LIGHT = (.40, .62, .95) normalized, rotated around
+    // Y by atan2(dir.x, dir.z) + pi where dir is the camera forward. For a
+    // camera at azimuth `az` that angle reduces to `az`, so the light stays
+    // fixed relative to the viewer (up and to the right of the shot).
+    const Vec3 base = normalize(Vec3{0.40f, 0.62f, 0.95f});
+    const float az = rad(azimuth_deg);
+    const float c = std::cos(az), s = std::sin(az);
+    return {base.x * c + base.z * s, base.y, -base.x * s + base.z * c};
+}
+
+PreviewFrame make_preview_frame(const PoseCameraState& state, float radius, float aspect,
+                               float time_seconds, bool neutral, float viewport_height_px,
+                               float model_height) {
+    const PoseFrame pose = make_pose_frame(state, radius, aspect, time_seconds, neutral);
+    PreviewFrame frame;
+    frame.mvp = pose.mvp;
+    frame.pose0 = pose.pose0;
+    frame.pose1 = pose.pose1;
+    frame.pose2 = pose.pose2;
+    const auto light = preview_light_direction(state.azimuth_deg);
+    frame.light = {light[0], light[1], light[2], 0.0f};
+    // Camera position, same placement as make_pose_frame.
+    radius = std::max(radius, 0.05f);
+    const float fov = rad(std::clamp(state.fov_deg, 5.0f, 120.0f));
+    const float distance = radius / std::sin(fov / 2.0f) * 1.02f
+                         * std::clamp(state.distance_scale, 0.2f, 5.0f);
+    const float az = rad(state.azimuth_deg);
+    const float el = rad(std::clamp(state.elevation_deg, -80.0f, 80.0f));
+    frame.camera = {std::sin(az) * std::cos(el) * distance,
+                    std::max(state.target_y + std::sin(el) * distance, 0.02f),
+                    std::cos(az) * std::cos(el) * distance, 0.0f};
+    frame.misc = {std::max(viewport_height_px, 1.0f), 1.0f / std::tan(fov / 2.0f),
+                  std::max(model_height, 0.01f), 0.0f};
+    return frame;
+}
+
 } // namespace ergo::studio::plugins::asset_import
