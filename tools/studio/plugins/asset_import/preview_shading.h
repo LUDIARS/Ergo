@@ -345,11 +345,16 @@ inline std::array<float, 3> skin_sss_term(const std::array<float, 3>& base,
                      * (1.0f + 0.55f * oil * std::pow(1.0f - ndv, 2.0f))
                      * gate;
     const float film = std::pow(ndh, 9.0f) * 0.055f * oil * gate;
+    // Soft-cap the specular peak: head-on / side light otherwise
+    // blows the oily zones to white over the already-bright cel skin
+    // (lighting-variant capture check). Default light is below the
+    // knee and barely changes.
+    const float spec_total = 0.18f * std::tanh((spec + film) / 0.18f);
     std::array<float, 3> add;
     const float spec_col[3] = {1.0f, 0.92f, 0.88f};
     for (int i = 0; i < 3; ++i)
         add[i] = scatter[i] * (band * 0.16f + trans * 0.38f)
-               + spec_col[i] * (spec + film);
+               + spec_col[i] * spec_total;
     return add;
 }
 

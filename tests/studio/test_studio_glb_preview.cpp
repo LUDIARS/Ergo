@@ -652,6 +652,9 @@ TEST(PreviewShading, SkinSssAndProcedural) {
                                     0.3f, 1.0f);
     EXPECT_GT(oily[0] - matte[0], 0.05f);
     EXPECT_GT(oily[2] - matte[2], 0.04f);
+    // Specular peak is soft-capped so head-on light cannot blow the
+    // oily zones to white (scatter band is ~0 head-on).
+    EXPECT_LT(oily[0], 0.20f);
 }
 
 TEST(PreviewShading, FlatAndTexel) {

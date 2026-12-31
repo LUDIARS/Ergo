@@ -511,8 +511,11 @@ vec3 skin_sss_term(vec3 base, vec3 N, vec3 V, vec3 L, float roughness,
                * (1.15 - 0.75 * roughness)
                * (1.0 + 0.55 * oil * pow(1.0 - ndv, 2.0)) * gate;
     float film = pow(ndh, 9.0) * 0.055 * oil * gate;
+    // Soft-cap the specular peak (preview_shading.h mirror): head-on
+    // / side light otherwise blows the oily zones to white.
+    float spec_total = 0.18 * tanh((spec + film) / 0.18);
     return scatter * (band * 0.16 + trans * 0.38)
-         + vec3(1.0, 0.92, 0.88) * (spec + film);
+         + vec3(1.0, 0.92, 0.88) * spec_total;
 }
 
 void main() {
