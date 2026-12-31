@@ -154,9 +154,12 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
 
     // Eyes: almond opening with sharp upturned outer corner, thick
     // dark upper lash with a tapered wing flick, large iris clipped by
-    // the upper lid, small pupil/highlights, thin faint lower lid,
-    // faint crease (reference eye shape; colours stay the model's).
-    vec3 sclera = vec3(1.0, 0.956, 0.9387);
+    // the upper lid (deep dark top, saturated mid, bright glowing
+    // lower band, dark limbal rim), small dark pupil, strong inner
+    // mid-height highlight plus a small lower one, eyelid shadow over
+    // sclera and iris tops, thin faint lower lid, faint crease
+    // (reference eye shape and touch; hue stays the model's).
+    vec3 sclera = vec3(0.965, 0.925, 0.905);
     for (int i = 0; i < 2; i++) {
         vec4 e = eye_geom(i);
         float alpha = fade * (i == 0 ? frame.face2.x : frame.face2.y);
@@ -173,7 +176,7 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
                      * (1.0 - smoothstep(0.55, 0.95, abs(q.x) / e.z));
         col = mix(col, mix(frame.face_col2.rgb, skin, 0.55),
                   crease * 0.38 * alpha);
-        float lid_shade = 1.0 - 0.25 * (1.0 - smoothstep(e.y - e.w, e.y, uv.y));
+        float lid_shade = 1.0 - 0.38 * (1.0 - smoothstep(e.y - e.w, e.y + e.w * 0.15, uv.y));
         col = mix(col, sclera * lid_shade, inside * alpha);
         float width = i == 0 ? frame.face1.x : frame.face1.y;
         vec2 ic = vec2(e.x + frame.face0.w, e.y + 0.006);
@@ -181,19 +184,29 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
         float d_iris = sd_ellipse(uv - ic, ir);
         float iris_alpha = inside * (1.0 - smoothstep(-AA, AA, d_iris)) * alpha;
         if (iris_alpha > 0.0) {
+            // Reference touch: deep dark top under the lid shadow,
+            // saturated mid, bright glowing lower band, dark limbal rim.
             float t = clamp((uv.y - (ic.y - ir.y)) / (2.0 * ir.y), 0.0, 1.0);
-            vec3 iris = mix(frame.face_col0.rgb, frame.face_col1.rgb, pow(t, 1.2));
-            float rim = 0.45 + 0.55 * (1.0 - smoothstep(-0.010, 0.0, d_iris));
-            col = mix(col, iris * rim, iris_alpha);
-            float d_pupil = sd_ellipse(uv - ic, vec2(ir.x * 0.30, ir.y * 0.34));
-            col = mix(col, frame.face_col0.rgb * 0.30,
+            vec3 iris = mix(frame.face_col0.rgb, frame.face_col1.rgb,
+                            smoothstep(0.12, 0.72, t));
+            float glow = smoothstep(0.58, 0.88, t)
+                       * (1.0 - 0.35 * smoothstep(0.92, 1.0, t));
+            vec3 glow_col = min(frame.face_col1.rgb * vec3(1.35, 2.2, 1.9)
+                                    + vec3(0.28, 0.16, 0.20),
+                                vec3(1.0));
+            iris = mix(iris, glow_col, glow * 0.75);
+            float lid = 1.0 - 0.42 * (1.0 - smoothstep(0.04, 0.42, t));
+            float rim = 0.30 + 0.70 * (1.0 - smoothstep(-0.012, 0.0, d_iris));
+            col = mix(col, iris * lid * rim, iris_alpha);
+            float d_pupil = sd_ellipse(uv - ic, vec2(ir.x * 0.26, ir.y * 0.30));
+            col = mix(col, frame.face_col0.rgb * 0.18,
                       iris_alpha * (1.0 - smoothstep(-AA, AA, d_pupil)));
-            float d_h1 = length(uv - (ic + vec2(-side * 0.013, -0.022))) - 0.0075;
+            float d_h1 = length(uv - (ic + vec2(-side * 0.016, -0.004))) - 0.011;
             col = mix(col, vec3(1.0),
-                      iris_alpha * 0.95 * (1.0 - smoothstep(-AA, AA, d_h1)));
-            float d_h2 = length(uv - (ic + vec2(side * 0.014, 0.014))) - 0.0038;
+                      iris_alpha * (1.0 - smoothstep(-AA, AA, d_h1)));
+            float d_h2 = length(uv - (ic + vec2(side * 0.016, 0.020))) - 0.0045;
             col = mix(col, vec3(1.0),
-                      iris_alpha * 0.75 * (1.0 - smoothstep(-AA, AA, d_h2)));
+                      iris_alpha * 0.85 * (1.0 - smoothstep(-AA, AA, d_h2)));
         }
         float lower = (1.0 - smoothstep(-0.0008, 0.0008, d_open))
                     * smoothstep(-0.004, -0.0015, d_open)

@@ -144,6 +144,39 @@ TEST(FaceFeature, ShadeMaskAndLayers) {
               painted);
 }
 
+TEST(FaceFeature, EyeTouchGradientAndSpacing) {
+    // Banko eyes sit closer together than painted (0.177 -> 0.171) and
+    // the iris touch is the reference gradient in Banko red: deep dark
+    // top, bright glowing lower band, strong inner highlight.
+    const auto& p = face_feature_params(FaceFeaturePreset::Banko);
+    EXPECT_FLOAT_EQ(p.eye_offset_u, 0.171f);
+    const std::array<float, 3> skin{p.skin[0], p.skin[1], p.skin[2]};
+    const auto c = face_correction(0.0f);
+    const float eye_u = 0.5f + p.eye_offset_u;  // u>0.5 eye
+    const float icy = p.eye_center_v + 0.006f;
+    const float iry = p.iris_radius_u * 1.19f;
+    const auto upper = face_feature_shade(eye_u + 0.020f, icy - iry * 0.55f,
+                                          skin, skin, p, c);
+    const auto lower = face_feature_shade(eye_u + 0.020f, icy + iry * 0.72f,
+                                          skin, skin, p, c);
+    EXPECT_LT(upper[0], 0.15f);          // deep dark top
+    EXPECT_GT(lower[0], upper[0] + 0.4f);  // glowing lower band
+    EXPECT_GT(lower[0], lower[1] + 0.3f);  // still red, not blue
+    // Main highlight: inner side, mid height, near-white.
+    const auto hl = face_feature_shade(eye_u - 0.016f, icy - 0.004f,
+                                       skin, skin, p, c);
+    EXPECT_GT(hl[0], 0.95f);
+    EXPECT_GT(hl[1], 0.95f);
+    // Sclera top is under the eyelid shadow, darker than the bottom.
+    const auto sclera_top = face_feature_shade(eye_u - 0.060f,
+                                               p.eye_center_v - 0.010f,
+                                               skin, skin, p, c);
+    const auto sclera_bot = face_feature_shade(eye_u - 0.060f,
+                                               p.eye_center_v + p.eye_half_h * 0.4f,
+                                               skin, skin, p, c);
+    EXPECT_LT(sclera_top[0], sclera_bot[0]);
+}
+
 TEST(FaceFeature, ShadeParallaxSlidesIrisTowardCamera) {
     const auto& p = face_feature_params(FaceFeaturePreset::Banko);
     const std::array<float, 3> skin{p.skin[0], p.skin[1], p.skin[2]};
@@ -232,10 +265,11 @@ TEST(FaceFeature, FrameCarriesCorrection) {
 }
 
 TEST(FaceFeature, GlassesCheatSectorValues) {
-    // Front is identity: glasses sit where the model put them.
+    // Front: no rotation/push, but the frame is narrowed by the base
+    // scale so the lens centres stay on the closer-together SDF eyes.
     const auto front = face_correction(0.0f);
     EXPECT_FLOAT_EQ(front.glasses_rot_deg, 0.0f);
-    EXPECT_FLOAT_EQ(front.glasses_scale_x, 1.0f);
+    EXPECT_FLOAT_EQ(front.glasses_scale_x, kGlassesBaseScaleX);
     EXPECT_FLOAT_EQ(front.glasses_shift_x, 0.0f);
     EXPECT_FLOAT_EQ(front.glasses_push_z, 0.0f);
     // Measured keys: rotation grows with yaw to 50, then returns to
@@ -247,10 +281,11 @@ TEST(FaceFeature, GlassesCheatSectorValues) {
     EXPECT_FLOAT_EQ(face_correction(60.0f).glasses_rot_deg, 0.0f);
     EXPECT_FLOAT_EQ(face_correction(70.0f).glasses_rot_deg, 0.0f);
     EXPECT_FLOAT_EQ(face_correction(80.0f).glasses_rot_deg, 0.0f);
-    EXPECT_FLOAT_EQ(face_correction(60.0f).glasses_scale_x, 1.0f);
-    EXPECT_FLOAT_EQ(face_correction(80.0f).glasses_scale_x, 1.0f);
+    EXPECT_FLOAT_EQ(face_correction(60.0f).glasses_scale_x, kGlassesBaseScaleX);
+    EXPECT_FLOAT_EQ(face_correction(80.0f).glasses_scale_x, kGlassesBaseScaleX);
     EXPECT_NEAR(face_correction(45.0f).glasses_rot_deg, 11.0f, 1e-6f);
-    EXPECT_NEAR(face_correction(50.0f).glasses_scale_x, 0.91f, 1e-6f);
+    EXPECT_NEAR(face_correction(50.0f).glasses_scale_x,
+                0.91f * kGlassesBaseScaleX, 1e-6f);
     EXPECT_GT(face_correction(50.0f).glasses_push_z, 0.0f);
     EXPECT_FLOAT_EQ(face_correction(60.0f).glasses_push_z, 0.0f);
     EXPECT_FLOAT_EQ(face_correction(80.0f).glasses_push_z, 0.0f);
@@ -278,9 +313,12 @@ TEST(FaceFeature, GlassesTransformMovesFrameToCameraSide) {
     EXPECT_GT(far_lens[2], near_lens[2]);  // far lens comes forward
     const auto temple = glasses_transform({0.057f, 0.89f, -0.016f}, pivot, c);
     EXPECT_LT(std::abs(temple[2] - (-0.016f)), 0.020f);
-    // Identity at yaw 0, exact.
+    // Yaw 0: only the base narrowing acts (x pulled toward the pivot
+    // by kGlassesBaseScaleX, z untouched).
     const std::array<float, 3> p{0.03f, 0.89f, 0.066f};
-    EXPECT_EQ(glasses_transform(p, pivot, face_correction(0.0f)), p);
+    const auto front_p = glasses_transform(p, pivot, face_correction(0.0f));
+    EXPECT_NEAR(front_p[0], 0.03f * kGlassesBaseScaleX, 1e-6f);
+    EXPECT_FLOAT_EQ(front_p[2], p[2]);
     // Direction rotation preserves length and turns toward +X.
     const auto dir = glasses_rotate_direction({0.0f, 0.0f, 1.0f}, c);
     EXPECT_GT(dir[0], 0.0f);
@@ -309,7 +347,7 @@ TEST(FaceFeature, GlassesFrameEnabledOnlyWithFace) {
                                FaceFeaturePreset::Banko, pivot, true);
     EXPECT_FLOAT_EQ(frame.glasses1[3], 1.0f);
     EXPECT_NEAR(frame.glasses0[0], 12.0f, 1e-4f);
-    EXPECT_NEAR(frame.glasses0[1], 0.91f, 1e-6f);
+    EXPECT_NEAR(frame.glasses0[1], 0.91f * kGlassesBaseScaleX, 1e-6f);
     EXPECT_FLOAT_EQ(frame.glasses1[1], 0.89f);
     // Toggle off, or no glasses materials: disabled.
     state.glasses_correction = false;

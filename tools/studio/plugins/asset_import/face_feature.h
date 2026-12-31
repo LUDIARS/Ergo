@@ -44,7 +44,10 @@ namespace ergo::studio::plugins::asset_import {
 // UV convention (measured on banko_v5.glb face texture, 2048x2048,
 // cylindrical unwrap): u = 0.5 is the face centre line, v grows downward
 // (glTF). Feature boxes: eyes u 0.239-0.407 / 0.593-0.761, v 0.580-0.694
-// (centres u = 0.5 -/+ 0.177, v = 0.637); nose u 0.496-0.506,
+// (painted centres u = 0.5 -/+ 0.177, v = 0.637; the Banko preset
+// draws the SDF eyes slightly closer together, offset 0.171, and the
+// glasses frame is narrowed by kGlassesBaseScaleX to stay centred on
+// them); nose u 0.496-0.506,
 // v 0.740-0.764 (centre v = 0.752); mouth u 0.451-0.548, v 0.841-0.858
 // (centre v = 0.850). Presets carry the measured layout; the generic
 // preset is the same layout with neutral colours, for models whose face
@@ -114,6 +117,15 @@ struct FaceFeatureParams {
 };
 
 const FaceFeatureParams& face_feature_params(FaceFeaturePreset preset);
+
+// Base glasses-frame width scale, applied at every yaw while the SDF
+// face is on (on top of the sector table's glasses_scale_x). The SDF
+// eyes sit closer together than the painted ones (Banko eye offset
+// 0.177 -> 0.171 u, ~1.6mm per eye); narrowing the frame by this
+// factor moves each lens centre inward by the same amount, so the
+// front lens/eye offset does not grow. Fades out with the feature
+// set toward the back of the head.
+inline constexpr float kGlassesBaseScaleX = 0.972f;
 
 // One side of the sector table (see the symmetry assumption above). Shifts
 // are UV magnitudes toward the camera side; face_correction() signs them.

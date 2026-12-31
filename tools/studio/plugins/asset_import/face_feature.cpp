@@ -111,11 +111,17 @@ const FaceFeatureParams& face_feature_params(FaceFeaturePreset preset) {
     static const FaceFeatureParams generic{};
     static const FaceFeatureParams banko = [] {
         FaceFeatureParams p;
+        p.eye_offset_u = 0.171f;  // eyes drawn a touch closer together
+                                  // than painted (0.177); glasses frame
+                                  // narrows by kGlassesBaseScaleX to match
         p.eye_half_h = 0.053f;    // almond opening, less tall than round
         p.iris_radius_u = 0.047f; // large iris, little sclera (reference)
         p.skin[0] = 0.9823f; p.skin[1] = 0.8228f; p.skin[2] = 0.7231f;   // #FDEADD
-        p.iris_top[0] = 0.0999f; p.iris_top[1] = 0.0110f; p.iris_top[2] = 0.0409f;  // #591B39
-        p.iris_bottom[0] = 0.5457f; p.iris_bottom[1] = 0.1878f; p.iris_bottom[2] = 0.2270f;  // #C37883
+        // Iris touch follows the reference eye (deep dark top, saturated
+        // mid, bright glowing lower band -- see face_feature_shade);
+        // hue stays Banko's red.
+        p.iris_top[0] = 0.0395f; p.iris_top[1] = 0.0027f; p.iris_top[2] = 0.0116f;  // #38091C
+        p.iris_bottom[0] = 0.6939f; p.iris_bottom[1] = 0.0194f; p.iris_bottom[2] = 0.0685f;  // #D9264A
         p.lash[0] = 0.1022f; p.lash[1] = 0.0232f; p.lash[2] = 0.0482f;   // #5A2A3E
         p.mouth[0] = 0.3916f; p.mouth[1] = 0.1022f; p.mouth[2] = 0.0844f;
         p.nose[0] = 0.6654f; p.nose[1] = 0.2705f; p.nose[2] = 0.2384f;   // #D58E86
@@ -223,7 +229,9 @@ FaceCorrection face_correction(float yaw_deg) {
     // push are magnitudes. All of it fades with the feature set so the
     // back of the head keeps the modelled glasses position.
     out.glasses_rot_deg = sign * lerp(a.glasses_rot_deg, b.glasses_rot_deg) * out.fade;
-    out.glasses_scale_x = 1.0f + (lerp(a.glasses_scale_x, b.glasses_scale_x) - 1.0f) * out.fade;
+    out.glasses_scale_x = 1.0f + (lerp(a.glasses_scale_x, b.glasses_scale_x)
+                                      * kGlassesBaseScaleX - 1.0f)
+                                     * out.fade;
     out.glasses_shift_x = 0.0f;  // rotation about the ear pivot carries
                                  // the frame sideways; no extra shift
     out.glasses_push_z = lerp(a.glasses_push, b.glasses_push) * out.fade;
@@ -348,12 +356,16 @@ std::array<float, 3> face_feature_shade(float u, float v,
     std::array<float, 3> col = mix3(texel, skin, mask * fade);
 
     // --- eyes -------------------------------------------------------------
-    // Shape follows the reference eye (user-supplied): almond opening
-    // with a sharp upturned outer corner, thick dark upper lash tapering
-    // toward the inner corner and flicking out at the outer corner,
-    // large iris clipped by the upper lid, small pupil, small upper
-    // highlight, thin faint lower lid. Colours stay the model's.
-    const float sclera[3] = {1.0f, 0.956f, 0.9387f};  // #FFFAF8
+    // Shape and touch follow the reference eye (user-supplied): almond
+    // opening with a sharp upturned outer corner, thick dark upper lash
+    // tapering toward the inner corner and flicking out at the outer
+    // corner, large iris clipped by the upper lid with a deep dark top,
+    // saturated mid and a bright glowing lower band inside a dark limbal
+    // rim, small dark pupil, a strong white highlight toward the inner
+    // side at mid height plus a small lower one, eyelid shadow over the
+    // top of sclera and iris, thin faint lower lid. Hue stays the
+    // model's (Banko red, not the reference blue).
+    const float sclera[3] = {0.965f, 0.925f, 0.905f};  // not pure white
     for (int i = 0; i < 2; ++i) {
         const EyeGeom& e = eyes[i];
         const float alpha = fade * c.eye_alpha[i];
@@ -378,8 +390,9 @@ std::array<float, 3> face_feature_shade(float u, float v,
                 p.lash[2] + (skin[2] - p.lash[2]) * 0.55f};
             col = over(col, crease_col, crease * 0.38f * alpha);
         }
-        // Sclera, shaded toward the upper lid.
-        const float lid_shade = 1.0f - 0.25f * smoothstep(e.cy, e.cy - e.ry, v);
+        // Sclera, with the eyelid shadow falling over its top.
+        const float lid_shade = 1.0f - 0.38f * smoothstep(e.cy + e.ry * 0.15f,
+                                                          e.cy - e.ry, v);
         const float sclera_shaded[3] = {sclera[0] * lid_shade, sclera[1] * lid_shade,
                                         sclera[2] * lid_shade};
         col = over(col, sclera_shaded, inside * alpha);
@@ -393,28 +406,46 @@ std::array<float, 3> face_feature_shade(float u, float v,
         const float d_iris = sd_ellipse(u - icx, v - icy, irx, iry);
         const float iris_alpha = inside * smoothstep(kAa, -kAa, d_iris) * alpha;
         if (iris_alpha > 0.0f) {
+            // Vertical gradient, reference touch: deep dark at the top
+            // (under the lid shadow), opening into the saturated bottom
+            // colour through the middle, then a bright glowing band
+            // low in the iris that eases off at the very bottom edge.
             const float t = clamp01((v - (icy - iry)) / (2.0f * iry));
             std::array<float, 3> iris = mix3(
                 {p.iris_top[0], p.iris_top[1], p.iris_top[2]},
                 {p.iris_bottom[0], p.iris_bottom[1], p.iris_bottom[2]},
-                std::pow(t, 1.2f));
-            const float rim = 0.45f + 0.55f * smoothstep(0.0f, -0.010f, d_iris);
-            const float iris_col[3] = {iris[0] * rim, iris[1] * rim, iris[2] * rim};
+                smoothstep(0.12f, 0.72f, t));
+            const float glow = smoothstep(0.58f, 0.88f, t)
+                             * (1.0f - 0.35f * smoothstep(0.92f, 1.0f, t));
+            const float glow_col[3] = {
+                std::min(p.iris_bottom[0] * 1.35f + 0.28f, 1.0f),
+                std::min(p.iris_bottom[1] * 2.2f + 0.16f, 1.0f),
+                std::min(p.iris_bottom[2] * 1.9f + 0.20f, 1.0f)};
+            iris = mix3(iris, {glow_col[0], glow_col[1], glow_col[2]},
+                        glow * 0.75f);
+            // Eyelid shadow over the top of the iris, and a dark limbal
+            // rim around the whole iris edge.
+            const float lid = 1.0f - 0.42f * smoothstep(0.42f, 0.04f, t);
+            const float rim = 0.30f + 0.70f * smoothstep(0.0f, -0.012f, d_iris);
+            const float iris_col[3] = {iris[0] * lid * rim, iris[1] * lid * rim,
+                                       iris[2] * lid * rim};
             col = over(col, iris_col, iris_alpha);
-            // Pupil: small.
-            const float d_pupil = sd_ellipse(u - icx, v - icy, irx * 0.30f, iry * 0.34f);
-            const float pupil[3] = {p.iris_top[0] * 0.30f, p.iris_top[1] * 0.30f,
-                                    p.iris_top[2] * 0.30f};
+            // Pupil: small and near-black.
+            const float d_pupil = sd_ellipse(u - icx, v - icy, irx * 0.26f, iry * 0.30f);
+            const float pupil[3] = {p.iris_top[0] * 0.18f, p.iris_top[1] * 0.18f,
+                                    p.iris_top[2] * 0.18f};
             col = over(col, pupil,
                        iris_alpha * smoothstep(kAa, -kAa, d_pupil));
-            // Highlights: small, upper-inner; tiny lower-outer.
+            // Highlights: strong white main light toward the inner side
+            // at mid height, small auxiliary low on the outer side
+            // (reference placement).
             const float white[3] = {1.0f, 1.0f, 1.0f};
-            const float d_h1 = std::hypot(u - (icx - side * 0.013f),
-                                          v - (icy - 0.022f)) - 0.0075f;
-            col = over(col, white, iris_alpha * 0.95f * smoothstep(kAa, -kAa, d_h1));
-            const float d_h2 = std::hypot(u - (icx + side * 0.014f),
-                                          v - (icy + 0.014f)) - 0.0038f;
-            col = over(col, white, iris_alpha * 0.75f * smoothstep(kAa, -kAa, d_h2));
+            const float d_h1 = std::hypot(u - (icx - side * 0.016f),
+                                          v - (icy - 0.004f)) - 0.011f;
+            col = over(col, white, iris_alpha * smoothstep(kAa, -kAa, d_h1));
+            const float d_h2 = std::hypot(u - (icx + side * 0.016f),
+                                          v - (icy + 0.020f)) - 0.0045f;
+            col = over(col, white, iris_alpha * 0.85f * smoothstep(kAa, -kAa, d_h2));
         }
         // Lower lid line: thin and faint.
         const float lower = smoothstep(0.0008f, -0.0008f, d_open)
