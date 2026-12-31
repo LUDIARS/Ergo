@@ -120,11 +120,18 @@ struct FaceFeatureParams {
     // the tips is kept by the drop). Defaults are the shared look;
     // only the Banko preset overrides them (thicker, straighter
     // eyeliner fitted to Banko, user judgement 2026-12-31; Suihime
-    // keeps the defaults unchanged).
+    // keeps the defaults unchanged). eye_tilt is the tsurime shear
+    // (v per eye half width, outer corner up); wing_reach /
+    // wing_lift place the lash-wing tip (x in eye half widths,
+    // extra rise in eye half heights) so a preset can sharpen the
+    // outer corner into a fox-eye flick.
     float eye_top_power = 2.0f;
     float lash_scale = 1.0f;
     float lash_root_alpha = 0.97f;
     float lash_tip_drop = 0.37f;
+    float eye_tilt = 0.013f;
+    float wing_reach = 1.02f;
+    float wing_lift = 0.18f;
     float nose_v = 0.752f;         // nose point/line centre (measured box)
     float mouth_center_v = 0.850f;
     float mouth_half_w = 0.048f;

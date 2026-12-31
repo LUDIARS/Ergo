@@ -45,6 +45,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 glasses0; // rot deg, scale x, shift x, push z (face_feature.h)
     vec4 glasses1; // pivot xyz, enabled flag
     vec4 face_eye; // eye top power, lash scale, lash root alpha, tip drop
+    vec4 face_eye2; // eye tilt, wing reach, wing lift, reserved
 } frame;
 
 layout(push_constant) uniform Material {
@@ -129,9 +130,8 @@ float sd_ellipse(vec2 p, vec2 r) {
 }
 
 // Upturned (tsurime) opening shear, mirrors face_feature.cpp.
-const float EYE_TILT = 0.013;
 float eye_tilt_offset(float qx, float rx, float side) {
-    return EYE_TILT * clamp(side * qx / rx, -1.3, 1.3);
+    return frame.face_eye2.x * clamp(side * qx / rx, -1.3, 1.3);
 }
 float sd_eye_opening(vec2 q, vec2 r, float side) {
     float y = q.y + eye_tilt_offset(q.x, r.x, side);

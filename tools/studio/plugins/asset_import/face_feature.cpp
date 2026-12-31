@@ -124,17 +124,23 @@ const FaceFeatureParams& face_feature_params(FaceFeaturePreset preset) {
         p.mouth_center_v = 0.838f; // ~3.1mm higher; span now 0.197 v
         p.compact_amount = 0.055f; // chin lift ~5mm (see header)
         p.glasses_shift_y = -0.0007f;  // frame follows the lower eye line
-        p.eye_half_w = 0.075f;    // narrower than painted box (Mj Banko)
-        p.eye_half_h = 0.055f;    // round, tall opening (Mj distributed Banko)
-        p.iris_radius_u = 0.042f; // iris ~half the opening width, sclera
+        p.eye_half_w = 0.079f;    // long, narrow opening (fox eye)
+        p.eye_half_h = 0.049f;    // vertical opening held down
+        p.iris_radius_u = 0.040f; // iris ~half the opening width, sclera
                                   // visible both sides (Mj Banko)
-        // Eyeliner fitted to Banko only: thicker lash band and a
-        // straighter (flatter-topped) upper lid line, tsurime tilt
-        // kept. Suihime/generic keep the header defaults.
-        p.eye_top_power = 2.8f;
-        p.lash_scale = 1.45f;
+        // Eyeliner fitted to Banko only, pushed further toward a
+        // fox eye (user judgement 2026-12-31, extension of the old
+        // Banko direction): stronger tsurime shear, straighter
+        // (flatter-topped) upper lid line, thicker lash band and a
+        // longer, sharper wing flick. Suihime/generic keep the
+        // header defaults.
+        p.eye_top_power = 3.6f;
+        p.lash_scale = 1.55f;
         p.lash_root_alpha = 1.0f;
         p.lash_tip_drop = 0.32f;
+        p.eye_tilt = 0.020f;      // outer corner 0.040 v above inner
+        p.wing_reach = 1.14f;
+        p.wing_lift = 0.32f;
         p.skin[0] = 0.9823f; p.skin[1] = 0.8228f; p.skin[2] = 0.7231f;   // #FDEADD
         // Iris/lash colours sampled from the Mj distributed Banko
         // (Stilus assets/majutsu/keisei/neutral.png): deep ruby iris,
@@ -357,26 +363,27 @@ EyeGeom eye_geom(int eye, const FaceFeatureParams& p, const FaceCorrection& c) {
 
 constexpr float kAa = 0.0015f;  // SDF antialiasing band, UV units
 
-// Upturned (tsurime) eye opening (Mj distributed Banko: tall, round
-// almond whose outer corner sits clearly above the inner corner).
-// The ellipse is warped before evaluation: the centre line shears up
-// toward the outer corner by kEyeTilt v per half width (0.013, so the
-// outer corner is 0.026 v above the inner, about a 10-degree tilt in
-// UV; the earlier 0.004 read as round/droopy against the Mj reference)
-// and the top half is barely compressed (x1.05); the Banko preset
-// also raises the top half to a superellipse (eye_top_power 2.8) so
-// the eyeliner top edge reads straighter. Everything inside
-// the eye (iris, pupil, highlights, lid shadow, tear line, lash
-// gates) is evaluated in the same sheared frame via eye_tilt_offset()
-// so the contents follow the tilt instead of staying level inside a
-// tilted opening. side: -1 = u<0.5 eye, +1 = u>0.5 eye.
-constexpr float kEyeTilt = 0.013f;
-float eye_tilt_offset(float qx, float rx, float side) {
-    return kEyeTilt * std::clamp(side * qx / rx, -1.3f, 1.3f);
+// Upturned (tsurime) eye opening (Mj distributed Banko: almond whose
+// outer corner sits clearly above the inner corner; the Banko preset
+// pushes it further into a fox eye). The ellipse is warped before
+// evaluation: the centre line shears up toward the outer corner by
+// eye_tilt v per half width (default 0.013, so the outer corner is
+// 0.026 v above the inner, about a 10-degree tilt in UV; Banko 0.020
+// for 0.040 v, ~15 degrees; the earlier 0.004 read as round/droopy
+// against the Mj reference) and the top half is barely compressed
+// (x1.05); the Banko preset also raises the top half to a
+// superellipse (eye_top_power 3.6) so the eyeliner top edge reads
+// straighter. Everything inside the eye (iris, pupil, highlights,
+// lid shadow, tear line, lash gates) is evaluated in the same sheared
+// frame via eye_tilt_offset() so the contents follow the tilt instead
+// of staying level inside a tilted opening. side: -1 = u<0.5 eye,
+// +1 = u>0.5 eye.
+float eye_tilt_offset(float qx, float rx, float side, float tilt) {
+    return tilt * std::clamp(side * qx / rx, -1.3f, 1.3f);
 }
 float sd_eye_opening(float qx, float qy, float rx, float ry, float side,
-                     float top_power = 2.0f) {
-    float y = qy + eye_tilt_offset(qx, rx, side);
+                     float top_power = 2.0f, float tilt = 0.013f) {
+    float y = qy + eye_tilt_offset(qx, rx, side, tilt);
     y *= y < 0.0f ? 1.05f : 0.98f;
     if (y >= 0.0f || top_power == 2.0f) return sd_ellipse(qx, y, rx, ry);
     // Superellipse top half (|x/rx|^p + |y/ry|^p = 1, p > 2): the top
@@ -473,15 +480,17 @@ std::array<float, 3> face_feature_shade(float u, float v,
         // Sheared frame: qy_w is the height above the tilted centre
         // line, so gradients/gates inside the eye follow the tsurime
         // tilt (outer corner up, inner corner down).
-        const float tilt = eye_tilt_offset(qx, e.rx, side);
+        const float tilt = eye_tilt_offset(qx, e.rx, side, p.eye_tilt);
         const float qy_w = qy + tilt;
-        const float d_open = sd_eye_opening(qx, qy, e.rx, e.ry, side, p.eye_top_power);
+        const float d_open = sd_eye_opening(qx, qy, e.rx, e.ry, side, p.eye_top_power,
+                                            p.eye_tilt);
         const float inside = smoothstep(kAa, -kAa, d_open);
         // Faint crease arc above the opening, fading at the corners.
         {
             const float d_crease = std::abs(sd_eye_opening(
                                        qx, qy + 0.003f, e.rx * 0.90f,
-                                       e.ry * 1.20f, side, p.eye_top_power))
+                                       e.ry * 1.20f, side, p.eye_top_power,
+                                       p.eye_tilt))
                                  - 0.0011f;
             const float crease = smoothstep(kAa, -kAa, d_crease)
                                * smoothstep(0.0f, -0.016f, qy_w)
@@ -621,9 +630,10 @@ std::array<float, 3> face_feature_shade(float u, float v,
                             + 0.04f;
         const float d_wing = sd_tapered_segment(
             u, v, e.cx + side * e.rx * 0.72f,
-            e.cy - e.ry * wing_y0 - kEyeTilt * 0.72f,
-            e.cx + side * e.rx * 1.02f,
-            e.cy - e.ry * (wing_y0 + 0.18f) - kEyeTilt * 1.02f,
+            e.cy - e.ry * wing_y0 - p.eye_tilt * 0.72f,
+            e.cx + side * e.rx * p.wing_reach,
+            e.cy - e.ry * (wing_y0 + p.wing_lift)
+                - p.eye_tilt * p.wing_reach,
             0.0045f * p.lash_scale, 0.0008f, &wing_t);
         const float wing_alpha = smoothstep(kAa, -kAa, d_wing)
             * ((p.lash_root_alpha - 0.02f)
@@ -661,13 +671,13 @@ float face_displacement(float u, float v, const FaceFeatureParams& p,
         const EyeGeom e = eye_geom(i, p, c);
         const float side = i == 0 ? -1.0f : 1.0f;
         const float d_open = sd_eye_opening(u - e.cx, v - e.cy, e.rx, e.ry, side,
-                                            p.eye_top_power);
+                                            p.eye_top_power, p.eye_tilt);
         // Eyelid bulge ring around the opening; slight recess over the iris.
         const float ring = std::exp(-(d_open / 0.012f) * (d_open / 0.012f));
         h += 0.0016f * ring * c.eye_alpha[i];
         const float icx = e.cx + c.iris_parallax;
         const float d_iris = sd_ellipse(
-            u - icx, v - (e.cy + 0.006f) + eye_tilt_offset(u - e.cx, e.rx, side),
+            u - icx, v - (e.cy + 0.006f) + eye_tilt_offset(u - e.cx, e.rx, side, p.eye_tilt),
             p.iris_radius_u, p.iris_radius_u * 1.19f);
         h -= 0.0007f * smoothstep(0.004f, -0.004f, d_iris) * c.eye_alpha[i];
     }

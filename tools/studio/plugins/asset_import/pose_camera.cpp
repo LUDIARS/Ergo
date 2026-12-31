@@ -349,6 +349,7 @@ PreviewFrame make_preview_frame(const PoseCameraState& state, float radius, floa
                       glasses_on ? 1.0f : 0.0f};
     frame.face_eye = {fp.eye_top_power, fp.lash_scale, fp.lash_root_alpha,
                       fp.lash_tip_drop};
+    frame.face_eye2 = {fp.eye_tilt, fp.wing_reach, fp.wing_lift, 0.0f};
     return frame;
 }
 

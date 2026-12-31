@@ -41,6 +41,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 glasses0; // rot deg, scale x, shift x, push z (face_feature.h)
     vec4 glasses1; // pivot xyz, enabled flag
     vec4 face_eye; // eye top power, lash scale, lash root alpha, tip drop
+    vec4 face_eye2; // eye tilt, wing reach, wing lift, reserved
 } frame;
 layout(set = 0, binding = 1) uniform sampler2D uMap;
 
@@ -86,21 +87,21 @@ float sd_ellipse(vec2 p, vec2 r) {
 }
 
 // Upturned (tsurime) eye opening: centre line shears up toward the
-// outer corner by EYE_TILT v per half width (outer corner 0.026 v
-// above the inner, ~10 degrees in UV, as the Mj distributed Banko),
-// top half barely compressed. Eye contents are evaluated in the same
+// outer corner by face_eye2.x v per half width (default 0.013, outer
+// corner 0.026 v above the inner, ~10 degrees in UV, as the Mj
+// distributed Banko; Banko preset 0.020 for a fox eye), top half
+// barely compressed. Eye contents are evaluated in the same
 // sheared frame (qy_w below) so they follow the tilt.
 // side: -1 = u<0.5 eye, +1 = u>0.5 eye. Mirrors face_feature.cpp.
-const float EYE_TILT = 0.013;
 float eye_tilt_offset(float qx, float rx, float side) {
-    return EYE_TILT * clamp(side * qx / rx, -1.3, 1.3);
+    return frame.face_eye2.x * clamp(side * qx / rx, -1.3, 1.3);
 }
 float sd_eye_opening(vec2 q, vec2 r, float side) {
     float y = q.y + eye_tilt_offset(q.x, r.x, side);
     y *= y < 0.0 ? 1.05 : 0.98;
     float p = frame.face_eye.x;
     if (y >= 0.0 || p == 2.0) return sd_ellipse(vec2(q.x, y), r);
-    // Superellipse top half (Banko preset p=2.8): flatter, straighter
+    // Superellipse top half (Banko preset p=3.6): flatter, straighter
     // eyeliner top edge. Distance f / |grad f|, exact on the boundary.
     float a = abs(q.x) / r.x, b = abs(y) / r.y;
     float f = pow(a, p) + pow(b, p) - 1.0;
@@ -299,9 +300,10 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
         float wing_y0 = eye_top_edge(0.72) / 1.05 + 0.04;
         float d_wing = sd_tapered_segment(
             uv, vec2(e.x + side * e.z * 0.72,
-                     e.y - e.w * wing_y0 - EYE_TILT * 0.72),
-            vec2(e.x + side * e.z * 1.02,
-                 e.y - e.w * (wing_y0 + 0.18) - EYE_TILT * 1.02),
+                     e.y - e.w * wing_y0 - frame.face_eye2.x * 0.72),
+            vec2(e.x + side * e.z * frame.face_eye2.y,
+                 e.y - e.w * (wing_y0 + frame.face_eye2.z)
+                     - frame.face_eye2.x * frame.face_eye2.y),
             0.0045 * frame.face_eye.y, 0.0008,
             wing_t);
         float wing_alpha = (1.0 - smoothstep(-AA, AA, d_wing))

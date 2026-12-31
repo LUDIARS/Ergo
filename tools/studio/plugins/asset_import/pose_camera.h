@@ -185,8 +185,12 @@ struct PreviewFrame {
     // superellipse power, lash band scale, lash root alpha, lash tip
     // alpha drop. Appended; prefix-declaring shaders keep working.
     std::array<float, 4> face_eye{};
+    // Fox-eye shape (face_feature.h): tsurime shear (v per eye half
+    // width), wing tip reach (eye half widths), wing tip extra rise
+    // (eye half heights), reserved. Appended like face_eye.
+    std::array<float, 4> face_eye2{};
 };
-static_assert(sizeof(PreviewFrame) == 400, "std140 frame block layout");
+static_assert(sizeof(PreviewFrame) == 416, "std140 frame block layout");
 
 // Light direction for a camera azimuth, matching banko.js: base direction
 // (.40, .62, .95) normalized, rotated around Y with the camera so the light
