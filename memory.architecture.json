@@ -1,0 +1,310 @@
+{
+  "version": 1,
+  "service": "ergo",
+  "regions": [
+    {
+      "name": "actors",
+      "domain": "actor-character",
+      "files": [
+        "src/actor/actor.cpp"
+      ],
+      "lifetime": "registered",
+      "owner": "host",
+      "ends": "Actor のデストラクタ",
+      "identity": "unique",
+      "hold": "checked",
+      "moves": [],
+      "mutability": "borrower",
+      "copy": "none",
+      "threads": "owner",
+      "access": "event",
+      "reason": "実体は使う側が持ち、登録簿は一覧と親子のためだけに指す。登録と解除は、コンストラクタとデストラクタが行う。番号は 64 ビットで、使い回さない",
+      "gaps": [
+        {
+          "what": "親を先に消すと、子の parent_ が解放済みの場所を指したまま残り、子のデストラクタがそこに触る (ASan で確認)",
+          "plan": "親のデストラクタで、子の parent_ を外す"
+        },
+        {
+          "what": "parent() と children() が生のポインタを返す",
+          "plan": "外へは番号で返す"
+        }
+      ]
+    },
+    {
+      "name": "physics-bodies",
+      "domain": "physics",
+      "files": [
+        "src/physics2d/world.cpp",
+        "include/ergo/math/pool.h"
+      ],
+      "lifetime": "pool",
+      "owner": "physics2d::World",
+      "ends": "World::destroy_body",
+      "identity": "index",
+      "hold": "checked",
+      "moves": [],
+      "mutability": "borrower",
+      "copy": "none",
+      "threads": "owner",
+      "access": "frame",
+      "budget": {
+        "limit": "1024 個",
+        "setting": "physics2d::WORLD_MAX_BODIES"
+      },
+      "reason": "剛体を 1 つの塊に並べ、毎フレーム順に読む。力や速さは、get_body で借りた側も変える",
+      "gaps": [
+        {
+          "what": "ObjectPool が消した番号を使い回すので、古い BodyHandle が次の剛体を指し、get_body も null を返さない (確認済み)",
+          "plan": "ObjectPool の番号に世代を足す。使っているのは World だけ"
+        }
+      ]
+    },
+    {
+      "name": "math-arena",
+      "domain": "foundation",
+      "files": [
+        "include/ergo/math/pool.h"
+      ],
+      "lifetime": "batch",
+      "owner": "使う側が持つ math::Arena",
+      "ends": "Arena::reset",
+      "identity": "none",
+      "hold": "batch",
+      "moves": [],
+      "mutability": "borrower",
+      "copy": "bits",
+      "threads": "owner",
+      "access": "frame",
+      "reason": "作業用のまとまりを 1 度に返す部品。reset はデストラクタを呼ばないので、資源を持つ型を置かない",
+      "gaps": []
+    },
+    {
+      "name": "particle-instances",
+      "domain": "rendering",
+      "files": [
+        "src/particle/particle_system.cpp"
+      ],
+      "lifetime": "batch",
+      "owner": "ParticleSystem",
+      "ends": "次の ParticleSystem::update",
+      "identity": "none",
+      "hold": "batch",
+      "moves": [
+        "grow"
+      ],
+      "mutability": "owner",
+      "copy": "bits",
+      "threads": "owner",
+      "access": "frame",
+      "reason": "描画へ渡す粒子の並び。毎フレーム作り直す。粒子の本体は外へ出さず、消すときに末尾と入れ替える",
+      "gaps": []
+    },
+    {
+      "name": "gpu-emitters",
+      "domain": "rendering",
+      "files": [
+        "src/gpu_particle/particle_system.cpp"
+      ],
+      "lifetime": "pool",
+      "owner": "gpu_particle::ParticleSystem",
+      "ends": "ParticleSystem::destroy_emitter",
+      "identity": "unique",
+      "hold": "checked",
+      "moves": [],
+      "mutability": "owner",
+      "copy": "none",
+      "threads": "owner",
+      "access": "event",
+      "reason": "放出器ごとに GPU のバッファを持つ。使う側は 64 ビットの番号で位置だけを動かす",
+      "gaps": []
+    },
+    {
+      "name": "voices",
+      "domain": "audio",
+      "files": [
+        "src/sound/audio_engine.cpp"
+      ],
+      "lifetime": "pool",
+      "owner": "sound::AudioEngine",
+      "ends": "AudioEngine::stop か、再生の終わり",
+      "identity": "unique",
+      "hold": "checked",
+      "moves": [],
+      "mutability": "owner",
+      "copy": "none",
+      "threads": "any",
+      "access": "frame",
+      "reason": "同時に鳴らす数を決めて使い回す。再生が終わると勝手に消えるので、使う側の番号が無効になるのは普通の出来事",
+      "gaps": []
+    },
+    {
+      "name": "audio-streams",
+      "domain": "audio",
+      "files": [
+        "src/sound/audio_stream.cpp"
+      ],
+      "lifetime": "shared",
+      "owner": "使う側と、再生中の Voice",
+      "ends": "最後の shared_ptr が消えたとき",
+      "identity": "none",
+      "hold": "free",
+      "moves": [],
+      "mutability": "borrower",
+      "copy": "none",
+      "threads": "any",
+      "access": "frame",
+      "reason": "読み込んだ音を、使う側と再生中の声が分け合う",
+      "gaps": [
+        {
+          "what": "AudioStream は読む位置を中に持つので、変わらない物ではない。同じ stream を 2 つの声で鳴らすと、位置を取り合う (コードで確認。実行はしていない)",
+          "plan": "デコード済みの音 (変えない) と、読む位置 (声ごと) に分ける"
+        }
+      ]
+    },
+    {
+      "name": "sounds",
+      "domain": "audio",
+      "files": [
+        "src/audio/audio_engine_fmod.cpp",
+        "src/audio/audio_engine_miniaudio.cpp",
+        "src/audio/audio_engine_sonus.cpp"
+      ],
+      "lifetime": "pool",
+      "owner": "audio::Engine",
+      "ends": "Engine::unload_sound",
+      "identity": "unique",
+      "hold": "checked",
+      "moves": [],
+      "mutability": "owner",
+      "copy": "none",
+      "threads": "owner",
+      "access": "load",
+      "reason": "効果音と BGM の素材。どの再生の実装でも、番号を増やし続けて使い回さない",
+      "gaps": []
+    },
+    {
+      "name": "bound-variables",
+      "domain": "observability",
+      "files": [
+        "src/bind/variable_registry.h",
+        "src/bind/bind_engine.cpp"
+      ],
+      "lifetime": "registered",
+      "owner": "host",
+      "ends": "bind::Engine::unbind",
+      "identity": "unique",
+      "hold": "checked",
+      "moves": [],
+      "mutability": "borrower",
+      "copy": "none",
+      "threads": "any",
+      "access": "event",
+      "reason": "使う側の変数を、調整ツールから読み書きする。変数の実体は使う側が持つ",
+      "gaps": [
+        {
+          "what": "Actor を通さずに bind した変数は、使う側が unbind を呼び忘れると、消えた変数を読み書きする",
+          "plan": "登録を返り値の RAII で持たせる。Actor は、デストラクタで解除しているので当てはまらない"
+        }
+      ]
+    },
+    {
+      "name": "blackboard-properties",
+      "domain": "gameplay-rules",
+      "files": [
+        "src/blackboard/blackboard.cpp"
+      ],
+      "lifetime": "registered",
+      "owner": "host",
+      "ends": "Engine::unregister・release・release_all",
+      "identity": "none",
+      "hold": "call",
+      "moves": [],
+      "mutability": "borrower",
+      "copy": "none",
+      "threads": "owner",
+      "access": "event",
+      "reason": "値の実体は使う側が持ち、名前で探して購読する。購読は RAII で、登録が先に消えると自動で閉じる",
+      "gaps": []
+    },
+    {
+      "name": "input-blocks",
+      "domain": "input",
+      "files": [
+        "src/input/block_registry.cpp"
+      ],
+      "lifetime": "pool",
+      "owner": "input::InputSystem",
+      "ends": "BlockToken のデストラクタか release",
+      "identity": "unique",
+      "hold": "checked",
+      "moves": [],
+      "mutability": "owner",
+      "copy": "none",
+      "threads": "any",
+      "access": "event",
+      "reason": "入力を止める要求。要求した側が BlockToken を持ち、手放すと必ず消える。InputSystem が先に消えてもよい",
+      "gaps": []
+    },
+    {
+      "name": "hot-reload-state",
+      "domain": "observability",
+      "files": [
+        "src/hot_reload/hot_module_host.cpp"
+      ],
+      "lifetime": "unique",
+      "owner": "hot_reload::HotModuleHost",
+      "ends": "HotModuleHost の破棄",
+      "identity": "none",
+      "hold": "call",
+      "moves": [],
+      "mutability": "borrower",
+      "copy": "none",
+      "threads": "owner",
+      "access": "frame",
+      "reason": "ゲームの状態を、コードを差し替えても残すため、差し替える側の外に置く。状態の中に、差し替わるコードの関数や表へのポインタを残せない",
+      "gaps": []
+    },
+    {
+      "name": "scenes",
+      "domain": "scene-composition",
+      "files": [
+        "src/scene/scene.cpp"
+      ],
+      "lifetime": "unique",
+      "owner": "scene::SceneGraph (mount するまでは使う側)",
+      "ends": "SceneGraph::unmount か、SceneGraph の破棄",
+      "identity": "none",
+      "hold": "call",
+      "moves": [
+        "grow",
+        "remove"
+      ],
+      "mutability": "borrower",
+      "copy": "clone",
+      "threads": "owner",
+      "access": "event",
+      "reason": "読み込んだシーンの文書。持ち主は 1 人で、mount で unique_ptr ごと渡す",
+      "gaps": []
+    },
+    {
+      "name": "situation-sets",
+      "domain": "scene-composition",
+      "files": [
+        "src/situation/load.cpp",
+        "src/situation/runtime.cpp"
+      ],
+      "lifetime": "shared",
+      "owner": "読み込んだ側と、situation::Runtime",
+      "ends": "最後の shared_ptr が消えたとき",
+      "identity": "none",
+      "hold": "free",
+      "moves": [],
+      "mutability": "frozen",
+      "copy": "none",
+      "threads": "read-shared",
+      "access": "event",
+      "reason": "状況の定義。読み込んだ後は変えず、差し替えるときは新しいものを渡す。実行中の側は、前のものを最後まで読める",
+      "gaps": []
+    }
+  ]
+}
