@@ -902,6 +902,14 @@ class Loader {
             // is on. "hairin" (inner hair, no UVs) is excluded.
             out.hair = (mat_name && mat_name->is_string() && mat_name->s == "hair")
                     || (tex_name && tex_name->is_string() && tex_name->s == "hair");
+            // Skin material: SSS + procedural skin texture in the
+            // quality pass (preview_shading.h). The face material is
+            // skin too; the plain "skin" material (neck/hands/legs,
+            // no UVs on Banko v5) is why the procedural texture is
+            // evaluated in model space, not UV space.
+            out.skin = out.face
+                    || (mat_name && mat_name->is_string() && mat_name->s == "skin")
+                    || (tex_name && tex_name->is_string() && tex_name->s == "skin");
             const JsonValue* alpha_mode = field(material, "alphaMode");
             const bool blend = alpha_mode && alpha_mode->is_string() && alpha_mode->s == "BLEND";
             // alphaMode MASK (cutout) is treated as opaque; alphaTest is not

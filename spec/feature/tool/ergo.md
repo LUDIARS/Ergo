@@ -411,7 +411,16 @@ GLB は Pictor を介さず直接読む（`plugins/asset_import/glb_preview.{h,c
 モデル自体は丸い顎のまま、斜め・横顔は無変形）。顔 SDF ON 時は品質パスも
 効く（Elegantia 品質カタログ G13 肌の暖色透過・G16 髪の方向性シアー・
 G26 顎下の接触影・G33 出力ディザ・G34 fwidth による SDF 縁 AA。既定の
-塗りテクスチャ描画は不変）。窓では `G`、撮影 API では
+塗りテクスチャ描画は不変）。品質パスには肌マテリアル（face/skin）向けの
+SSS 近似とプロシージャル肌テクスチャも含む（`preview_shading.h`
+`skin_sss_term` / `skin_procedural`、シェーダと撮影 Python に同式ミラー）。
+SSS はセル影境界の暖色終端帯（wrap 幅 dot(N,L) 0.34）と、薄部透過
+（Barré-Brisebois 型、厚みは斜入射・下向き面による近似）＋粗さ変調の
+肌スペキュラをセル色へ加算合成し、SDF の目・唇には肌色マスクで効かせない。
+プロシージャル肌はモデル空間 3D value-noise fbm（血色の斑・色むら・
+微細凹凸バンプ・毛穴、細部はピクセルフットプリントでフェード）で、
+UV の無い skin マテリアルにも効く。プリセット限定ではなく肌マテリアル
+共通（翠姫も顔 SDF ON 時に効く）。窓では `G`、撮影 API では
 `?glasses=1|0` で単独に切れる。
 
 数式ワイヤーフレームは Figmentum の Eigenloft による数式近似

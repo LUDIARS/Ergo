@@ -29,6 +29,7 @@ layout(location = 2) out vec4 vColor;
 layout(location = 3) out vec2 vUv;
 layout(location = 4) out vec3 vBary;
 layout(location = 5) out float vFaceFront;
+layout(location = 6) out vec3 vModelPos; // normalized model space (skin SSS/procedural)
 
 layout(set = 0, binding = 0) uniform Frame {
     mat4 mvp;
@@ -63,7 +64,7 @@ layout(push_constant) uniform Material {
     vec4 shade;  // rgb linear
     vec4 line;   // rgb linear, a: line width scale (lw)
     vec4 params; // bias, rim, outline pass flag, has texture flag
-    vec4 flags;  // flat, crystal, double sided, transparent
+    vec4 flags;  // flat, crystal, skin, transparent
     vec4 face_flags; // x: face, y: glasses, z: hair, w: has line colour
 } material;
 
@@ -232,6 +233,7 @@ void main() {
     // before deformation, front is +Z in normalized space. Back-of-head
     // and ear vertices share the face UVs and must not draw features.
     vFaceFront = smoothstep(-0.005, 0.02, position.z);
+    vModelPos = position;
 
     if (material.params.z > 0.5) {
         // Outline pass (banko.js OV): constant screen-space width, capped

@@ -16,6 +16,7 @@ layout(location = 2) in vec4 vColor;
 layout(location = 3) in vec2 vUv;
 layout(location = 4) in vec3 vBary;
 layout(location = 5) in float vFaceFront; // 1 on face front, 0 back/ears
+layout(location = 6) in vec3 vModelPos; // normalized model space (skin SSS/procedural)
 layout(location = 0) out vec4 pixel;
 
 layout(set = 0, binding = 0) uniform Frame {
@@ -51,7 +52,7 @@ layout(push_constant) uniform Material {
     vec4 shade;  // rgb linear
     vec4 line;   // rgb linear, a: line width scale (lw)
     vec4 params; // bias, rim, outline pass flag, has texture flag
-    vec4 flags;  // flat, crystal, double sided, transparent
+    vec4 flags;  // flat, crystal, skin, transparent
     vec4 face_flags; // x: face, y: glasses, z: hair, w: has line colour
 } material;
 
@@ -375,6 +376,101 @@ vec2 hair_strand(vec2 uv) {
     return vec2(brightness, groove * 0.27 * strength);
 }
 
+// --- Skin SSS + procedural skin texture (preview_shading.h mirror;
+// keep formulas/constants in sync). Quality pass only (SDF face on).
+// Procedural texture: 3D value-noise fbm in normalized model space
+// (the plain skin material has no UVs), blood blotching + mottle +
+// fine grain bump + sparse pores, fine octaves faded by the pixel
+// footprint. SSS: warm terminator band at the cel shadow edge +
+// Barré-Brisebois-style transmission through thin parts (thickness
+// proxy: grazing + downward-facing) + soft roughness-modulated
+// specular, composited over the cel colour.
+float skin_hash(ivec3 c) {
+    uint h = uint(c.x) * 0x8da6b343u ^ uint(c.y) * 0xd8163841u
+           ^ uint(c.z) * 0xcb1ab31fu;
+    h ^= h >> 13;
+    h *= 0x165667b1u;
+    h ^= h >> 16;
+    return float(h) * (1.0 / 4294967296.0);
+}
+float skin_noise(vec3 p) {
+    ivec3 i = ivec3(floor(p));
+    vec3 f = p - vec3(i);
+    vec3 u = f * f * (3.0 - 2.0 * f);
+    float c000 = skin_hash(i);
+    float c100 = skin_hash(i + ivec3(1, 0, 0));
+    float c010 = skin_hash(i + ivec3(0, 1, 0));
+    float c110 = skin_hash(i + ivec3(1, 1, 0));
+    float c001 = skin_hash(i + ivec3(0, 0, 1));
+    float c101 = skin_hash(i + ivec3(1, 0, 1));
+    float c011 = skin_hash(i + ivec3(0, 1, 1));
+    float c111 = skin_hash(i + ivec3(1, 1, 1));
+    return mix(mix(mix(c000, c100, u.x), mix(c010, c110, u.x), u.y),
+               mix(mix(c001, c101, u.x), mix(c011, c111, u.x), u.y), u.z);
+}
+float skin_fbm(vec3 p) {
+    float sum = 0.5 * skin_noise(p);
+    sum += 0.25 * skin_noise(p * 2.03 + vec3(5.2, 1.3, 2.8));
+    sum += 0.125 * skin_noise(p * 4.11 + vec3(9.1, 3.7, 6.4));
+    return sum / 0.875;
+}
+float skin_fade(float scale, float footprint) {
+    return clamp(0.35 / max(scale * footprint, 1e-6), 0.0, 1.0);
+}
+float skin_height(vec3 p, float fade_grain, float fade_pore) {
+    float grain = skin_fbm(p * 520.0 + vec3(27.3, 8.9, 15.1));
+    float pore_n = skin_noise(p * 950.0 + vec3(41.1, 23.7, 31.9));
+    float pore = smoothstep(0.80, 0.95, pore_n);
+    return (grain - 0.5) * fade_grain - pore * 0.35 * fade_pore;
+}
+// Returns albedo multiplier; bump_grad / roughness via out params.
+vec3 skin_procedural(vec3 pos, float footprint,
+                     out vec3 bump_grad, out float roughness) {
+    float blood = skin_fbm(pos * 48.0 + vec3(3.1, 7.7, 1.9));
+    float mottle = skin_fbm(pos * 150.0 + vec3(13.7, 4.3, 9.8));
+    float fade_grain = skin_fade(520.0, footprint);
+    float fade_pore = skin_fade(950.0, footprint);
+    float grain = skin_fbm(pos * 520.0 + vec3(27.3, 8.9, 15.1));
+    float pore_n = skin_noise(pos * 950.0 + vec3(41.1, 23.7, 31.9));
+    float pore = smoothstep(0.80, 0.95, pore_n) * fade_pore;
+    float b = blood - 0.5;
+    float m = mottle - 0.5;
+    float g = (grain - 0.5) * fade_grain;
+    vec3 albedo = vec3(1.0) + b * vec3(0.080, 0.026, 0.032)
+                + m * vec3(0.040, 0.030, 0.027)
+                + g * vec3(0.028) - pore * vec3(0.040, 0.028, 0.024);
+    roughness = clamp(0.35 + 0.65 * mottle, 0.0, 1.0);
+    float eps = 1.0 / 520.0;
+    bump_grad = vec3(
+        skin_height(pos + vec3(eps, 0.0, 0.0), fade_grain, fade_pore)
+            - skin_height(pos - vec3(eps, 0.0, 0.0), fade_grain, fade_pore),
+        skin_height(pos + vec3(0.0, eps, 0.0), fade_grain, fade_pore)
+            - skin_height(pos - vec3(0.0, eps, 0.0), fade_grain, fade_pore),
+        skin_height(pos + vec3(0.0, 0.0, eps), fade_grain, fade_pore)
+            - skin_height(pos - vec3(0.0, 0.0, eps), fade_grain, fade_pore))
+        / (2.0 * eps);
+    return albedo;
+}
+vec3 skin_sss_term(vec3 base, vec3 N, vec3 V, vec3 L, float roughness) {
+    float ndl = dot(N, L);
+    float ndv = max(dot(N, V), 0.0);
+    vec3 scatter = vec3(0.55, 0.16, 0.12)
+                 * (0.35 + 0.65 * clamp(base, 0.0, 1.0));
+    float band_x = (ndl + 0.02) / 0.34;
+    float band = exp(-band_x * band_x);
+    vec3 lt = normalize(L + N * 0.4);
+    float trans_dot = clamp(-dot(V, lt), 0.0, 1.0);
+    float thickness = min(0.30 + 0.70 * pow(1.0 - ndv, 2.0)
+                          + 0.25 * smoothstep(0.05, 0.55, -N.y), 1.15);
+    float trans = pow(trans_dot, 3.0) * thickness;
+    vec3 H = normalize(L + V);
+    float spec = pow(max(dot(N, H), 0.0), 42.0) * 0.06
+               * (1.15 - 0.75 * roughness)
+               * smoothstep(-0.05, 0.25, ndl);
+    return scatter * (band * 0.16 + trans * 0.38)
+         + vec3(1.0, 0.92, 0.88) * spec;
+}
+
 void main() {
     if (material.params.z > 0.5) {
         // Outline pass; preview_gpu.cpp only runs it in cel / cel+wire
@@ -384,6 +480,17 @@ void main() {
     }
     vec3 base = material.base.rgb;
     if (material.params.w > 0.5) base = texture(uMap, vUv).rgb;
+    // Procedural skin texture (quality pass): albedo modulation under
+    // the SDF face features so eyes/lips stay clean; bump gradient /
+    // roughness are consumed by the lighting below.
+    bool skin_quality = material.flags.z > 0.5 && frame.face0.x > 0.5;
+    vec3 skin_bump_grad = vec3(0.0);
+    float skin_roughness = 0.6;
+    if (skin_quality) {
+        float footprint = length(fwidth(vModelPos));
+        base *= skin_procedural(vModelPos, footprint,
+                                skin_bump_grad, skin_roughness);
+    }
     // Procedural face: replace the painted features in the base colour
     // before cel shading, so shadow/rim apply to the SDF face as they did
     // to the texture. Skin fill is the material base (extras.base).
@@ -401,6 +508,15 @@ void main() {
     vec3 N = normalize(vNormal);
     vec3 V = normalize(vViewDir);
     if (!gl_FrontFacing) N = -N;
+    if (skin_quality) {
+        // Micro-bump normal perturbation, capped so the cel boundary
+        // never breaks up (preview_shading.h mirror).
+        vec3 grad = skin_bump_grad - N * dot(skin_bump_grad, N);
+        vec3 perturb = grad * 0.0012;
+        float plen = length(perturb);
+        if (plen > 0.08) perturb *= 0.08 / plen;
+        N = normalize(N + perturb);
+    }
     vec3 L = normalize(frame.light.xyz);
 
     vec3 col;
@@ -453,6 +569,17 @@ void main() {
                 float back = smoothstep(-0.2, 0.7, dot(-L, V));
                 col += vec3(0.45, 0.12, 0.10) * fres
                      * (0.05 + 0.13 * back);
+            }
+            if (skin_quality) {
+                // SSS terminator band + transmission + skin specular
+                // over the cel colour (skin_sss_term above). Applies
+                // to face and plain skin materials alike.
+                // Skin-colour mask: SDF eyes/lips in the base must
+                // not scatter (preview_shading.h mirror).
+                float skin_mask = 1.0 - smoothstep(
+                    0.08, 0.30, length(base - material.base.rgb));
+                col += skin_sss_term(base, N, V, L, skin_roughness)
+                     * skin_mask;
             }
             if (material.face_flags.z > 0.5) {
                 // G16: anisotropic-ish sheen -- specular stretched

@@ -21,6 +21,7 @@ layout(location = 2) out vec4 vColor;
 layout(location = 3) out vec2 vUv;
 layout(location = 4) out vec3 vBary;
 layout(location = 5) out float vFaceFront;
+layout(location = 6) out vec3 vModelPos;
 
 layout(set = 0, binding = 0) uniform Frame {
     mat4 mvp;
@@ -53,7 +54,7 @@ layout(push_constant) uniform Material {
     vec4 shade;
     vec4 line;
     vec4 params; // bias, rim, outline pass flag, has texture flag
-    vec4 flags;  // flat, crystal, double sided, transparent
+    vec4 flags;  // flat, crystal, skin, transparent
     vec4 face_flags; // x: face, y: glasses, z: hair, w: has line colour
 } material;
 
@@ -246,6 +247,7 @@ void main() {
     vUv = teUv[0] * w.x + teUv[1] * w.y + teUv[2] * w.z;
     vBary = w;
     vFaceFront = smoothstep(-0.005, 0.02, position.z);
+    vModelPos = position;
 
     if (material.face_flags.x > 0.5 && frame.face0.x > 0.5) {
         position.y += face_compact_offset_y(position.y);

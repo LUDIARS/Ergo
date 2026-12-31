@@ -553,6 +553,58 @@ TEST(PreviewShading, QualityPassSkinAndHair) {
                plain[0], plain[1], plain[2]);
 }
 
+TEST(PreviewShading, SkinSssAndProcedural) {
+    // Procedural skin texture: deterministic, albedo stays near 1
+    // (a few percent, never dirty), varies with position, and the
+    // fine bump fades out at full-body footprint.
+    const float pos[3] = {0.01f, 0.90f, 0.03f};
+    const auto proc = skin_procedural(pos, 0.0002f);
+    const auto proc2 = skin_procedural(pos, 0.0002f);
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_FLOAT_EQ(proc.albedo[i], proc2.albedo[i]);
+        EXPECT_GT(proc.albedo[i], 0.85f);
+        EXPECT_LT(proc.albedo[i], 1.15f);
+    }
+    const float pos_b[3] = {-0.02f, 0.87f, 0.035f};
+    const auto proc_b = skin_procedural(pos_b, 0.0002f);
+    EXPECT_TRUE(proc.albedo[0] != proc_b.albedo[0]
+                || proc.albedo[1] != proc_b.albedo[1]);
+    const auto proc_far = skin_procedural(pos, 0.01f);
+    auto grad_len = [](const SkinProcedural& p) {
+        return std::sqrt(p.bump_grad[0] * p.bump_grad[0]
+                         + p.bump_grad[1] * p.bump_grad[1]
+                         + p.bump_grad[2] * p.bump_grad[2]);
+    };
+    EXPECT_LT(grad_len(proc_far), grad_len(proc));
+
+    // SSS terminator band: normal perpendicular to the light gets a
+    // warm (red-dominant) scatter add.
+    const std::array<float, 3> base = {0.98f, 0.81f, 0.70f};
+    const float n_side[3] = {1, 0, 0};
+    const float v_front[3] = {0, 0, 1};
+    const float l_front[3] = {0, 0, 1};
+    const auto term = skin_sss_term(base, n_side, v_front, l_front, 0.6f);
+    EXPECT_GT(term[0], 0.02f);
+    EXPECT_GT(term[0], term[1] * 2.0f);
+    EXPECT_GT(term[1], term[2]);
+    // Transmission: backlit grazing skin glows more than front-lit.
+    const float l_back[3] = {0, 0, -1};
+    const auto backlit = skin_sss_term(base, n_side, v_front, l_back, 0.6f);
+    EXPECT_GT(backlit[0], term[0]);
+
+    // Integration: plain skin material (not face) gets SSS +
+    // procedural only with quality on; off is the plain cel colour.
+    PreviewMaterial skin = cel_material();
+    skin.skin = true;
+    const float light[3] = {0, 0, 1};  // normal (1,0,0): terminator band
+    ShadeInput in = shade_input(1, 0, 0);
+    const auto plain = shade_preview_pixel(skin, in, light);
+    in.quality = true;
+    const auto shaded = shade_preview_pixel(skin, in, light);
+    EXPECT_GT(shaded[0], plain[0]);
+    EXPECT_GT(shaded[0] - plain[0], shaded[2] - plain[2]);
+}
+
 TEST(PreviewShading, FlatAndTexel) {
     PreviewMaterial material = cel_material();
     material.flat = true;

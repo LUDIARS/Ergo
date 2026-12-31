@@ -96,7 +96,8 @@ struct MaterialPush {
     float shade[4];
     float line[4];   // rgb + line width scale
     float params[4]; // bias, rim, outline pass, has texture
-    float flags[4];  // flat, crystal, double sided, transparent
+    float flags[4];  // flat, crystal, skin, transparent (double-sided
+    // is pipeline culling, not a shader input)
     float face_flags[4]; // x: face, y: glasses, z: hair, w: has line colour
 };
 static_assert(sizeof(MaterialPush) == 96, "push constants must stay under 128 bytes");
@@ -118,7 +119,7 @@ MaterialPush material_push(const PreviewMaterial& m, bool outline_pass) {
     push.params[3] = m.texture >= 0 ? 1.0f : 0.0f;
     push.flags[0] = m.flat ? 1.0f : 0.0f;
     push.flags[1] = m.crystal ? 1.0f : 0.0f;
-    push.flags[2] = m.double_sided ? 1.0f : 0.0f;
+    push.flags[2] = m.skin ? 1.0f : 0.0f;
     push.flags[3] = m.transparent ? 1.0f : 0.0f;
     push.face_flags[0] = m.face ? 1.0f : 0.0f;
     push.face_flags[1] = m.glasses ? 1.0f : 0.0f;

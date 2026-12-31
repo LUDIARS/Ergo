@@ -53,6 +53,13 @@ struct PreviewMaterial {
                                  // "hair", not "hairin" which has no
                                  // UVs): strand groove shading
                                  // (face_feature.h hair_strand)
+    bool skin = false;           // skin material (the face material, or
+                                 // name/extras.tex == "skin"): SSS +
+                                 // procedural skin texture in the
+                                 // quality pass (preview_shading.h).
+                                 // Material-common, not preset-bound:
+                                 // Banko and Suihime both get it while
+                                 // the SDF face is on.
 };
 
 struct PreviewTexture {
