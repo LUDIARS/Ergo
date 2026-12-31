@@ -736,7 +736,7 @@
       "access": "event",
       "sharing": [
         {
-          "what": "全部",
+          "what": "shared_ptr の指す先",
           "kind": "immutable",
           "publish": "作り終えてから shared_ptr<const Set> で渡す"
         }
@@ -757,6 +757,47 @@
       "secrecy": "none",
       "faults": [],
       "reason": "状況の定義。読み込んだ後は変えず、差し替えるときは新しいものを渡す。実行中の側は、前のものを最後まで読める",
+      "gaps": []
+    },
+    {
+      "name": "situation-runtime",
+      "domain": "scene-composition",
+      "files": [
+        "src/situation/runtime.cpp"
+      ],
+      "lifetime": "unique",
+      "owner": "situation::Runtime",
+      "ends": "Runtime の破棄",
+      "identity": "none",
+      "hold": "call",
+      "moves": [],
+      "mutability": "owner",
+      "copy": "none",
+      "access": "event",
+      "sharing": [
+        {
+          "what": "持っている set と lock の変数、今の状況",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "swap_set と set_lock を呼ぶのは、ゲームのスレッドだけ。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "default": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": null
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "毎回の判定で全部を読む"
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "今の状況と、使っている定義への shared_ptr を持つ。定義の中身は変わらないが、どの定義を指すかは swap_set で変わるので、situation-sets と分ける",
       "gaps": []
     },
     {
