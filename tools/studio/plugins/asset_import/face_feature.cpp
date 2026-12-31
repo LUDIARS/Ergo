@@ -317,12 +317,15 @@ float sd_eye_opening(float qx, float qy, float rx, float ry, float side) {
     return sd_ellipse(qx, y, rx, ry);
 }
 
-// Segment with radius tapering r0 -> r1 (lash wing flick).
+// Segment with radius tapering r0 -> r1 (lash wing flick). t_out, when
+// given, receives the position along the segment (0 at a, 1 at b) so
+// the wing alpha can fade toward the tip.
 float sd_tapered_segment(float px, float py, float ax, float ay, float bx,
-                         float by, float r0, float r1) {
+                         float by, float r0, float r1, float* t_out = nullptr) {
     const float vx = bx - ax, vy = by - ay;
     const float t = clamp01(((px - ax) * vx + (py - ay) * vy)
                             / std::max(vx * vx + vy * vy, 1e-12f));
+    if (t_out) *t_out = t;
     const float dx = px - (ax + vx * t), dy = py - (ay + vy * t);
     return std::sqrt(dx * dx + dy * dy) - (r0 + (r1 - r0) * t);
 }
@@ -365,7 +368,21 @@ std::array<float, 3> face_feature_shade(float u, float v,
     // side at mid height plus a small lower one, eyelid shadow over the
     // top of sclera and iris, thin faint lower lid. Hue stays the
     // model's (Banko red, not the reference blue).
-    const float sclera[3] = {0.965f, 0.925f, 0.905f};  // not pure white
+    // Wet look and lash translucency follow the painted texture eye
+    // (model/tex.html eye()/eyeHi(), the earlier texture work): sclera
+    // vertical gradient #FFF9F6 -> #F6E0D8, translucent eyelid shadow
+    // (rgba(80,40,70,.34) fading down), a soft radial glow low in the
+    // iris (rgba(255,214,205,.38)), a bright tear line along the lower
+    // lid edge, highlights at alpha .95/.8 with a soft halo instead of
+    // hard discs, and lashes in the soft dark #5A2A3E (params.lash)
+    // with alpha graded root -> tip and along the wing so skin and
+    // sclera show through the tips; lower lid alpha .55, crease .32,
+    // as painted.
+    const float sclera_top[3] = {1.000f, 0.949f, 0.922f};     // #FFF9F6
+    const float sclera_bottom[3] = {0.922f, 0.744f, 0.689f};  // #F6E0D8
+    const float lid_shadow[3] = {0.080f, 0.021f, 0.061f};     // rgb(80,40,70)
+    const float wet_glow[3] = {1.000f, 0.673f, 0.616f};       // rgb(255,214,205)
+    const float tear_line[3] = {1.000f, 0.871f, 0.791f};      // warm white
     for (int i = 0; i < 2; ++i) {
         const EyeGeom& e = eyes[i];
         const float alpha = fade * c.eye_alpha[i];
@@ -388,14 +405,17 @@ std::array<float, 3> face_feature_shade(float u, float v,
                 p.lash[0] + (skin[0] - p.lash[0]) * 0.55f,
                 p.lash[1] + (skin[1] - p.lash[1]) * 0.55f,
                 p.lash[2] + (skin[2] - p.lash[2]) * 0.55f};
-            col = over(col, crease_col, crease * 0.38f * alpha);
+            col = over(col, crease_col, crease * 0.32f * alpha);
         }
-        // Sclera, with the eyelid shadow falling over its top.
-        const float lid_shade = 1.0f - 0.38f * smoothstep(e.cy + e.ry * 0.15f,
-                                                          e.cy - e.ry, v);
-        const float sclera_shaded[3] = {sclera[0] * lid_shade, sclera[1] * lid_shade,
-                                        sclera[2] * lid_shade};
-        col = over(col, sclera_shaded, inside * alpha);
+        // Sclera: wet vertical gradient, bright at the top warming
+        // toward the lower lid (painted #FFF9F6 -> #F6E0D8). The
+        // translucent eyelid shadow is laid over sclera and iris
+        // together below, as in the texture.
+        const float sclera_t = clamp01(0.5f + qy / (2.0f * e.ry));
+        const std::array<float, 3> sclera = mix3(
+            {sclera_top[0], sclera_top[1], sclera_top[2]},
+            {sclera_bottom[0], sclera_bottom[1], sclera_bottom[2]}, sclera_t);
+        col = over(col, sclera.data(), inside * alpha);
         // Iris: large ellipse clipped by the opening (the centre sits
         // low so the upper lid cuts it, as in the reference), slid
         // toward the camera by the parallax term.
@@ -423,13 +443,28 @@ std::array<float, 3> face_feature_shade(float u, float v,
                 std::min(p.iris_bottom[2] * 1.9f + 0.20f, 1.0f)};
             iris = mix3(iris, {glow_col[0], glow_col[1], glow_col[2]},
                         glow * 0.75f);
-            // Eyelid shadow over the top of the iris, and a dark limbal
-            // rim around the whole iris edge.
-            const float lid = 1.0f - 0.42f * smoothstep(0.42f, 0.04f, t);
+            // Dark limbal rim around the whole iris edge. (The eyelid
+            // shadow is the translucent overlay below, shared with the
+            // sclera, instead of a multiplicative darkening here.)
             const float rim = 0.30f + 0.70f * smoothstep(0.0f, -0.012f, d_iris);
-            const float iris_col[3] = {iris[0] * lid * rim, iris[1] * lid * rim,
-                                       iris[2] * lid * rim};
+            const float iris_col[3] = {iris[0] * rim, iris[1] * rim,
+                                       iris[2] * rim};
             col = over(col, iris_col, iris_alpha);
+        }
+        // Wet glow: soft radial light low in the eye, translucent over
+        // iris and sclera (painted rgba(255,214,205,.38) radial).
+        {
+            const float gd = std::hypot(u - icx, v - (icy + iry * 0.80f))
+                           / (iry * 0.85f);
+            const float fall = clamp01(1.0f - gd);
+            const float soft = fall * fall * (3.0f - 2.0f * fall);
+            col = over(col, wet_glow, 0.38f * soft * inside * alpha);
+        }
+        // Translucent eyelid shadow over the top of sclera and iris
+        // (painted rgba(80,40,70,.34) gradient fading down).
+        col = over(col, lid_shadow,
+                   0.34f * smoothstep(0.010f, -0.030f, qy) * inside * alpha);
+        if (iris_alpha > 0.0f) {
             // Pupil: small and near-black.
             const float d_pupil = sd_ellipse(u - icx, v - icy, irx * 0.26f, iry * 0.30f);
             const float pupil[3] = {p.iris_top[0] * 0.18f, p.iris_top[1] * 0.18f,
@@ -438,26 +473,48 @@ std::array<float, 3> face_feature_shade(float u, float v,
                        iris_alpha * smoothstep(kAa, -kAa, d_pupil));
             // Highlights: strong white main light toward the inner side
             // at mid height, small auxiliary low on the outer side
-            // (reference placement).
+            // (reference placement), at the painted alpha .95/.8 with
+            // a soft halo so the edge melts into the iris instead of
+            // reading as a hard disc (the wet look).
             const float white[3] = {1.0f, 1.0f, 1.0f};
-            const float d_h1 = std::hypot(u - (icx - side * 0.016f),
-                                          v - (icy - 0.004f)) - 0.011f;
-            col = over(col, white, iris_alpha * smoothstep(kAa, -kAa, d_h1));
-            const float d_h2 = std::hypot(u - (icx + side * 0.016f),
-                                          v - (icy + 0.020f)) - 0.0045f;
-            col = over(col, white, iris_alpha * 0.85f * smoothstep(kAa, -kAa, d_h2));
+            const auto highlight = [&](float hx, float hy, float r, float a) {
+                const float dist = std::hypot(u - hx, (v - hy) * 0.83f);
+                const float core = smoothstep(kAa, -kAa, dist - r);
+                const float halo = std::exp(-(dist / (r * 1.6f))
+                                            * (dist / (r * 1.6f)));
+                return iris_alpha * clamp01(core * a + halo * a * 0.18f);
+            };
+            col = over(col, white,
+                       highlight(icx - side * 0.016f, icy - 0.004f, 0.011f, 0.95f));
+            col = over(col, white,
+                       highlight(icx + side * 0.016f, icy + 0.020f, 0.0045f, 0.80f));
         }
-        // Lower lid line: thin and faint.
+        // Tear line: bright wet band where the lower lid meets the
+        // eyeball, strongest under the iris and fading at the corners.
+        {
+            const float band = std::exp(-((d_open + 0.0035f) / 0.0028f)
+                                        * ((d_open + 0.0035f) / 0.0028f));
+            const float tear = band * smoothstep(0.25f, 0.65f, qy / e.ry)
+                             * (1.0f - smoothstep(0.75f, 1.05f,
+                                                  std::abs(qx) / e.rx));
+            col = over(col, tear_line, 0.55f * tear * inside * alpha);
+        }
+        // Lower lid line: thin, at the painted alpha .55 in a lid tone
+        // between lash and skin, so it reads as a translucent line
+        // over the skin rather than a drawn stroke.
         const float lower = smoothstep(0.0008f, -0.0008f, d_open)
                           * smoothstep(-0.004f, -0.0015f, d_open)
                           * smoothstep(e.cy + e.ry * 0.30f, e.cy + e.ry * 0.65f, v);
-        const float lower_col[3] = {p.lash[0] + (skin[0] - p.lash[0]) * 0.35f,
-                                    p.lash[1] + (skin[1] - p.lash[1]) * 0.35f,
-                                    p.lash[2] + (skin[2] - p.lash[2]) * 0.35f};
-        col = over(col, lower_col, lower * 0.30f * alpha);
-        // Upper lash: thick dark band, thin at the inner corner, heavy
-        // through the outer third, plus a tapered wing flick at the
-        // outer corner.
+        const float lower_col[3] = {p.lash[0] + (skin[0] - p.lash[0]) * 0.45f,
+                                    p.lash[1] + (skin[1] - p.lash[1]) * 0.45f,
+                                    p.lash[2] + (skin[2] - p.lash[2]) * 0.45f};
+        col = over(col, lower_col, lower * 0.55f * alpha);
+        // Upper lash: thick band in the soft dark lash colour, thin at
+        // the inner corner, heavy through the outer third, plus a
+        // tapered wing flick at the outer corner. Alpha is graded as
+        // painted: dense at the root (opening edge), translucent at
+        // the tips, and fading along the wing, so skin and sclera
+        // show through instead of a solid black band.
         const float corner_t = std::clamp(side * qx / e.rx, -1.0f, 1.0f);
         const float lash_t = 0.006f
                            + 0.007f * smoothstep(-0.9f, 0.7f, corner_t)
@@ -465,11 +522,18 @@ std::array<float, 3> face_feature_shade(float u, float v,
         const float upper = smoothstep(0.002f, -0.001f, d_open)
                           * smoothstep(-lash_t - 0.003f, -lash_t + 0.002f, d_open)
                           * smoothstep(e.cy + 0.010f, e.cy - 0.012f, v);
+        const float lash_depth = clamp01(-d_open / std::max(lash_t, 1e-4f));
+        const float upper_alpha = upper
+            * (0.97f - 0.37f * smoothstep(0.30f, 1.0f, lash_depth))
+            * (0.78f + 0.22f * smoothstep(-1.0f, 0.4f, corner_t));
+        float wing_t = 0.0f;
         const float d_wing = sd_tapered_segment(
             u, v, e.cx + side * e.rx * 0.72f, e.cy - e.ry * 0.70f,
-            e.cx + side * e.rx * 1.10f, e.cy - e.ry * 1.00f, 0.0055f, 0.0008f);
-        const float wing = smoothstep(kAa, -kAa, d_wing);
-        col = over(col, p.lash, std::max(upper, wing) * alpha);
+            e.cx + side * e.rx * 1.10f, e.cy - e.ry * 1.00f, 0.0055f, 0.0008f,
+            &wing_t);
+        const float wing_alpha = smoothstep(kAa, -kAa, d_wing)
+            * (0.95f - 0.60f * smoothstep(0.25f, 1.0f, wing_t));
+        col = over(col, p.lash, std::max(upper_alpha, wing_alpha) * alpha);
     }
 
     // --- nose -------------------------------------------------------------

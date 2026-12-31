@@ -175,6 +175,32 @@ TEST(FaceFeature, EyeTouchGradientAndSpacing) {
                                                p.eye_center_v + p.eye_half_h * 0.4f,
                                                skin, skin, p, c);
     EXPECT_LT(sclera_top[0], sclera_bot[0]);
+    // Wet look (painted texture eye, tex.html): the sclera gradient
+    // warms toward the lower lid (green/red ratio drops), the tear
+    // line brightens the lower edge, and the highlight halo melts
+    // into the iris instead of ending at a hard disc edge.
+    EXPECT_LT(sclera_bot[1] / sclera_bot[0], sclera_top[1] / sclera_top[0]);
+    const auto tear = face_feature_shade(eye_u - 0.060f,
+                                         p.eye_center_v + 0.040f,
+                                         skin, skin, p, c);
+    const auto above_tear = face_feature_shade(eye_u - 0.060f,
+                                               p.eye_center_v + 0.028f,
+                                               skin, skin, p, c);
+    EXPECT_GT(tear[0], above_tear[0]);
+    const auto halo = face_feature_shade(eye_u - 0.016f - 0.013f,
+                                         icy - 0.004f, skin, skin, p, c);
+    const auto plain_iris = face_feature_shade(eye_u + 0.031f,
+                                               icy - 0.004f, skin, skin, p, c);
+    EXPECT_GT(halo[0], plain_iris[0] + 0.05f);
+    // Lash translucency: the wing tip lets the skin show through, so
+    // it is much lighter than the dense wing root.
+    const auto wing_root = face_feature_shade(
+        eye_u + p.eye_half_w * 0.76f, p.eye_center_v - p.eye_half_h * 0.73f,
+        skin, skin, p, c);
+    const auto wing_tip = face_feature_shade(
+        eye_u + p.eye_half_w * 1.06f, p.eye_center_v - p.eye_half_h * 0.97f,
+        skin, skin, p, c);
+    EXPECT_GT(wing_tip[0], wing_root[0] + 0.15f);
 }
 
 TEST(FaceFeature, ShadeParallaxSlidesIrisTowardCamera) {

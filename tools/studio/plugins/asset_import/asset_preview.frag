@@ -94,9 +94,13 @@ float sd_eye_opening(vec2 q, vec2 r, float side) {
     return sd_ellipse(vec2(q.x, y), r);
 }
 
-float sd_tapered_segment(vec2 p, vec2 a, vec2 b, float r0, float r1) {
+// t_out receives the position along the segment so the lash wing
+// alpha can fade toward the tip.
+float sd_tapered_segment(vec2 p, vec2 a, vec2 b, float r0, float r1,
+                         out float t_out) {
     vec2 v = b - a;
     float t = clamp(dot(p - a, v) / max(dot(v, v), 1e-12), 0.0, 1.0);
+    t_out = t;
     return length(p - (a + v * t)) - mix(r0, r1, t);
 }
 
@@ -158,8 +162,19 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
     // lower band, dark limbal rim), small dark pupil, strong inner
     // mid-height highlight plus a small lower one, eyelid shadow over
     // sclera and iris tops, thin faint lower lid, faint crease
-    // (reference eye shape and touch; hue stays the model's).
-    vec3 sclera = vec3(0.965, 0.925, 0.905);
+    // (reference eye shape and touch; hue stays the model's). Wet look
+    // and lash translucency follow the painted texture eye
+    // (model/tex.html eye()/eyeHi()): sclera gradient #FFF9F6 ->
+    // #F6E0D8, translucent eyelid shadow rgba(80,40,70,.34), soft
+    // radial glow rgba(255,214,205,.38) low in the eye, tear line
+    // along the lower lid, highlights alpha .95/.8 with soft halos,
+    // lash alpha graded root -> tip and along the wing, lower lid
+    // alpha .55, crease .32. Mirrors face_feature.cpp.
+    vec3 sclera_top = vec3(1.000, 0.949, 0.922);
+    vec3 sclera_bottom = vec3(0.922, 0.744, 0.689);
+    vec3 lid_shadow = vec3(0.080, 0.021, 0.061);
+    vec3 wet_glow = vec3(1.000, 0.673, 0.616);
+    vec3 tear_line = vec3(1.000, 0.871, 0.791);
     for (int i = 0; i < 2; i++) {
         vec4 e = eye_geom(i);
         float alpha = fade * (i == 0 ? frame.face2.x : frame.face2.y);
@@ -175,9 +190,12 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
                      * (1.0 - smoothstep(-0.016, 0.0, q.y))
                      * (1.0 - smoothstep(0.55, 0.95, abs(q.x) / e.z));
         col = mix(col, mix(frame.face_col2.rgb, skin, 0.55),
-                  crease * 0.38 * alpha);
-        float lid_shade = 1.0 - 0.38 * (1.0 - smoothstep(e.y - e.w, e.y + e.w * 0.15, uv.y));
-        col = mix(col, sclera * lid_shade, inside * alpha);
+                  crease * 0.32 * alpha);
+        // Sclera wet vertical gradient; the translucent eyelid shadow
+        // goes over sclera and iris together below.
+        float sclera_t = clamp(0.5 + q.y / (2.0 * e.w), 0.0, 1.0);
+        col = mix(col, mix(sclera_top, sclera_bottom, sclera_t),
+                  inside * alpha);
         float width = i == 0 ? frame.face1.x : frame.face1.y;
         vec2 ic = vec2(e.x + frame.face0.w, e.y + 0.006);
         vec2 ir = vec2(frame.face_uv1.x * sqrt(width), frame.face_uv1.x * 1.19);
@@ -195,34 +213,72 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
                                     + vec3(0.28, 0.16, 0.20),
                                 vec3(1.0));
             iris = mix(iris, glow_col, glow * 0.75);
-            float lid = 1.0 - 0.42 * (1.0 - smoothstep(0.04, 0.42, t));
             float rim = 0.30 + 0.70 * (1.0 - smoothstep(-0.012, 0.0, d_iris));
-            col = mix(col, iris * lid * rim, iris_alpha);
+            col = mix(col, iris * rim, iris_alpha);
+        }
+        // Wet glow: soft radial light low in the eye, translucent over
+        // iris and sclera.
+        {
+            float gd = length(uv - vec2(ic.x, ic.y + ir.y * 0.80))
+                     / (ir.y * 0.85);
+            float fall = clamp(1.0 - gd, 0.0, 1.0);
+            float soft = fall * fall * (3.0 - 2.0 * fall);
+            col = mix(col, wet_glow, 0.38 * soft * inside * alpha);
+        }
+        // Translucent eyelid shadow over sclera and iris tops.
+        col = mix(col, lid_shadow,
+                  0.34 * (1.0 - smoothstep(-0.030, 0.010, q.y))
+                      * inside * alpha);
+        if (iris_alpha > 0.0) {
             float d_pupil = sd_ellipse(uv - ic, vec2(ir.x * 0.26, ir.y * 0.30));
             col = mix(col, frame.face_col0.rgb * 0.18,
                       iris_alpha * (1.0 - smoothstep(-AA, AA, d_pupil)));
-            float d_h1 = length(uv - (ic + vec2(-side * 0.016, -0.004))) - 0.011;
+            // Highlights alpha .95/.8 with soft halos (wet look).
+            vec2 h1 = ic + vec2(-side * 0.016, -0.004);
+            float dist1 = length(vec2(uv.x - h1.x, (uv.y - h1.y) * 0.83));
+            float core1 = 1.0 - smoothstep(-AA, AA, dist1 - 0.011);
+            float halo1 = exp(-pow(dist1 / 0.0176, 2.0));
             col = mix(col, vec3(1.0),
-                      iris_alpha * (1.0 - smoothstep(-AA, AA, d_h1)));
-            float d_h2 = length(uv - (ic + vec2(side * 0.016, 0.020))) - 0.0045;
+                      iris_alpha * clamp(core1 * 0.95 + halo1 * 0.171, 0.0, 1.0));
+            vec2 h2 = ic + vec2(side * 0.016, 0.020);
+            float dist2 = length(vec2(uv.x - h2.x, (uv.y - h2.y) * 0.83));
+            float core2 = 1.0 - smoothstep(-AA, AA, dist2 - 0.0045);
+            float halo2 = exp(-pow(dist2 / 0.0072, 2.0));
             col = mix(col, vec3(1.0),
-                      iris_alpha * 0.85 * (1.0 - smoothstep(-AA, AA, d_h2)));
+                      iris_alpha * clamp(core2 * 0.80 + halo2 * 0.144, 0.0, 1.0));
+        }
+        // Tear line along the lower lid edge.
+        {
+            float band = exp(-pow((d_open + 0.0035) / 0.0028, 2.0));
+            float tear = band * smoothstep(0.25, 0.65, q.y / e.w)
+                       * (1.0 - smoothstep(0.75, 1.05, abs(q.x) / e.z));
+            col = mix(col, tear_line, 0.55 * tear * inside * alpha);
         }
         float lower = (1.0 - smoothstep(-0.0008, 0.0008, d_open))
                     * smoothstep(-0.004, -0.0015, d_open)
                     * smoothstep(e.y + e.w * 0.30, e.y + e.w * 0.65, uv.y);
-        col = mix(col, mix(frame.face_col2.rgb, skin, 0.35), lower * 0.30 * alpha);
+        col = mix(col, mix(frame.face_col2.rgb, skin, 0.45), lower * 0.55 * alpha);
+        // Upper lash alpha graded root -> tip and along the wing, so
+        // skin/sclera show through the tips (painted translucency).
         float corner_t = clamp(side * q.x / e.z, -1.0, 1.0);
         float lash_t = 0.006 + 0.007 * smoothstep(-0.9, 0.7, corner_t)
                      + 0.003 * clamp(-q.y / e.w, 0.0, 1.0);
         float upper = (1.0 - smoothstep(-0.001, 0.002, d_open))
                     * smoothstep(-lash_t - 0.003, -lash_t + 0.002, d_open)
                     * (1.0 - smoothstep(e.y - 0.012, e.y + 0.010, uv.y));
+        float lash_depth = clamp(-d_open / max(lash_t, 1e-4), 0.0, 1.0);
+        float upper_alpha = upper
+            * (0.97 - 0.37 * smoothstep(0.30, 1.0, lash_depth))
+            * (0.78 + 0.22 * smoothstep(-1.0, 0.4, corner_t));
+        float wing_t;
         float d_wing = sd_tapered_segment(
             uv, vec2(e.x + side * e.z * 0.72, e.y - e.w * 0.70),
-            vec2(e.x + side * e.z * 1.10, e.y - e.w * 1.00), 0.0055, 0.0008);
-        float wing = 1.0 - smoothstep(-AA, AA, d_wing);
-        col = mix(col, frame.face_col2.rgb, max(upper, wing) * alpha);
+            vec2(e.x + side * e.z * 1.10, e.y - e.w * 1.00), 0.0055, 0.0008,
+            wing_t);
+        float wing_alpha = (1.0 - smoothstep(-AA, AA, d_wing))
+            * (0.95 - 0.60 * smoothstep(0.25, 1.0, wing_t));
+        col = mix(col, frame.face_col2.rgb,
+                  max(upper_alpha, wing_alpha) * alpha);
     }
 
     // Nose: point from the front, line diagonally, absorbed in profile
