@@ -84,6 +84,22 @@ float sd_ellipse(vec2 p, vec2 r) {
     return k1 * (k1 - 1.0) / k2;
 }
 
+// Almond eye opening: centre line tilts up toward the outer corner,
+// top half compressed (straighter upper lid), bottom slightly fuller.
+// side: -1 = u<0.5 eye, +1 = u>0.5 eye. Mirrors face_feature.cpp.
+float sd_eye_opening(vec2 q, vec2 r, float side) {
+    float t = clamp(side * q.x / r.x, -1.3, 1.3);
+    float y = q.y + 0.009 * t;
+    y *= y < 0.0 ? 1.22 : 0.94;
+    return sd_ellipse(vec2(q.x, y), r);
+}
+
+float sd_tapered_segment(vec2 p, vec2 a, vec2 b, float r0, float r1) {
+    vec2 v = b - a;
+    float t = clamp(dot(p - a, v) / max(dot(v, v), 1e-12), 0.0, 1.0);
+    return length(p - (a + v * t)) - mix(r0, r1, t);
+}
+
 float sd_segment(vec2 p, vec2 a, vec2 b) {
     vec2 pa = p - a, ba = b - a;
     float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-12), 0.0, 1.0);
@@ -136,47 +152,64 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
     }
     vec3 col = mix(texel, skin, mask * fade);
 
-    // Eyes: sclera, iris (clipped by the opening, parallax slide), pupil,
-    // highlights, lower lid, upper lash.
+    // Eyes: almond opening with sharp upturned outer corner, thick
+    // dark upper lash with a tapered wing flick, large iris clipped by
+    // the upper lid, small pupil/highlights, thin faint lower lid,
+    // faint crease (reference eye shape; colours stay the model's).
     vec3 sclera = vec3(1.0, 0.956, 0.9387);
     for (int i = 0; i < 2; i++) {
         vec4 e = eye_geom(i);
         float alpha = fade * (i == 0 ? frame.face2.x : frame.face2.y);
         if (alpha <= 0.0) continue;
-        float d_open = sd_ellipse(uv - e.xy, e.zw);
+        float side = i == 0 ? -1.0 : 1.0;
+        vec2 q = uv - e.xy;
+        float d_open = sd_eye_opening(q, e.zw, side);
         float inside = 1.0 - smoothstep(-AA, AA, d_open);
-        float lid_shade = 1.0 - 0.18 * (1.0 - smoothstep(e.y - e.w, e.y, uv.y));
+        float d_crease = abs(sd_eye_opening(q + vec2(0.0, 0.003),
+                                            vec2(e.z * 0.90, e.w * 1.20),
+                                            side)) - 0.0011;
+        float crease = (1.0 - smoothstep(-AA, AA, d_crease))
+                     * (1.0 - smoothstep(-0.016, 0.0, q.y))
+                     * (1.0 - smoothstep(0.55, 0.95, abs(q.x) / e.z));
+        col = mix(col, mix(frame.face_col2.rgb, skin, 0.55),
+                  crease * 0.38 * alpha);
+        float lid_shade = 1.0 - 0.25 * (1.0 - smoothstep(e.y - e.w, e.y, uv.y));
         col = mix(col, sclera * lid_shade, inside * alpha);
         float width = i == 0 ? frame.face1.x : frame.face1.y;
-        vec2 ic = vec2(e.x + frame.face0.w, e.y + 0.002);
-        vec2 ir = vec2(frame.face_uv1.x * sqrt(width), frame.face_uv1.x * 1.28);
+        vec2 ic = vec2(e.x + frame.face0.w, e.y + 0.006);
+        vec2 ir = vec2(frame.face_uv1.x * sqrt(width), frame.face_uv1.x * 1.19);
         float d_iris = sd_ellipse(uv - ic, ir);
         float iris_alpha = inside * (1.0 - smoothstep(-AA, AA, d_iris)) * alpha;
         if (iris_alpha > 0.0) {
             float t = clamp((uv.y - (ic.y - ir.y)) / (2.0 * ir.y), 0.0, 1.0);
             vec3 iris = mix(frame.face_col0.rgb, frame.face_col1.rgb, pow(t, 1.2));
-            float rim = 0.55 + 0.45 * (1.0 - smoothstep(-0.012, 0.0, d_iris));
+            float rim = 0.45 + 0.55 * (1.0 - smoothstep(-0.010, 0.0, d_iris));
             col = mix(col, iris * rim, iris_alpha);
-            float d_pupil = sd_ellipse(uv - ic, ir * 0.45);
+            float d_pupil = sd_ellipse(uv - ic, vec2(ir.x * 0.30, ir.y * 0.34));
             col = mix(col, frame.face_col0.rgb * 0.30,
                       iris_alpha * (1.0 - smoothstep(-AA, AA, d_pupil)));
-            float d_h1 = length(uv - (ic + vec2(-0.010, -0.020))) - 0.009;
+            float d_h1 = length(uv - (ic + vec2(-side * 0.013, -0.022))) - 0.0075;
             col = mix(col, vec3(1.0),
                       iris_alpha * 0.95 * (1.0 - smoothstep(-AA, AA, d_h1)));
-            float d_h2 = length(uv - (ic + vec2(0.012, 0.016))) - 0.0045;
+            float d_h2 = length(uv - (ic + vec2(side * 0.014, 0.014))) - 0.0038;
             col = mix(col, vec3(1.0),
-                      iris_alpha * 0.80 * (1.0 - smoothstep(-AA, AA, d_h2)));
+                      iris_alpha * 0.75 * (1.0 - smoothstep(-AA, AA, d_h2)));
         }
-        float lower = (1.0 - smoothstep(-0.001, 0.001, d_open))
-                    * smoothstep(-0.006, -0.002, d_open)
+        float lower = (1.0 - smoothstep(-0.0008, 0.0008, d_open))
+                    * smoothstep(-0.004, -0.0015, d_open)
                     * smoothstep(e.y + e.w * 0.30, e.y + e.w * 0.65, uv.y);
-        col = mix(col, mix(frame.face_col2.rgb, skin, 0.35), lower * 0.45 * alpha);
-        float corner = abs(uv.x - e.x) / e.z;
-        float lash_t = 0.011 * (1.0 - 0.6 * smoothstep(0.70, 1.0, corner));
+        col = mix(col, mix(frame.face_col2.rgb, skin, 0.35), lower * 0.30 * alpha);
+        float corner_t = clamp(side * q.x / e.z, -1.0, 1.0);
+        float lash_t = 0.006 + 0.007 * smoothstep(-0.9, 0.7, corner_t)
+                     + 0.003 * clamp(-q.y / e.w, 0.0, 1.0);
         float upper = (1.0 - smoothstep(-0.001, 0.002, d_open))
                     * smoothstep(-lash_t - 0.003, -lash_t + 0.002, d_open)
-                    * (1.0 - smoothstep(e.y - 0.010, e.y + 0.014, uv.y));
-        col = mix(col, frame.face_col2.rgb, upper * alpha);
+                    * (1.0 - smoothstep(e.y - 0.012, e.y + 0.010, uv.y));
+        float d_wing = sd_tapered_segment(
+            uv, vec2(e.x + side * e.z * 0.72, e.y - e.w * 0.70),
+            vec2(e.x + side * e.z * 1.10, e.y - e.w * 1.00), 0.0055, 0.0008);
+        float wing = 1.0 - smoothstep(-AA, AA, d_wing);
+        col = mix(col, frame.face_col2.rgb, max(upper, wing) * alpha);
     }
 
     // Nose: point from the front, line diagonally, absorbed in profile

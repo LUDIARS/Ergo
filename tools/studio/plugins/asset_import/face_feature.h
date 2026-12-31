@@ -151,7 +151,11 @@ struct FaceSector {
     // the whole frame to the camera side, brings the far lens forward
     // off the cheek and keeps the temple ends near the ears; a slight
     // x-scale counters the lens separation the rotation opens up, and a
-    // small forward push stops the bridge sinking into the nose.
+    // small forward push stops the bridge sinking into the nose. From
+    // yaw 60 the keys return to identity: in profile the modelled
+    // glasses position reads better than the cheat (user judgement on
+    // the yaw 60-80 shots), and the 50 -> 60 segment interpolates the
+    // cheat back out smoothly.
     float glasses_rot_deg;  // cheat rotation toward the camera (deg)
     float glasses_scale_x;  // frame width scale about the pivot
     float glasses_push;     // forward (+Z) push, normalized model units

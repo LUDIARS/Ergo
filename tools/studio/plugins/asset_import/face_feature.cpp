@@ -111,6 +111,8 @@ const FaceFeatureParams& face_feature_params(FaceFeaturePreset preset) {
     static const FaceFeatureParams generic{};
     static const FaceFeatureParams banko = [] {
         FaceFeatureParams p;
+        p.eye_half_h = 0.053f;    // almond opening, less tall than round
+        p.iris_radius_u = 0.047f; // large iris, little sclera (reference)
         p.skin[0] = 0.9823f; p.skin[1] = 0.8228f; p.skin[2] = 0.7231f;   // #FDEADD
         p.iris_top[0] = 0.0999f; p.iris_top[1] = 0.0110f; p.iris_top[2] = 0.0409f;  // #591B39
         p.iris_bottom[0] = 0.5457f; p.iris_bottom[1] = 0.1878f; p.iris_bottom[2] = 0.2270f;  // #C37883
@@ -158,8 +160,10 @@ const std::array<FaceSector, 9>& face_sectors() {
     // small residual because the far eye itself is fading out there)
     // and checked visually against stronger rotation (16deg at yaw30
     // over-turns the frame) and pure sideways translation (temples
-    // leave the ears). Rotation is capped: past yaw 60 the profile
-    // reads better with the frame mostly side-on.
+    // leave the ears). From yaw 60 the cheat returns to identity
+    // (user judgement on the yaw 60-80 shots: the modelled position
+    // reads better in profile); the 50 -> 60 segment interpolates the
+    // rotation/scale/push back out smoothly.
     static const std::array<FaceSector, 9> sectors{{
         // yaw  farW  nearW farSh  nearSh  farA  noseA noseSh noseLen mouthW mouthSh mouthA parallax gRot  gScale gPush
         { 0.0f, 1.00f, 1.00f, 0.000f,  0.000f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 0.000f, 1.00f, 0.000f,  0.0f, 1.00f, 0.0000f},
@@ -168,9 +172,9 @@ const std::array<FaceSector, 9>& face_sectors() {
         {30.0f, 1.35f, 0.74f, 0.038f, -0.004f, 1.00f, 0.85f, 0.003f, 1.4f, 1.08f, 0.006f, 1.00f, 0.009f,  7.5f, 0.92f, 0.0009f},
         {40.0f, 1.45f, 0.68f, 0.055f, -0.006f, 1.00f, 0.70f, 0.004f, 1.6f, 1.15f, 0.008f, 1.00f, 0.011f, 10.0f, 0.91f, 0.0013f},
         {50.0f, 1.40f, 0.66f, 0.070f, -0.008f, 0.95f, 0.50f, 0.005f, 1.8f, 1.25f, 0.010f, 1.00f, 0.013f, 12.0f, 0.91f, 0.0016f},
-        {60.0f, 1.25f, 0.64f, 0.078f, -0.010f, 0.75f, 0.35f, 0.006f, 2.0f, 1.45f, 0.012f, 0.95f, 0.014f, 13.5f, 0.91f, 0.0019f},
-        {70.0f, 1.10f, 0.62f, 0.075f, -0.010f, 0.40f, 0.20f, 0.006f, 2.0f, 1.65f, 0.014f, 0.85f, 0.015f, 15.0f, 0.91f, 0.0019f},
-        {80.0f, 1.00f, 0.60f, 0.080f, -0.010f, 0.12f, 0.10f, 0.006f, 2.0f, 1.55f, 0.016f, 0.75f, 0.015f, 17.0f, 0.92f, 0.0019f},
+        {60.0f, 1.25f, 0.64f, 0.078f, -0.010f, 0.75f, 0.35f, 0.006f, 2.0f, 1.45f, 0.012f, 0.95f, 0.014f,  0.0f, 1.00f, 0.0000f},
+        {70.0f, 1.10f, 0.62f, 0.075f, -0.010f, 0.40f, 0.20f, 0.006f, 2.0f, 1.65f, 0.014f, 0.85f, 0.015f,  0.0f, 1.00f, 0.0000f},
+        {80.0f, 1.00f, 0.60f, 0.080f, -0.010f, 0.12f, 0.10f, 0.006f, 2.0f, 1.55f, 0.016f, 0.75f, 0.015f,  0.0f, 1.00f, 0.0000f},
     }};
     return sectors;
 }
@@ -292,6 +296,29 @@ EyeGeom eye_geom(int eye, const FaceFeatureParams& p, const FaceCorrection& c) {
 
 constexpr float kAa = 0.0015f;  // SDF antialiasing band, UV units
 
+// Almond eye opening (reference eye shape: sharp upturned outer corner,
+// inner corner slightly lower, straighter upper lid). The ellipse is
+// warped before evaluation: the centre line tilts up toward the outer
+// corner (+0.009 v across the half width), the top half is compressed
+// (x1.22, flatter lid line) and the bottom half slightly fuller
+// (x0.94). side: -1 = u<0.5 eye, +1 = u>0.5 eye (outer = side direction).
+float sd_eye_opening(float qx, float qy, float rx, float ry, float side) {
+    const float t = std::clamp(side * qx / rx, -1.3f, 1.3f);
+    float y = qy + 0.009f * t;
+    y *= y < 0.0f ? 1.22f : 0.94f;
+    return sd_ellipse(qx, y, rx, ry);
+}
+
+// Segment with radius tapering r0 -> r1 (lash wing flick).
+float sd_tapered_segment(float px, float py, float ax, float ay, float bx,
+                         float by, float r0, float r1) {
+    const float vx = bx - ax, vy = by - ay;
+    const float t = clamp01(((px - ax) * vx + (py - ay) * vy)
+                            / std::max(vx * vx + vy * vy, 1e-12f));
+    const float dx = px - (ax + vx * t), dy = py - (ay + vy * t);
+    return std::sqrt(dx * dx + dy * dy) - (r0 + (r1 - r0) * t);
+}
+
 } // namespace
 
 std::array<float, 3> face_feature_shade(float u, float v,
@@ -321,24 +348,48 @@ std::array<float, 3> face_feature_shade(float u, float v,
     std::array<float, 3> col = mix3(texel, skin, mask * fade);
 
     // --- eyes -------------------------------------------------------------
+    // Shape follows the reference eye (user-supplied): almond opening
+    // with a sharp upturned outer corner, thick dark upper lash tapering
+    // toward the inner corner and flicking out at the outer corner,
+    // large iris clipped by the upper lid, small pupil, small upper
+    // highlight, thin faint lower lid. Colours stay the model's.
     const float sclera[3] = {1.0f, 0.956f, 0.9387f};  // #FFFAF8
     for (int i = 0; i < 2; ++i) {
         const EyeGeom& e = eyes[i];
         const float alpha = fade * c.eye_alpha[i];
         if (alpha <= 0.0f) continue;
-        const float d_open = sd_ellipse(u - e.cx, v - e.cy, e.rx, e.ry);
+        const float side = i == 0 ? -1.0f : 1.0f;
+        const float qx = u - e.cx, qy = v - e.cy;
+        const float d_open = sd_eye_opening(qx, qy, e.rx, e.ry, side);
         const float inside = smoothstep(kAa, -kAa, d_open);
+        // Faint crease arc above the opening, fading at the corners.
+        {
+            const float d_crease = std::abs(sd_eye_opening(
+                                       qx, qy + 0.003f, e.rx * 0.90f,
+                                       e.ry * 1.20f, side))
+                                 - 0.0011f;
+            const float crease = smoothstep(kAa, -kAa, d_crease)
+                               * smoothstep(0.0f, -0.016f, qy)
+                               * (1.0f - smoothstep(0.55f, 0.95f,
+                                                    std::abs(qx) / e.rx));
+            const float crease_col[3] = {
+                p.lash[0] + (skin[0] - p.lash[0]) * 0.55f,
+                p.lash[1] + (skin[1] - p.lash[1]) * 0.55f,
+                p.lash[2] + (skin[2] - p.lash[2]) * 0.55f};
+            col = over(col, crease_col, crease * 0.38f * alpha);
+        }
         // Sclera, shaded toward the upper lid.
-        const float lid_shade = 1.0f - 0.18f * smoothstep(e.cy, e.cy - e.ry, v);
+        const float lid_shade = 1.0f - 0.25f * smoothstep(e.cy, e.cy - e.ry, v);
         const float sclera_shaded[3] = {sclera[0] * lid_shade, sclera[1] * lid_shade,
                                         sclera[2] * lid_shade};
         col = over(col, sclera_shaded, inside * alpha);
-        // Iris: ellipse clipped by the opening (upper/lower lids cut it),
-        // slid toward the camera by the parallax term.
+        // Iris: large ellipse clipped by the opening (the centre sits
+        // low so the upper lid cuts it, as in the reference), slid
+        // toward the camera by the parallax term.
         const float icx = e.cx + c.iris_parallax;
-        const float icy = e.cy + 0.002f;
+        const float icy = e.cy + 0.006f;
         const float irx = p.iris_radius_u * std::sqrt(c.eye_width[i]);
-        const float iry = p.iris_radius_u * 1.28f;
+        const float iry = p.iris_radius_u * 1.19f;
         const float d_iris = sd_ellipse(u - icx, v - icy, irx, iry);
         const float iris_alpha = inside * smoothstep(kAa, -kAa, d_iris) * alpha;
         if (iris_alpha > 0.0f) {
@@ -347,38 +398,47 @@ std::array<float, 3> face_feature_shade(float u, float v,
                 {p.iris_top[0], p.iris_top[1], p.iris_top[2]},
                 {p.iris_bottom[0], p.iris_bottom[1], p.iris_bottom[2]},
                 std::pow(t, 1.2f));
-            const float rim = 0.55f + 0.45f * smoothstep(0.0f, -0.012f, d_iris);
+            const float rim = 0.45f + 0.55f * smoothstep(0.0f, -0.010f, d_iris);
             const float iris_col[3] = {iris[0] * rim, iris[1] * rim, iris[2] * rim};
             col = over(col, iris_col, iris_alpha);
-            // Pupil.
-            const float d_pupil = sd_ellipse(u - icx, v - icy, irx * 0.45f, iry * 0.45f);
+            // Pupil: small.
+            const float d_pupil = sd_ellipse(u - icx, v - icy, irx * 0.30f, iry * 0.34f);
             const float pupil[3] = {p.iris_top[0] * 0.30f, p.iris_top[1] * 0.30f,
                                     p.iris_top[2] * 0.30f};
             col = over(col, pupil,
                        iris_alpha * smoothstep(kAa, -kAa, d_pupil));
-            // Highlights: one large upper, one small lower.
+            // Highlights: small, upper-inner; tiny lower-outer.
             const float white[3] = {1.0f, 1.0f, 1.0f};
-            const float d_h1 = std::hypot(u - (icx - 0.010f), v - (icy - 0.020f)) - 0.009f;
+            const float d_h1 = std::hypot(u - (icx - side * 0.013f),
+                                          v - (icy - 0.022f)) - 0.0075f;
             col = over(col, white, iris_alpha * 0.95f * smoothstep(kAa, -kAa, d_h1));
-            const float d_h2 = std::hypot(u - (icx + 0.012f), v - (icy + 0.016f)) - 0.0045f;
-            col = over(col, white, iris_alpha * 0.80f * smoothstep(kAa, -kAa, d_h2));
+            const float d_h2 = std::hypot(u - (icx + side * 0.014f),
+                                          v - (icy + 0.014f)) - 0.0038f;
+            col = over(col, white, iris_alpha * 0.75f * smoothstep(kAa, -kAa, d_h2));
         }
-        // Lower lid line: thin, soft.
-        const float lower = smoothstep(0.001f, -0.001f, d_open)
-                          * smoothstep(-0.006f, -0.002f, d_open)
+        // Lower lid line: thin and faint.
+        const float lower = smoothstep(0.0008f, -0.0008f, d_open)
+                          * smoothstep(-0.004f, -0.0015f, d_open)
                           * smoothstep(e.cy + e.ry * 0.30f, e.cy + e.ry * 0.65f, v);
         const float lower_col[3] = {p.lash[0] + (skin[0] - p.lash[0]) * 0.35f,
                                     p.lash[1] + (skin[1] - p.lash[1]) * 0.35f,
                                     p.lash[2] + (skin[2] - p.lash[2]) * 0.35f};
-        col = over(col, lower_col, lower * 0.45f * alpha);
-        // Upper lash: thick band along the top edge, tapering at the
-        // corners.
-        const float corner = std::abs(u - e.cx) / e.rx;
-        const float lash_t = 0.011f * (1.0f - 0.6f * smoothstep(0.70f, 1.0f, corner));
+        col = over(col, lower_col, lower * 0.30f * alpha);
+        // Upper lash: thick dark band, thin at the inner corner, heavy
+        // through the outer third, plus a tapered wing flick at the
+        // outer corner.
+        const float corner_t = std::clamp(side * qx / e.rx, -1.0f, 1.0f);
+        const float lash_t = 0.006f
+                           + 0.007f * smoothstep(-0.9f, 0.7f, corner_t)
+                           + 0.003f * clamp01(-qy / e.ry);
         const float upper = smoothstep(0.002f, -0.001f, d_open)
                           * smoothstep(-lash_t - 0.003f, -lash_t + 0.002f, d_open)
-                          * smoothstep(e.cy + 0.014f, e.cy - 0.010f, v);
-        col = over(col, p.lash, upper * alpha);
+                          * smoothstep(e.cy + 0.010f, e.cy - 0.012f, v);
+        const float d_wing = sd_tapered_segment(
+            u, v, e.cx + side * e.rx * 0.72f, e.cy - e.ry * 0.70f,
+            e.cx + side * e.rx * 1.10f, e.cy - e.ry * 1.00f, 0.0055f, 0.0008f);
+        const float wing = smoothstep(kAa, -kAa, d_wing);
+        col = over(col, p.lash, std::max(upper, wing) * alpha);
     }
 
     // --- nose -------------------------------------------------------------
@@ -408,13 +468,14 @@ float face_displacement(float u, float v, const FaceFeatureParams& p,
     float h = 0.0f;
     for (int i = 0; i < 2; ++i) {
         const EyeGeom e = eye_geom(i, p, c);
-        const float d_open = sd_ellipse(u - e.cx, v - e.cy, e.rx, e.ry);
+        const float side = i == 0 ? -1.0f : 1.0f;
+        const float d_open = sd_eye_opening(u - e.cx, v - e.cy, e.rx, e.ry, side);
         // Eyelid bulge ring around the opening; slight recess over the iris.
         const float ring = std::exp(-(d_open / 0.012f) * (d_open / 0.012f));
         h += 0.0016f * ring * c.eye_alpha[i];
         const float icx = e.cx + c.iris_parallax;
-        const float d_iris = sd_ellipse(u - icx, v - (e.cy + 0.002f),
-                                        p.iris_radius_u, p.iris_radius_u * 1.28f);
+        const float d_iris = sd_ellipse(u - icx, v - (e.cy + 0.006f),
+                                        p.iris_radius_u, p.iris_radius_u * 1.19f);
         h -= 0.0007f * smoothstep(0.004f, -0.004f, d_iris) * c.eye_alpha[i];
     }
     // Nose-bridge ridge along the centre line, brow to nose tip.

@@ -127,6 +127,13 @@ float sd_ellipse(vec2 p, vec2 r) {
     return k1 * (k1 - 1.0) / k2;
 }
 
+float sd_eye_opening(vec2 q, vec2 r, float side) {
+    float t = clamp(side * q.x / r.x, -1.3, 1.3);
+    float y = q.y + 0.009 * t;
+    y *= y < 0.0 ? 1.22 : 0.94;
+    return sd_ellipse(vec2(q.x, y), r);
+}
+
 float sd_mouth_arc(vec2 p, float half_w, float depth) {
     float x = clamp(p.x, -half_w, half_w);
     float curve_y = depth * (1.0 - (x / half_w) * (x / half_w));
@@ -152,12 +159,13 @@ float face_displacement(vec2 uv) {
     for (int i = 0; i < 2; i++) {
         vec4 e = eye_geom(i);
         float eye_alpha = i == 0 ? frame.face2.x : frame.face2.y;
-        float d_open = sd_ellipse(uv - e.xy, e.zw);
+        float side = i == 0 ? -1.0 : 1.0;
+        float d_open = sd_eye_opening(uv - e.xy, e.zw, side);
         float ring = exp(-pow(d_open / 0.012, 2.0));
         h += 0.0016 * ring * eye_alpha;
-        vec2 ic = vec2(e.x + frame.face0.w, e.y + 0.002);
+        vec2 ic = vec2(e.x + frame.face0.w, e.y + 0.006);
         float d_iris = sd_ellipse(uv - ic,
-                                  vec2(frame.face_uv1.x, frame.face_uv1.x * 1.28));
+                                  vec2(frame.face_uv1.x, frame.face_uv1.x * 1.19));
         h -= 0.0007 * (1.0 - smoothstep(-0.004, 0.004, d_iris)) * eye_alpha;
     }
     float du = (uv.x - (0.5 + frame.face2.w * 0.5)) / 0.014;

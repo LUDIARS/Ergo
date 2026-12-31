@@ -129,7 +129,7 @@ TEST(FaceFeature, ShadeMaskAndLayers) {
     const auto sclera = face_feature_shade(eye_u - p.eye_half_w * 0.8f,
                                            p.eye_center_v, skin, skin, p, c);
     EXPECT_GT(sclera[0], 0.9f);
-    const auto lash = face_feature_shade(eye_u, p.eye_center_v - p.eye_half_h * 0.92f,
+    const auto lash = face_feature_shade(eye_u, p.eye_center_v - p.eye_half_h * 0.75f,
                                          skin, skin, p, c);
     EXPECT_LT(lash[0], 0.2f);
     // Mouth arc centre and nose point differ from skin.
@@ -177,9 +177,11 @@ TEST(FaceFeature, FrontFactorSuppressesBackOfHead) {
 TEST(FaceFeature, DisplacementAndTessLevel) {
     const auto& p = face_feature_params(FaceFeaturePreset::Banko);
     const auto c = face_correction(0.0f);
-    // Eyelid ring bulges, iris recesses, far away is flat.
+    // Eyelid ring bulges (almond opening top edge sits at ~0.82 of the
+    // half height after the top compression), iris recesses, far away
+    // is flat.
     const float eye_u = 0.5f - p.eye_offset_u;
-    EXPECT_GT(face_displacement(eye_u, p.eye_center_v - p.eye_half_h, p, c), 0.001f);
+    EXPECT_GT(face_displacement(eye_u, p.eye_center_v - p.eye_half_h * 0.82f, p, c), 0.0005f);
     EXPECT_LT(face_displacement(eye_u, p.eye_center_v + 0.002f, p, c), 0.0f);
     EXPECT_FLOAT_EQ(face_displacement(0.1f, 0.3f, p, c), 0.0f);
     // Nose ridge on the centre line.
@@ -236,15 +238,22 @@ TEST(FaceFeature, GlassesCheatSectorValues) {
     EXPECT_FLOAT_EQ(front.glasses_scale_x, 1.0f);
     EXPECT_FLOAT_EQ(front.glasses_shift_x, 0.0f);
     EXPECT_FLOAT_EQ(front.glasses_push_z, 0.0f);
-    // Measured keys: rotation grows with yaw and is capped in profile,
-    // width scale narrows slightly, push stays a few mm (normalized).
+    // Measured keys: rotation grows with yaw to 50, then returns to
+    // identity from yaw 60 (modelled position reads better in
+    // profile); the 50 -> 60 segment interpolates back out.
     EXPECT_NEAR(face_correction(30.0f).glasses_rot_deg, 7.5f, 1e-6f);
     EXPECT_NEAR(face_correction(50.0f).glasses_rot_deg, 12.0f, 1e-6f);
-    EXPECT_NEAR(face_correction(80.0f).glasses_rot_deg, 17.0f, 1e-6f);
+    EXPECT_NEAR(face_correction(55.0f).glasses_rot_deg, 6.0f, 1e-6f);
+    EXPECT_FLOAT_EQ(face_correction(60.0f).glasses_rot_deg, 0.0f);
+    EXPECT_FLOAT_EQ(face_correction(70.0f).glasses_rot_deg, 0.0f);
+    EXPECT_FLOAT_EQ(face_correction(80.0f).glasses_rot_deg, 0.0f);
+    EXPECT_FLOAT_EQ(face_correction(60.0f).glasses_scale_x, 1.0f);
+    EXPECT_FLOAT_EQ(face_correction(80.0f).glasses_scale_x, 1.0f);
     EXPECT_NEAR(face_correction(45.0f).glasses_rot_deg, 11.0f, 1e-6f);
     EXPECT_NEAR(face_correction(50.0f).glasses_scale_x, 0.91f, 1e-6f);
     EXPECT_GT(face_correction(50.0f).glasses_push_z, 0.0f);
-    EXPECT_LT(face_correction(80.0f).glasses_push_z, 0.003f);
+    EXPECT_FLOAT_EQ(face_correction(60.0f).glasses_push_z, 0.0f);
+    EXPECT_FLOAT_EQ(face_correction(80.0f).glasses_push_z, 0.0f);
     // Mirrored for negative yaw; faded out toward the back.
     EXPECT_FLOAT_EQ(face_correction(-50.0f).glasses_rot_deg,
                     -face_correction(50.0f).glasses_rot_deg);
