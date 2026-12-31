@@ -62,7 +62,7 @@ layout(push_constant) uniform Material {
     vec4 line;   // rgb linear, a: line width scale (lw)
     vec4 params; // bias, rim, outline pass flag, has texture flag
     vec4 flags;  // flat, crystal, double sided, transparent
-    vec4 face_flags; // x: face material, y: glasses material
+    vec4 face_flags; // x: face, y: glasses, z: hair, w: has line colour
 } material;
 
 float band(float h, float centre, float width) {

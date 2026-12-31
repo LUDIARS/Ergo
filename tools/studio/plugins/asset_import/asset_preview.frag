@@ -49,7 +49,7 @@ layout(push_constant) uniform Material {
     vec4 line;   // rgb linear, a: line width scale (lw)
     vec4 params; // bias, rim, outline pass flag, has texture flag
     vec4 flags;  // flat, crystal, double sided, transparent
-    vec4 face_flags; // x: face material (SDF features apply), yzw unused
+    vec4 face_flags; // x: face, y: glasses, z: hair, w: has line colour
 } material;
 
 vec3 encode(vec3 c) {
@@ -89,8 +89,8 @@ float sd_ellipse(vec2 p, vec2 r) {
 // side: -1 = u<0.5 eye, +1 = u>0.5 eye. Mirrors face_feature.cpp.
 float sd_eye_opening(vec2 q, vec2 r, float side) {
     float t = clamp(side * q.x / r.x, -1.3, 1.3);
-    float y = q.y + 0.009 * t;
-    y *= y < 0.0 ? 1.22 : 0.94;
+    float y = q.y + 0.004 * t;
+    y *= y < 0.0 ? 1.05 : 0.98;
     return sd_ellipse(vec2(q.x, y), r);
 }
 
@@ -171,7 +171,7 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
     // lash alpha graded root -> tip and along the wing, lower lid
     // alpha .55, crease .32. Mirrors face_feature.cpp.
     vec3 sclera_top = vec3(1.000, 0.949, 0.922);
-    vec3 sclera_bottom = vec3(0.922, 0.744, 0.689);
+    vec3 sclera_bottom = vec3(0.900, 0.800, 0.770);
     vec3 lid_shadow = vec3(0.080, 0.021, 0.061);
     vec3 wet_glow = vec3(1.000, 0.673, 0.616);
     vec3 tear_line = vec3(1.000, 0.871, 0.791);
@@ -212,7 +212,7 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
             vec3 glow_col = min(frame.face_col1.rgb * vec3(1.35, 2.2, 1.9)
                                     + vec3(0.28, 0.16, 0.20),
                                 vec3(1.0));
-            iris = mix(iris, glow_col, glow * 0.75);
+            iris = mix(iris, glow_col, glow * 0.30);
             float rim = 0.30 + 0.70 * (1.0 - smoothstep(-0.012, 0.0, d_iris));
             col = mix(col, iris * rim, iris_alpha);
         }
@@ -223,27 +223,27 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
                      / (ir.y * 0.85);
             float fall = clamp(1.0 - gd, 0.0, 1.0);
             float soft = fall * fall * (3.0 - 2.0 * fall);
-            col = mix(col, wet_glow, 0.38 * soft * inside * alpha);
+            col = mix(col, wet_glow, 0.20 * soft * inside * alpha);
         }
         // Translucent eyelid shadow over sclera and iris tops.
         col = mix(col, lid_shadow,
-                  0.34 * (1.0 - smoothstep(-0.030, 0.010, q.y))
+                  0.18 * (1.0 - smoothstep(-0.030, 0.010, q.y))
                       * inside * alpha);
         if (iris_alpha > 0.0) {
-            float d_pupil = sd_ellipse(uv - ic, vec2(ir.x * 0.26, ir.y * 0.30));
+            float d_pupil = sd_ellipse(uv - ic, vec2(ir.x * 0.30, ir.y * 0.40));
             col = mix(col, frame.face_col0.rgb * 0.18,
                       iris_alpha * (1.0 - smoothstep(-AA, AA, d_pupil)));
             // Highlights alpha .95/.8 with soft halos (wet look).
-            vec2 h1 = ic + vec2(-side * 0.016, -0.004);
+            vec2 h1 = ic + vec2(-side * 0.013, -0.014);
             float dist1 = length(vec2(uv.x - h1.x, (uv.y - h1.y) * 0.83));
-            float core1 = 1.0 - smoothstep(-AA, AA, dist1 - 0.011);
-            float halo1 = exp(-pow(dist1 / 0.0176, 2.0));
+            float core1 = 1.0 - smoothstep(-AA, AA, dist1 - 0.010);
+            float halo1 = exp(-pow(dist1 / 0.016, 2.0));
             col = mix(col, vec3(1.0),
                       iris_alpha * clamp(core1 * 0.95 + halo1 * 0.171, 0.0, 1.0));
-            vec2 h2 = ic + vec2(side * 0.016, 0.020);
+            vec2 h2 = ic + vec2(side * 0.012, 0.022);
             float dist2 = length(vec2(uv.x - h2.x, (uv.y - h2.y) * 0.83));
-            float core2 = 1.0 - smoothstep(-AA, AA, dist2 - 0.0045);
-            float halo2 = exp(-pow(dist2 / 0.0072, 2.0));
+            float core2 = 1.0 - smoothstep(-AA, AA, dist2 - 0.0035);
+            float halo2 = exp(-pow(dist2 / 0.0056, 2.0));
             col = mix(col, vec3(1.0),
                       iris_alpha * clamp(core2 * 0.80 + halo2 * 0.144, 0.0, 1.0));
         }
@@ -261,7 +261,7 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
         // Upper lash alpha graded root -> tip and along the wing, so
         // skin/sclera show through the tips (painted translucency).
         float corner_t = clamp(side * q.x / e.z, -1.0, 1.0);
-        float lash_t = 0.006 + 0.007 * smoothstep(-0.9, 0.7, corner_t)
+        float lash_t = 0.003 + 0.004 * smoothstep(-0.9, 0.7, corner_t)
                      + 0.003 * clamp(-q.y / e.w, 0.0, 1.0);
         float upper = (1.0 - smoothstep(-0.001, 0.002, d_open))
                     * smoothstep(-lash_t - 0.003, -lash_t + 0.002, d_open)
@@ -273,7 +273,7 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
         float wing_t;
         float d_wing = sd_tapered_segment(
             uv, vec2(e.x + side * e.z * 0.72, e.y - e.w * 0.70),
-            vec2(e.x + side * e.z * 1.10, e.y - e.w * 1.00), 0.0055, 0.0008,
+            vec2(e.x + side * e.z * 1.02, e.y - e.w * 0.88), 0.0045, 0.0008,
             wing_t);
         float wing_alpha = (1.0 - smoothstep(-AA, AA, d_wing))
             * (0.95 - 0.60 * smoothstep(0.25, 1.0, wing_t));
@@ -292,7 +292,8 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
                   frame.face2.z * fade * (1.0 - smoothstep(0.0008, 0.0035, d)));
     }
 
-    // Mouth: smile arc, width-compensated and shifted toward the camera.
+    // Mouth: thin-pink smile arc (flattening to a closed single line
+    // in profile), width-compensated and shifted toward the camera.
     {
         float mx = uv.x - (0.5 + frame.face3.z);
         float hw = frame.face_uv1.w * frame.face3.y;
@@ -304,6 +305,26 @@ vec3 face_feature_shade(vec2 uv, vec3 texel, vec3 skin) {
                       * (1.0 - smoothstep(0.0012, 0.0032, d)));
     }
     return col;
+}
+
+// Hair strand grooves (face_feature.h hair_strand mirror): hair UV is
+// cylindrical (u = angle / 2pi, v down the hair), so lock partings are
+// periodic in u with a slow v drift following the flow; 36 strands
+// around the circle, per-strand brightness hash, groove alpha toward
+// the line colour, strength growing toward the tips.
+vec2 hair_strand(vec2 uv) {
+    float drift = 0.35 * sin(6.2831853 * 3.0 * uv.x + uv.y * 6.0)
+                + 0.18 * sin(6.2831853 * 7.0 * uv.x - uv.y * 11.0);
+    float phase = uv.x * 36.0 + drift;
+    float sid = floor(phase);
+    float p = phase - sid;
+    float h = fract(sid * 0.7548776662 + 0.318309886);
+    float groove_d = min(p, 1.0 - p);
+    float groove = exp(-pow(groove_d / 0.075, 2.0));
+    float centre = exp(-pow((p - 0.5) / 0.20, 2.0));
+    float strength = 0.55 + 0.45 * smoothstep(0.05, 0.35, uv.y);
+    float brightness = 1.0 + ((h - 0.5) * 0.07 + centre * 0.05) * strength;
+    return vec2(brightness, groove * 0.27 * strength);
 }
 
 void main() {
@@ -320,6 +341,14 @@ void main() {
     // to the texture. Skin fill is the material base (extras.base).
     if (material.face_flags.x > 0.5 && frame.face0.x > 0.5)
         base = face_feature_shade(vUv, base, material.base.rgb);
+    // Hair lock partings, with the SDF face so the default painted
+    // rendering stays unchanged.
+    if (material.face_flags.z > 0.5 && frame.face0.x > 0.5) {
+        vec2 strand = hair_strand(vUv);
+        vec3 groove_col = material.face_flags.w > 0.5 ? material.line.rgb
+                                                      : material.shade.rgb;
+        base = mix(base * strand.x, groove_col, strand.y);
+    }
 
     vec3 N = normalize(vNormal);
     vec3 V = normalize(vViewDir);

@@ -97,7 +97,7 @@ struct MaterialPush {
     float line[4];   // rgb + line width scale
     float params[4]; // bias, rim, outline pass, has texture
     float flags[4];  // flat, crystal, double sided, transparent
-    float face_flags[4]; // x: face material, y: glasses material (face_feature.h)
+    float face_flags[4]; // x: face, y: glasses, z: hair, w: has line colour
 };
 static_assert(sizeof(MaterialPush) == 96, "push constants must stay under 128 bytes");
 
@@ -122,6 +122,8 @@ MaterialPush material_push(const PreviewMaterial& m, bool outline_pass) {
     push.flags[3] = m.transparent ? 1.0f : 0.0f;
     push.face_flags[0] = m.face ? 1.0f : 0.0f;
     push.face_flags[1] = m.glasses ? 1.0f : 0.0f;
+    push.face_flags[2] = m.hair ? 1.0f : 0.0f;
+    push.face_flags[3] = m.has_line ? 1.0f : 0.0f;
     return push;
 }
 

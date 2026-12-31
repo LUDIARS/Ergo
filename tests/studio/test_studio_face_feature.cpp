@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace ergo::studio::plugins::asset_import {
@@ -150,8 +151,9 @@ TEST(FaceFeature, ShadeMaskAndLayers) {
 
 TEST(FaceFeature, EyeTouchGradientAndSpacing) {
     // Banko eyes sit closer together than painted (0.177 -> 0.171) and
-    // the iris touch is the reference gradient in Banko red: deep dark
-    // top, bright glowing lower band, strong inner highlight.
+    // the eye follows the Mj distributed Banko: round tall opening,
+    // iris about half the opening width, deep ruby with a subtle
+    // gradient (no bright glowing band), large pupil, round highlight.
     const auto& p = face_feature_params(FaceFeaturePreset::Banko);
     EXPECT_FLOAT_EQ(p.eye_offset_u, 0.171f);
     const std::array<float, 3> skin{p.skin[0], p.skin[1], p.skin[2]};
@@ -163,11 +165,14 @@ TEST(FaceFeature, EyeTouchGradientAndSpacing) {
                                           skin, skin, p, c);
     const auto lower = face_feature_shade(eye_u + 0.020f, icy + iry * 0.72f,
                                           skin, skin, p, c);
-    EXPECT_LT(upper[0], 0.15f);          // deep dark top
-    EXPECT_GT(lower[0], upper[0] + 0.4f);  // glowing lower band
+    EXPECT_LT(upper[0], 0.20f);          // deep ruby top
+    EXPECT_GT(lower[0], upper[0] + 0.15f);  // subtle gradient down
+    EXPECT_LT(lower[0], 0.75f);          // no bright pink glow band
+    EXPECT_FLOAT_EQ(p.eye_half_h, 0.055f);   // round, tall opening
+    EXPECT_FLOAT_EQ(p.iris_radius_u, 0.042f);  // sclera both sides
     EXPECT_GT(lower[0], lower[1] + 0.3f);  // still red, not blue
-    // Main highlight: inner side, mid height, near-white.
-    const auto hl = face_feature_shade(eye_u - 0.016f, icy - 0.004f,
+    // Main highlight: inner side, upper, near-white.
+    const auto hl = face_feature_shade(eye_u - 0.013f, icy - 0.014f,
                                        skin, skin, p, c);
     EXPECT_GT(hl[0], 0.95f);
     EXPECT_GT(hl[1], 0.95f);
@@ -191,10 +196,10 @@ TEST(FaceFeature, EyeTouchGradientAndSpacing) {
                                                p.eye_center_v + 0.028f,
                                                skin, skin, p, c);
     EXPECT_GT(tear[0], above_tear[0]);
-    const auto halo = face_feature_shade(eye_u - 0.016f - 0.013f,
-                                         icy - 0.004f, skin, skin, p, c);
+    const auto halo = face_feature_shade(eye_u - 0.013f - 0.013f,
+                                         icy - 0.014f, skin, skin, p, c);
     const auto plain_iris = face_feature_shade(eye_u + 0.031f,
-                                               icy - 0.004f, skin, skin, p, c);
+                                               icy - 0.014f, skin, skin, p, c);
     EXPECT_GT(halo[0], plain_iris[0] + 0.05f);
     // Lash translucency: the wing tip lets the skin show through, so
     // it is much lighter than the dense wing root.
@@ -424,6 +429,31 @@ TEST(FaceFeature, CompactLayoutAndClosedProfileLips) {
     EXPECT_LT(face_correction(80.0f).mouth_depth_scale, 0.25f);
     EXPECT_LT(face_correction(80.0f).mouth_width, 1.0f);
     EXPECT_GT(face_correction(50.0f).mouth_width, 1.2f);
+}
+TEST(FaceFeature, HairStrandGrooves) {
+    // Strand grooves are periodic in u (36 around the circle), the
+    // groove alpha peaks at strand boundaries and the per-strand
+    // brightness varies so neighbouring locks separate.
+    float max_groove = 0.0f, min_groove = 1.0f;
+    float min_bright = 2.0f, max_bright = 0.0f;
+    for (int i = 0; i < 720; ++i) {
+        const auto hs = hair_strand(i / 720.0f, 0.3f);
+        max_groove = std::max(max_groove, hs[1]);
+        min_groove = std::min(min_groove, hs[1]);
+        min_bright = std::min(min_bright, hs[0]);
+        max_bright = std::max(max_bright, hs[0]);
+    }
+    EXPECT_GT(max_groove, 0.15f);
+    EXPECT_LT(min_groove, 0.02f);
+    EXPECT_GT(max_bright - min_bright, 0.03f);
+    // Grooves strengthen toward the tips (peak alpha over u, since
+    // the drift moves the groove positions with v).
+    float peak_tip = 0.0f, peak_crown = 0.0f;
+    for (int i = 0; i < 720; ++i) {
+        peak_tip = std::max(peak_tip, hair_strand(i / 720.0f, 0.5f)[1]);
+        peak_crown = std::max(peak_crown, hair_strand(i / 720.0f, 0.0f)[1]);
+    }
+    EXPECT_GT(peak_tip, peak_crown);
 }
 } // namespace
 } // namespace ergo::studio::plugins::asset_import

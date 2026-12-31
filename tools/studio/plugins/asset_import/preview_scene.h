@@ -49,6 +49,10 @@ struct PreviewMaterial {
     bool glasses = false;        // glasses frame/lens material (name
                                  // "glasses"/"lens"): the yaw cheat in
                                  // face_feature.h moves these vertices
+    bool hair = false;           // hair material (name/extras.tex ==
+                                 // "hair", not "hairin" which has no
+                                 // UVs): strand groove shading
+                                 // (face_feature.h hair_strand)
 };
 
 struct PreviewTexture {

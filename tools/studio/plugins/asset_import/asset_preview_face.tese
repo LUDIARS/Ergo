@@ -52,7 +52,7 @@ layout(push_constant) uniform Material {
     vec4 line;
     vec4 params; // bias, rim, outline pass flag, has texture flag
     vec4 flags;  // flat, crystal, double sided, transparent
-    vec4 face_flags; // x: face material
+    vec4 face_flags; // x: face, y: glasses, z: hair, w: has line colour
 } material;
 
 float band(float h, float centre, float width) {
@@ -129,8 +129,8 @@ float sd_ellipse(vec2 p, vec2 r) {
 
 float sd_eye_opening(vec2 q, vec2 r, float side) {
     float t = clamp(side * q.x / r.x, -1.3, 1.3);
-    float y = q.y + 0.009 * t;
-    y *= y < 0.0 ? 1.22 : 0.94;
+    float y = q.y + 0.004 * t;
+    y *= y < 0.0 ? 1.05 : 0.98;
     return sd_ellipse(vec2(q.x, y), r);
 }
 

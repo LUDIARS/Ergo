@@ -259,6 +259,18 @@ float sd_segment(float px, float py, float ax, float ay, float bx, float by);
 // outside. p is relative to the arc centre.
 float sd_mouth_arc(float px, float py, float half_w, float depth);
 
+// Hair strand groove shading (asset_preview.frag mirror): hair UV is
+// cylindrical (u = angle / 2pi, v grows down the hair), so lock
+// partings are a periodic function of u with a slow v drift following
+// the hair flow. 36 strands around the full circle is about one groove
+// per modelled lock. Returns {brightness multiplier, groove alpha
+// toward the material line colour}; per-strand brightness varies by a
+// hash of the strand id so neighbouring locks separate even where no
+// groove line lands. Strength grows downward (tips split more than
+// the crown). Applied only while the SDF face is on, so the default
+// painted rendering is unchanged.
+std::array<float, 2> hair_strand(float u, float v);
+
 // CPU mirror of the fragment-shader face pass: given the sampled texel and
 // the material skin colour (both linear RGB), return the base colour the
 // cel shading should use -- painted features masked to skin inside the

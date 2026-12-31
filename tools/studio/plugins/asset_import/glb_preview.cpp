@@ -898,6 +898,10 @@ class Loader {
             // on the SDF eyes (face_feature.h). Name-based like the face.
             out.glasses = mat_name && mat_name->is_string()
                        && (mat_name->s == "glasses" || mat_name->s == "lens");
+            // Hair material: strand groove shading while the SDF face
+            // is on. "hairin" (inner hair, no UVs) is excluded.
+            out.hair = (mat_name && mat_name->is_string() && mat_name->s == "hair")
+                    || (tex_name && tex_name->is_string() && tex_name->s == "hair");
             const JsonValue* alpha_mode = field(material, "alphaMode");
             const bool blend = alpha_mode && alpha_mode->is_string() && alpha_mode->s == "BLEND";
             // alphaMode MASK (cutout) is treated as opaque; alphaTest is not
