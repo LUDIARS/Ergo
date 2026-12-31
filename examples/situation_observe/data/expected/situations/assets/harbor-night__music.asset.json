@@ -1,0 +1,20 @@
+{
+  "bind": {
+    "channel": "sound",
+    "key": "music.state"
+  },
+  "constraints": {
+    "license": ["owned", "cc0"],
+    "loop": true
+  },
+  "evidence": ["run-01/shots/00001100.png", "run-01/shots/00002400.png", "run-01/shots/00003360.png"],
+  "id": "harbor-night/music",
+  "intent": "夜の港の音楽。さびしい、静か",
+  "kind": "sound.music",
+  "origin": "vlm",
+  "schema": "clio-asset-request-v1",
+  "tags": {
+    "must": [],
+    "want": ["harbor", "night", "lonely", "quiet"]
+  }
+}

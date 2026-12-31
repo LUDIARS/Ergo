@@ -1,0 +1,52 @@
+{
+  "describe": {
+    "activity": "rest",
+    "from": {
+      "agree": 1,
+      "observations": 5
+    },
+    "mood": ["quiet"],
+    "place": "boathouse",
+    "summary": "夜の舟小屋。舟、人 1、休む、静か",
+    "tags": ["indoor", "boathouse", "night", "quiet"],
+    "tension": 0,
+    "time": "night",
+    "weather": "none"
+  },
+  "id": "boathouse-night",
+  "layer": "place",
+  "needs": [
+    {
+      "asset": "asset:boathouse-night/ambience",
+      "id": "amb",
+      "kind": "sound.ambience"
+    },
+    {
+      "asset": "asset:boathouse-night/music",
+      "id": "music",
+      "kind": "sound.music"
+    },
+    {
+      "asset": "asset:boathouse-night/look",
+      "id": "look",
+      "kind": "look.preset"
+    }
+  ],
+  "priority": 10,
+  "schema": "ergo-situation-v1",
+  "title": "夜の舟小屋",
+  "when": {
+    "all": [
+      {
+        "fact": "area.name",
+        "op": "eq",
+        "value": "boathouse"
+      },
+      {
+        "fact": "clock.hour",
+        "op": "eq",
+        "value": 22
+      }
+    ]
+  }
+}

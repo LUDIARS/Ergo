@@ -1,0 +1,18 @@
+{
+  "schema": "ergo-situation-analysis-v1",
+  "trace": "run-01/trace.jsonl",
+  "cards": "run-01/observations.jsonl",
+  "answers": "run-01/answers.json",
+  "vocabulary": "vocabulary.json",
+  "situation": "situation",
+  "out": "out",
+  "expected": "expected",
+  "confidence": 0.5,
+  "min_length": 240,
+  "accept": {"inside": 0.9, "outside": 0.1},
+  "layers": [
+    {"layer": "place", "facts": ["obs.place", "obs.time"], "condition_facts": ["area.name", "clock.hour"]},
+    {"layer": "weather", "facts": ["obs.weather"], "idle": {"obs.weather": ["none", "clear"]}},
+    {"layer": "tension", "facts": ["obs.tension"], "idle": {"obs.tension": [0, 1]}}
+  ]
+}

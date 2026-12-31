@@ -1,0 +1,20 @@
+{
+  "bind": {
+    "channel": "sound",
+    "key": "music.state"
+  },
+  "constraints": {
+    "license": ["owned", "cc0"],
+    "loop": true
+  },
+  "evidence": ["run-01/shots/00000000.png", "run-01/shots/00000240.png", "run-01/shots/00000480.png"],
+  "id": "market-day/music",
+  "intent": "昼の市場の音楽。にぎやか",
+  "kind": "sound.music",
+  "origin": "vlm",
+  "schema": "clio-asset-request-v1",
+  "tags": {
+    "must": [],
+    "want": ["market", "day", "lively"]
+  }
+}

@@ -1,12 +1,13 @@
 {
   "name": "scene-composition",
-  "description": "【AI 案・人の承認前】シーンの組み立て。 保存できるルックデヴ用シーン文書 (scene)、 Actor を名前付きのまとまりで切り替える軽量グルーピング (cast)、 場面の条件とその場面での絵と音への指示・その場面の再現 (situation)。",
+  "description": "【AI 案・人の承認前】シーンの組み立て。 保存できるルックデヴ用シーン文書 (scene)、 Actor を名前付きのまとまりで切り替える軽量グルーピング (cast)、 場面の条件とその場面での絵と音への指示・その場面の再現・遊んだ記録からの切り出し (situation、 コマンドは tools/situation_cli)。",
   "presetRules": [],
   "templateRules": [],
   "specRefs": [
     "spec/feature/module/scene.md",
     "spec/feature/module/cast.md",
     "spec/feature/module/situation.md",
+    "spec/feature/module/situation_observe.md",
     "spec/architecture/domains-and-ux.md"
   ],
   "membership": [
@@ -36,6 +37,9 @@
     },
     {
       "pathPattern": "(^|/)tests/situation/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)tools/situation_cli/(?:.*/)?[^/]+$"
     }
   ]
 }

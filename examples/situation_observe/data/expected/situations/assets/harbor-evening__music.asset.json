@@ -1,0 +1,20 @@
+{
+  "bind": {
+    "channel": "sound",
+    "key": "music.state"
+  },
+  "constraints": {
+    "license": ["owned", "cc0"],
+    "loop": true
+  },
+  "evidence": ["run-01/shots/00000600.png", "run-01/shots/00000840.png", "run-01/shots/00001080.png"],
+  "id": "harbor-evening/music",
+  "intent": "夕方の港の音楽。静か",
+  "kind": "sound.music",
+  "origin": "vlm",
+  "schema": "clio-asset-request-v1",
+  "tags": {
+    "must": [],
+    "want": ["harbor", "evening", "quiet"]
+  }
+}

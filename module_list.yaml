@@ -147,7 +147,7 @@ modules:
     status: preview
 
   - name: ergo_situation
-    summary: "シチュエーション (場面の条件と、その場面で絵と音に出す指示の定義)。三値の条件・レイヤーごとの選択・キーの重ね合わせと遷移・検査・配る用の書き出し。再現レシピで世界を素早くその場面にする ergo_situation_stage と、situation プラグインとつなぐ ergo_situation_link は別ターゲット"
+    summary: "シチュエーション (場面の条件と、その場面で絵と音に出す指示の定義)。三値の条件・レイヤーごとの選択・キーの重ね合わせと遷移・検査・配る用の書き出し。再現レシピで世界を素早くその場面にする ergo_situation_stage と、situation プラグインとつなぐ ergo_situation_link、遊んだ記録を残す ergo_situation_trace、記録と観察カードから区間と下書きを出す ergo_situation_observe (コマンド ergo_situation_cli) は別ターゲット"
     category: システム
     domain: scene-composition
     header_dir: include/ergo/situation/
@@ -156,7 +156,7 @@ modules:
     spec:       spec/feature/module/situation.md
     cmake_option: ERGO_BUILD_SITUATION
     depends:    [ergo_common]
-    extra_targets: [{name: ergo_situation_stage, cmake_option: ERGO_BUILD_SITUATION_STAGE}, {name: ergo_situation_link, cmake_option: ERGO_BUILD_SITUATION_LINK}]
+    extra_targets: [{name: ergo_situation_stage, cmake_option: ERGO_BUILD_SITUATION_STAGE}, {name: ergo_situation_link, cmake_option: ERGO_BUILD_SITUATION_LINK}, {name: ergo_situation_trace, cmake_option: ERGO_BUILD_SITUATION_TRACE}, {name: ergo_situation_observe, cmake_option: ERGO_BUILD_SITUATION_OBSERVE}, {name: ergo_situation_cli, cmake_option: ERGO_BUILD_SITUATION_OBSERVE}]
     tool_plugins: [situation]
     status: preview
 

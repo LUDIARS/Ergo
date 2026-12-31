@@ -1,0 +1,8 @@
+{
+  "schema": "ergo-situation-facts-v1",
+  "facts": [
+    {"fact": "area.name", "type": "string", "title": "今いる区域", "source": "host"},
+    {"fact": "clock.hour", "type": "number", "title": "ゲーム内の時刻", "source": "host"},
+    {"fact": "route.step", "type": "number", "title": "道順の番号", "source": "marker"}
+  ]
+}

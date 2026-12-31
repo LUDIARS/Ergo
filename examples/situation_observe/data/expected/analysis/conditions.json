@@ -1,0 +1,357 @@
+{
+  "schema": "ergo-situation-conditions-v1",
+  "situations": [
+    {
+      "candidates": [
+        {
+          "accepted": true,
+          "inside": {
+            "hit": 600,
+            "ratio": 1,
+            "total": 600
+          },
+          "method": "facts",
+          "outside": {
+            "hit": 0,
+            "ratio": 0,
+            "total": 2880
+          },
+          "provisional": false,
+          "when": {
+            "all": [
+              {
+                "fact": "area.name",
+                "op": "eq",
+                "value": "market"
+              },
+              {
+                "fact": "clock.hour",
+                "op": "eq",
+                "value": 16
+              }
+            ]
+          }
+        },
+        {
+          "accepted": true,
+          "inside": {
+            "hit": 600,
+            "ratio": 1,
+            "total": 600
+          },
+          "method": "facts-min",
+          "outside": {
+            "hit": 0,
+            "ratio": 0,
+            "total": 2880
+          },
+          "provisional": false,
+          "when": {
+            "all": [
+              {
+                "fact": "clock.hour",
+                "op": "eq",
+                "value": 16
+              }
+            ]
+          }
+        }
+      ],
+      "chosen": "facts",
+      "exists": false,
+      "layer": "place",
+      "provisional": false,
+      "situation": "market-day"
+    },
+    {
+      "candidates": [
+        {
+          "accepted": true,
+          "inside": {
+            "hit": 500,
+            "ratio": 1,
+            "total": 500
+          },
+          "method": "facts",
+          "outside": {
+            "hit": 0,
+            "ratio": 0,
+            "total": 2980
+          },
+          "provisional": false,
+          "when": {
+            "all": [
+              {
+                "fact": "area.name",
+                "op": "eq",
+                "value": "harbor"
+              },
+              {
+                "fact": "clock.hour",
+                "op": "eq",
+                "value": 18
+              }
+            ]
+          }
+        },
+        {
+          "accepted": true,
+          "inside": {
+            "hit": 500,
+            "ratio": 1,
+            "total": 500
+          },
+          "method": "facts-min",
+          "outside": {
+            "hit": 0,
+            "ratio": 0,
+            "total": 2980
+          },
+          "provisional": false,
+          "when": {
+            "all": [
+              {
+                "fact": "clock.hour",
+                "op": "eq",
+                "value": 18
+              }
+            ]
+          }
+        }
+      ],
+      "chosen": "facts",
+      "exists": false,
+      "layer": "place",
+      "provisional": false,
+      "situation": "harbor-evening"
+    },
+    {
+      "candidates": [
+        {
+          "accepted": true,
+          "inside": {
+            "hit": 1900,
+            "ratio": 1,
+            "total": 1900
+          },
+          "method": "facts",
+          "outside": {
+            "hit": 0,
+            "ratio": 0,
+            "total": 1580
+          },
+          "provisional": false,
+          "when": {
+            "all": [
+              {
+                "fact": "area.name",
+                "op": "eq",
+                "value": "harbor"
+              },
+              {
+                "fact": "clock.hour",
+                "op": "ge",
+                "value": 22
+              },
+              {
+                "fact": "clock.hour",
+                "op": "le",
+                "value": 23
+              }
+            ]
+          }
+        }
+      ],
+      "chosen": "facts",
+      "exists": false,
+      "layer": "place",
+      "provisional": false,
+      "situation": "harbor-night"
+    },
+    {
+      "candidates": [
+        {
+          "accepted": true,
+          "inside": {
+            "hit": 480,
+            "ratio": 1,
+            "total": 480
+          },
+          "method": "facts",
+          "outside": {
+            "hit": 0,
+            "ratio": 0,
+            "total": 3000
+          },
+          "provisional": false,
+          "when": {
+            "all": [
+              {
+                "fact": "area.name",
+                "op": "eq",
+                "value": "boathouse"
+              },
+              {
+                "fact": "clock.hour",
+                "op": "eq",
+                "value": 22
+              }
+            ]
+          }
+        },
+        {
+          "accepted": true,
+          "inside": {
+            "hit": 480,
+            "ratio": 1,
+            "total": 480
+          },
+          "method": "facts-min",
+          "outside": {
+            "hit": 0,
+            "ratio": 0,
+            "total": 3000
+          },
+          "provisional": false,
+          "when": {
+            "all": [
+              {
+                "fact": "area.name",
+                "op": "eq",
+                "value": "boathouse"
+              }
+            ]
+          }
+        }
+      ],
+      "chosen": "facts",
+      "exists": false,
+      "layer": "place",
+      "provisional": false,
+      "situation": "boathouse-night"
+    },
+    {
+      "candidates": [
+        {
+          "accepted": false,
+          "inside": {
+            "hit": 300,
+            "ratio": 1,
+            "total": 300
+          },
+          "method": "facts",
+          "outside": {
+            "hit": 460,
+            "ratio": 0.1447,
+            "total": 3180
+          },
+          "provisional": false,
+          "when": {
+            "all": [
+              {
+                "fact": "area.name",
+                "op": "eq",
+                "value": "harbor"
+              },
+              {
+                "fact": "clock.hour",
+                "op": "eq",
+                "value": 22
+              }
+            ]
+          }
+        },
+        {
+          "accepted": true,
+          "inside": {
+            "hit": 300,
+            "ratio": 1,
+            "total": 300
+          },
+          "method": "marker",
+          "outside": {
+            "hit": 0,
+            "ratio": 0,
+            "total": 3180
+          },
+          "provisional": true,
+          "when": {
+            "fact": "route.step",
+            "op": "in",
+            "value": {
+              "from": 3,
+              "to": 4
+            }
+          }
+        }
+      ],
+      "chosen": "marker",
+      "exists": false,
+      "layer": "weather",
+      "provisional": true,
+      "situation": "rain"
+    },
+    {
+      "candidates": [
+        {
+          "accepted": false,
+          "inside": {
+            "hit": 240,
+            "ratio": 1,
+            "total": 240
+          },
+          "method": "facts",
+          "outside": {
+            "hit": 900,
+            "ratio": 0.2778,
+            "total": 3240
+          },
+          "provisional": false,
+          "when": {
+            "all": [
+              {
+                "fact": "area.name",
+                "op": "eq",
+                "value": "harbor"
+              },
+              {
+                "fact": "clock.hour",
+                "op": "eq",
+                "value": 23
+              }
+            ]
+          }
+        },
+        {
+          "accepted": false,
+          "inside": {
+            "hit": 240,
+            "ratio": 1,
+            "total": 240
+          },
+          "method": "facts-min",
+          "outside": {
+            "hit": 900,
+            "ratio": 0.2778,
+            "total": 3240
+          },
+          "provisional": false,
+          "when": {
+            "all": [
+              {
+                "fact": "clock.hour",
+                "op": "eq",
+                "value": 23
+              }
+            ]
+          }
+        }
+      ],
+      "chosen": null,
+      "exists": false,
+      "layer": "tension",
+      "provisional": false,
+      "situation": "tension-3"
+    }
+  ]
+}

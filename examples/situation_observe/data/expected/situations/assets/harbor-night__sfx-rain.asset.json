@@ -1,0 +1,20 @@
+{
+  "bind": {
+    "channel": "sound",
+    "key": "sfx.rain"
+  },
+  "constraints": {
+    "license": ["owned", "cc0"],
+    "loop": false
+  },
+  "evidence": ["run-01/shots/00001560.png", "run-01/shots/00001680.png", "run-01/shots/00001800.png"],
+  "id": "harbor-night/sfx-rain",
+  "intent": "夜の港の効果音。雨",
+  "kind": "sound.sfx",
+  "origin": "vlm",
+  "schema": "clio-asset-request-v1",
+  "tags": {
+    "must": ["rain"],
+    "want": ["outdoor", "harbor"]
+  }
+}

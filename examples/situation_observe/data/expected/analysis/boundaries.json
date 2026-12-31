@@ -1,0 +1,290 @@
+{
+  "boundaries": [
+    {
+      "after": {
+        "file": "shots/00000600.png",
+        "hash": "fnv1a64:404bbadefa1fde31",
+        "t": 600
+      },
+      "answer": "changed",
+      "before": {
+        "file": "shots/00000480.png",
+        "hash": "fnv1a64:cd4a145d757883d9",
+        "t": 480
+      },
+      "changed": [
+        {
+          "fact": "obs.place",
+          "from": "market",
+          "to": "harbor"
+        },
+        {
+          "fact": "obs.time",
+          "from": "day",
+          "to": "evening"
+        }
+      ],
+      "id": "place@600",
+      "layer": "place",
+      "state": "kept",
+      "t": 600
+    },
+    {
+      "after": {
+        "file": "shots/00001100.png",
+        "hash": "fnv1a64:52eef87c885cf6ac",
+        "t": 1100
+      },
+      "answer": "same",
+      "before": {
+        "file": "shots/00001080.png",
+        "hash": "fnv1a64:404bbadefa1fde31",
+        "t": 1080
+      },
+      "changed": [
+        {
+          "fact": "obs.time",
+          "from": "evening",
+          "to": "night"
+        }
+      ],
+      "id": "place@1100",
+      "layer": "place",
+      "mark": "same",
+      "state": "kept",
+      "t": 1100
+    },
+    {
+      "after": {
+        "file": "shots/00001860.png",
+        "hash": "fnv1a64:a8ed049df499b3a3",
+        "t": 1860
+      },
+      "before": {
+        "file": "shots/00001800.png",
+        "hash": "fnv1a64:687b76d3d7cf3b69",
+        "t": 1800
+      },
+      "changed": [
+        {
+          "fact": "obs.place",
+          "from": "harbor",
+          "to": "boathouse"
+        }
+      ],
+      "id": "place@1860",
+      "layer": "place",
+      "state": "to_confirm",
+      "t": 1860
+    },
+    {
+      "after": {
+        "file": "shots/00002340.png",
+        "hash": "fnv1a64:52eef87c885cf6ac",
+        "t": 2340
+      },
+      "before": {
+        "file": "shots/00002280.png",
+        "hash": "fnv1a64:a8ed049df499b3a3",
+        "t": 2280
+      },
+      "changed": [
+        {
+          "fact": "obs.place",
+          "from": "boathouse",
+          "to": "harbor"
+        }
+      ],
+      "id": "place@2340",
+      "layer": "place",
+      "state": "to_confirm",
+      "t": 2340
+    },
+    {
+      "after": {
+        "file": "shots/00001560.png",
+        "hash": "fnv1a64:687b76d3d7cf3b69",
+        "t": 1560
+      },
+      "before": {
+        "file": "shots/00001440.png",
+        "hash": "fnv1a64:52eef87c885cf6ac",
+        "t": 1440
+      },
+      "changed": [
+        {
+          "fact": "obs.weather",
+          "from": "clear",
+          "to": "rain"
+        }
+      ],
+      "id": "weather@1560",
+      "layer": "weather",
+      "state": "to_confirm",
+      "t": 1560
+    },
+    {
+      "after": {
+        "file": "shots/00001860.png",
+        "hash": "fnv1a64:a8ed049df499b3a3",
+        "t": 1860
+      },
+      "before": {
+        "file": "shots/00001800.png",
+        "hash": "fnv1a64:687b76d3d7cf3b69",
+        "t": 1800
+      },
+      "changed": [
+        {
+          "fact": "obs.weather",
+          "from": "rain",
+          "to": "none"
+        }
+      ],
+      "id": "weather@1860",
+      "layer": "weather",
+      "state": "to_confirm",
+      "t": 1860
+    },
+    {
+      "after": {
+        "file": "shots/00002340.png",
+        "hash": "fnv1a64:52eef87c885cf6ac",
+        "t": 2340
+      },
+      "before": {
+        "file": "shots/00002280.png",
+        "hash": "fnv1a64:a8ed049df499b3a3",
+        "t": 2280
+      },
+      "changed": [
+        {
+          "fact": "obs.weather",
+          "from": "none",
+          "to": "clear"
+        }
+      ],
+      "id": "weather@2340",
+      "layer": "weather",
+      "state": "to_confirm",
+      "t": 2340
+    },
+    {
+      "after": {
+        "file": "shots/00000600.png",
+        "hash": "fnv1a64:404bbadefa1fde31",
+        "t": 600
+      },
+      "before": {
+        "file": "shots/00000480.png",
+        "hash": "fnv1a64:cd4a145d757883d9",
+        "t": 480
+      },
+      "changed": [
+        {
+          "fact": "obs.tension",
+          "from": 0,
+          "to": 1
+        }
+      ],
+      "id": "tension@600",
+      "layer": "tension",
+      "state": "to_confirm",
+      "t": 600
+    },
+    {
+      "after": {
+        "file": "shots/00001860.png",
+        "hash": "fnv1a64:a8ed049df499b3a3",
+        "t": 1860
+      },
+      "before": {
+        "file": "shots/00001800.png",
+        "hash": "fnv1a64:687b76d3d7cf3b69",
+        "t": 1800
+      },
+      "changed": [
+        {
+          "fact": "obs.tension",
+          "from": 1,
+          "to": 0
+        }
+      ],
+      "id": "tension@1860",
+      "layer": "tension",
+      "state": "to_confirm",
+      "t": 1860
+    },
+    {
+      "after": {
+        "file": "shots/00002340.png",
+        "hash": "fnv1a64:52eef87c885cf6ac",
+        "t": 2340
+      },
+      "before": {
+        "file": "shots/00002280.png",
+        "hash": "fnv1a64:a8ed049df499b3a3",
+        "t": 2280
+      },
+      "changed": [
+        {
+          "fact": "obs.tension",
+          "from": 0,
+          "to": 1
+        }
+      ],
+      "id": "tension@2340",
+      "layer": "tension",
+      "state": "to_confirm",
+      "t": 2340
+    },
+    {
+      "after": {
+        "file": "shots/00002640.png",
+        "hash": "fnv1a64:ffac85d95a77b27a",
+        "t": 2640
+      },
+      "before": {
+        "file": "shots/00002520.png",
+        "hash": "fnv1a64:52eef87c885cf6ac",
+        "t": 2520
+      },
+      "changed": [
+        {
+          "fact": "obs.tension",
+          "from": 1,
+          "to": 3
+        }
+      ],
+      "id": "tension@2640",
+      "layer": "tension",
+      "state": "to_confirm",
+      "t": 2640
+    },
+    {
+      "after": {
+        "file": "shots/00002880.png",
+        "hash": "fnv1a64:52eef87c885cf6ac",
+        "t": 2880
+      },
+      "before": {
+        "file": "shots/00002760.png",
+        "hash": "fnv1a64:ffac85d95a77b27a",
+        "t": 2760
+      },
+      "changed": [
+        {
+          "fact": "obs.tension",
+          "from": 3,
+          "to": 1
+        }
+      ],
+      "id": "tension@2880",
+      "layer": "tension",
+      "state": "to_confirm",
+      "t": 2880
+    }
+  ],
+  "schema": "ergo-situation-boundaries-v1",
+  "to_confirm": 10
+}

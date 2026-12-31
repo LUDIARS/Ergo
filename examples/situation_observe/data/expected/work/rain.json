@@ -1,0 +1,70 @@
+{
+  "agree": {
+    "activity": {
+      "hit": 3,
+      "ratio": 1,
+      "total": 3
+    },
+    "indoor": {
+      "hit": 3,
+      "ratio": 1,
+      "total": 3
+    },
+    "place": {
+      "hit": 3,
+      "ratio": 1,
+      "total": 3
+    },
+    "tension": {
+      "hit": 3,
+      "ratio": 1,
+      "total": 3
+    },
+    "time": {
+      "hit": 3,
+      "ratio": 1,
+      "total": 3
+    },
+    "weather": {
+      "hit": 3,
+      "ratio": 1,
+      "total": 3
+    }
+  },
+  "condition": {
+    "accepted": true,
+    "inside": {
+      "hit": 300,
+      "ratio": 1,
+      "total": 300
+    },
+    "method": "marker",
+    "outside": {
+      "hit": 0,
+      "ratio": 0,
+      "total": 3180
+    },
+    "provisional": true,
+    "when": {
+      "fact": "route.step",
+      "op": "in",
+      "value": {
+        "from": 3,
+        "to": 4
+      }
+    }
+  },
+  "evidence": ["run-01/shots/00001560.png", "run-01/shots/00001680.png", "run-01/shots/00001800.png"],
+  "id": "rain",
+  "schema": "ergo-situation-work-v1",
+  "segments": [
+    {
+      "t0": 1560,
+      "t1": 1860
+    }
+  ],
+  "state": "draft",
+  "values": {
+    "obs.weather": "rain"
+  }
+}

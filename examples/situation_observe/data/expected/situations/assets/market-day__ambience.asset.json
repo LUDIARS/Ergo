@@ -1,0 +1,21 @@
+{
+  "bind": {
+    "channel": "sound",
+    "key": "ambience.bed"
+  },
+  "constraints": {
+    "license": ["owned", "cc0"],
+    "loop": true,
+    "min_seconds": 20
+  },
+  "evidence": ["run-01/shots/00000000.png", "run-01/shots/00000240.png", "run-01/shots/00000480.png"],
+  "id": "market-day/ambience",
+  "intent": "昼の市場の環境音。人ごみ",
+  "kind": "sound.ambience",
+  "origin": "vlm",
+  "schema": "clio-asset-request-v1",
+  "tags": {
+    "must": ["outdoor", "market"],
+    "want": ["crowd", "day", "lively"]
+  }
+}

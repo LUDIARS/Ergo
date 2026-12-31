@@ -1,0 +1,20 @@
+{
+  "bind": {
+    "channel": "sound",
+    "key": "sfx.gull"
+  },
+  "constraints": {
+    "license": ["owned", "cc0"],
+    "loop": false
+  },
+  "evidence": ["run-01/shots/00001440.png"],
+  "id": "harbor-night/sfx-gull",
+  "intent": "夜の港の効果音。カモメ",
+  "kind": "sound.sfx",
+  "origin": "vlm",
+  "schema": "clio-asset-request-v1",
+  "tags": {
+    "must": ["gull"],
+    "want": ["outdoor", "harbor"]
+  }
+}

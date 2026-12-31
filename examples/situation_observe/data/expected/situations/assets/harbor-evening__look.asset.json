@@ -1,0 +1,19 @@
+{
+  "bind": {
+    "channel": "look",
+    "key": "preset"
+  },
+  "constraints": {
+    "license": ["owned", "cc0"]
+  },
+  "evidence": ["run-01/shots/00000600.png", "run-01/shots/00000840.png", "run-01/shots/00001080.png"],
+  "id": "harbor-evening/look",
+  "intent": "夕方の港の絵作り。光はふつう、暖かい色、日の光",
+  "kind": "look.preset",
+  "origin": "vlm",
+  "schema": "clio-asset-request-v1",
+  "tags": {
+    "must": [],
+    "want": ["harbor", "evening", "clear", "medium", "warm", "sun"]
+  }
+}

@@ -237,3 +237,24 @@ else()
         add_test(NAME example_situation_stage_check COMMAND ergo_example_situation_stage --check)
     endif()
 endif()
+
+# situation_observe — keeps a trace of a scripted walk through the fictional harbor with
+# ergo_situation_trace (examples/situation_observe/README.md). ergo_situation_cli --check analyses the
+# trace that is kept in data/.
+if(NOT TARGET ergo_situation_trace)
+    message(STATUS "skip example situation_observe: needs ergo_situation_trace")
+else()
+    add_executable(ergo_example_situation_observe
+        situation_observe/main.cpp
+        situation_observe/harbor_walk.cpp
+        situation_observe/tiny_png.cpp)
+    target_link_libraries(ergo_example_situation_observe PRIVATE ergo_situation_trace)
+    target_compile_definitions(ergo_example_situation_observe PRIVATE
+        "SITUATION_OBSERVE_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/situation_observe/data\"")
+    if(MSVC)
+        target_compile_options(ergo_example_situation_observe PRIVATE /utf-8)
+    endif()
+    if(ERGO_BUILD_TESTS)
+        add_test(NAME example_situation_observe_check COMMAND ergo_example_situation_observe --check)
+    endif()
+endif()

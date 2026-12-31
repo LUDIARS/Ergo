@@ -1,0 +1,32 @@
+{
+  "accepted": 31,
+  "other": [
+    {
+      "member": "subjects",
+      "note": "壁に漁の網がかかっている",
+      "t": 2160
+    }
+  ],
+  "rejected": [
+    {
+      "line": 4,
+      "reasons": [
+        {
+          "code": "OBS-C02",
+          "message": "'dockyard' is not a word of the group place",
+          "where": "place.value"
+        }
+      ]
+    }
+  ],
+  "schema": "ergo-situation-observation-report-v1",
+  "unsure": [
+    {
+      "confidence": 0.3,
+      "member": "time",
+      "shot": "shots/00001200.png",
+      "t": 1200
+    }
+  ],
+  "warnings": []
+}

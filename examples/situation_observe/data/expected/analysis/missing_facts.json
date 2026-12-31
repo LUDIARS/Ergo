@@ -1,0 +1,49 @@
+{
+  "facts": [
+    {
+      "needed_for": [
+        {
+          "nearest": {
+            "accepted": false,
+            "inside": {
+              "hit": 240,
+              "ratio": 1,
+              "total": 240
+            },
+            "method": "facts",
+            "outside": {
+              "hit": 900,
+              "ratio": 0.2778,
+              "total": 3240
+            },
+            "provisional": false,
+            "when": {
+              "all": [
+                {
+                  "fact": "area.name",
+                  "op": "eq",
+                  "value": "harbor"
+                },
+                {
+                  "fact": "clock.hour",
+                  "op": "eq",
+                  "value": 23
+                }
+              ]
+            }
+          },
+          "segments": [
+            {
+              "t0": 2640,
+              "t1": 2880
+            }
+          ],
+          "situation": "tension-3"
+        }
+      ],
+      "observed": "obs.tension",
+      "value": 3
+    }
+  ],
+  "schema": "ergo-situation-missing-facts-v1"
+}

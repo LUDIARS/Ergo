@@ -1,0 +1,21 @@
+{
+  "describe": {
+    "activity": "watch",
+    "from": {
+      "agree": 1,
+      "observations": 2
+    },
+    "mood": ["uneasy"],
+    "place": "harbor",
+    "summary": "緊張 3。夜の港、クレーン、人 1、見守る、不穏",
+    "tags": ["outdoor", "harbor", "night", "clear", "uneasy"],
+    "tension": 3,
+    "time": "night",
+    "weather": "clear"
+  },
+  "id": "tension-3",
+  "layer": "tension",
+  "priority": 10,
+  "schema": "ergo-situation-v1",
+  "title": "緊張 3"
+}

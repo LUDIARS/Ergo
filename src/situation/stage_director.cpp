@@ -1,7 +1,7 @@
 #include "ergo/situation/stage_director.h"
 
 #include "stage_cache.h"
-#include "stage_files.h"
+#include "contained_files.h"
 
 #include <algorithm>
 #include <chrono>
