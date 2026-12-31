@@ -31,6 +31,82 @@ Vec3 normalize(Vec3 v) {
 
 } // namespace
 
+namespace {
+bool text_equal(const char* a, const char* b) {
+    if (!a || !b) return false;
+    for (std::size_t i = 0;; ++i) {
+        if (a[i] != b[i]) return false;
+        if (a[i] == '\0') return true;
+    }
+}
+} // namespace
+
+const char* preview_display_mode_id(PreviewDisplayMode mode) {
+    switch (mode) {
+        case PreviewDisplayMode::Cel: return "cel";
+        case PreviewDisplayMode::Wireframe: return "wire";
+        case PreviewDisplayMode::CelWireframe: return "celwire";
+        case PreviewDisplayMode::FormulaWireframe: return "formula";
+    }
+    return "cel";
+}
+
+const char* preview_display_mode_name(PreviewDisplayMode mode) {
+    switch (mode) {
+        case PreviewDisplayMode::Cel: return "セル影";
+        case PreviewDisplayMode::Wireframe: return "ワイヤーフレーム";
+        case PreviewDisplayMode::CelWireframe: return "セル影+ワイヤーフレーム";
+        case PreviewDisplayMode::FormulaWireframe: return "数式ワイヤーフレーム";
+    }
+    return "セル影";
+}
+
+std::optional<PreviewDisplayMode> parse_preview_display_mode(const char* id) {
+    if (text_equal(id, "cel")) return PreviewDisplayMode::Cel;
+    if (text_equal(id, "wire")) return PreviewDisplayMode::Wireframe;
+    if (text_equal(id, "celwire")) return PreviewDisplayMode::CelWireframe;
+    if (text_equal(id, "formula")) return PreviewDisplayMode::FormulaWireframe;
+    return std::nullopt;
+}
+
+std::optional<PreviewDisplayMode> preview_display_mode_from_query(const char* mode,
+                                                                  const char* wire) {
+    if (const auto parsed = parse_preview_display_mode(mode)) return parsed;
+    if (text_equal(wire, "1") || text_equal(wire, "true") || text_equal(wire, "on"))
+        return PreviewDisplayMode::Wireframe;
+    if (text_equal(wire, "0") || text_equal(wire, "false") || text_equal(wire, "off"))
+        return PreviewDisplayMode::Cel;
+    return std::nullopt;
+}
+
+PreviewDisplayMode next_preview_display_mode(PreviewDisplayMode mode) {
+    switch (mode) {
+        case PreviewDisplayMode::Cel: return PreviewDisplayMode::Wireframe;
+        case PreviewDisplayMode::Wireframe: return PreviewDisplayMode::CelWireframe;
+        case PreviewDisplayMode::CelWireframe: return PreviewDisplayMode::FormulaWireframe;
+        case PreviewDisplayMode::FormulaWireframe: return PreviewDisplayMode::Cel;
+    }
+    return PreviewDisplayMode::Cel;
+}
+
+bool preview_wireframe_enabled(PreviewDisplayMode mode) {
+    return mode == PreviewDisplayMode::Wireframe
+        || mode == PreviewDisplayMode::CelWireframe;
+}
+
+bool preview_outline_enabled(PreviewDisplayMode mode) {
+    return mode == PreviewDisplayMode::Cel
+        || mode == PreviewDisplayMode::CelWireframe;
+}
+
+bool preview_mesh_enabled(PreviewDisplayMode mode) {
+    return mode != PreviewDisplayMode::FormulaWireframe;
+}
+
+bool preview_formula_enabled(PreviewDisplayMode mode) {
+    return mode == PreviewDisplayMode::FormulaWireframe;
+}
+
 const std::array<PosePreset, 6>& pose_presets() {
     static const std::array<PosePreset, 6> presets{{
         {"hero",  "正面ヒーロー",         0,   5,  38, 1.02f, 0.52f},
@@ -45,14 +121,8 @@ const std::array<PosePreset, 6>& pose_presets() {
 
 const PosePreset* find_pose_preset(const char* id) {
     if (!id) return nullptr;
-    for (const auto& preset : pose_presets()) {
-        bool same = true;
-        for (std::size_t i = 0;; ++i) {
-            if (preset.id[i] != id[i]) { same = false; break; }
-            if (id[i] == '\0') break;
-        }
-        if (same) return &preset;
-    }
+    for (const auto& preset : pose_presets())
+        if (text_equal(preset.id, id)) return &preset;
     return nullptr;
 }
 
@@ -192,7 +262,9 @@ PoseFrame make_pose_frame(const PoseCameraState& state, float radius, float aspe
     const float amount = neutral || !state.enabled ? 0.0f : state.amount;
     frame.pose0 = {amount, state.weights.low, state.weights.high, state.weights.side};
     frame.pose1 = {state.weights.front, state.weights.twist_sign, 0.0f, 1.0f};
-    frame.pose2 = {time_seconds, !neutral && state.breath ? 1.0f : 0.0f, 0.0f, 0.0f};
+    frame.pose2 = {time_seconds, !neutral && state.breath ? 1.0f : 0.0f,
+                   static_cast<float>(static_cast<int>(state.display_mode)),
+                   std::clamp(state.wire_width_px, 0.25f, 8.0f)};
     return frame;
 }
 

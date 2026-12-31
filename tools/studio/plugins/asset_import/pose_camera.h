@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 
 namespace ergo::studio::plugins::asset_import {
 
@@ -21,6 +22,46 @@ namespace ergo::studio::plugins::asset_import {
 // what the tests pin down. No Pictor/GLFW dependency, so it builds and tests
 // anywhere.
 
+// How the preview surface is drawn. Never renumber existing values, they
+// cross to the GPU as floats (pose2.z); append new modes at the end.
+enum class PreviewDisplayMode : int {
+    Cel = 0,             // normal cel shading (+ outline pass)
+    Wireframe = 1,       // barycentric wireframe over a faint face fill,
+                         // outline pass disabled
+    CelWireframe = 2,    // cel shading with the wireframe overlaid
+                         // (+ outline pass)
+    FormulaWireframe = 3,  // Eigenloft formula wireframe only
+                           // (formula_wireframe.h): no mesh, no outline,
+                           // just the reconstructed line segments; the
+                           // pose deformation still applies to the lines
+};
+
+// Default wireframe line width in screen pixels (constant at any zoom:
+// the fragment shader divides barycentric coordinates by their fwidth).
+inline constexpr float kPreviewWireWidthPx = 1.0f;
+
+// Stable ids for the capture API (?mode=cel|wire|celwire|formula).
+const char* preview_display_mode_id(PreviewDisplayMode mode);
+// Japanese label for the window title / logs.
+const char* preview_display_mode_name(PreviewDisplayMode mode);
+std::optional<PreviewDisplayMode> parse_preview_display_mode(const char* id);
+// Capture-API query resolution: a valid ?mode= wins; otherwise the
+// compatibility ?wire=1 (wireframe) / ?wire=0 (cel) applies. Empty or
+// unrecognised values mean "not specified".
+std::optional<PreviewDisplayMode> preview_display_mode_from_query(const char* mode,
+                                                                  const char* wire);
+// Next mode in the W-key cycle (Cel -> Wireframe -> CelWireframe ->
+// FormulaWireframe -> Cel).
+PreviewDisplayMode next_preview_display_mode(PreviewDisplayMode mode);
+// Pass composition per mode, shared by preview_gpu.cpp and the tests:
+// the outline pass runs for cel and cel+wire, not for wireframe alone
+// (the barycentric lines already carry the silhouette there) and not for
+// the formula mode, which draws no mesh at all -- only formula lines.
+bool preview_wireframe_enabled(PreviewDisplayMode mode);  // barycentric lines
+bool preview_outline_enabled(PreviewDisplayMode mode);
+bool preview_mesh_enabled(PreviewDisplayMode mode);       // triangle passes
+bool preview_formula_enabled(PreviewDisplayMode mode);    // formula lines
+
 struct PoseWeights {
     float low = 0;        // ローアングル (camera below the model)
     float high = 0;       // ハイアングル (camera above)
@@ -38,6 +79,10 @@ struct PoseCameraState {
     float amount = 1;          // deformation strength, 0 = off
     bool enabled = true;
     bool breath = true;
+    // Display mode and wireframe line width; independent of the pose
+    // deformation, so wireframe combines with any pose/preset.
+    PreviewDisplayMode display_mode = PreviewDisplayMode::Cel;
+    float wire_width_px = kPreviewWireWidthPx;
     PoseWeights weights{};     // smoothed weights actually sent to the GPU
 };
 
@@ -73,7 +118,10 @@ struct PoseFrame {
     std::array<float, 16> mvp{};    // column-major, Vulkan clip space
     std::array<float, 4> pose0{};   // amount, low, high, side
     std::array<float, 4> pose1{};   // front, twist_sign, min_y, max_y
-    std::array<float, 4> pose2{};   // time_seconds, breath, 0, 0
+    // time_seconds, breath, display mode (PreviewDisplayMode as float),
+    // wireframe line width px. The mode/width ride along even for neutral
+    // frames: neutral zeroes the deformation, not the display mode.
+    std::array<float, 4> pose2{};
 };
 static_assert(sizeof(PoseFrame) == 112, "push constants must stay under the 128 byte guarantee");
 
@@ -94,7 +142,7 @@ struct PreviewFrame {
     std::array<float, 16> mvp{};    // column-major, Vulkan clip space
     std::array<float, 4> pose0{};   // amount, low, high, side
     std::array<float, 4> pose1{};   // front, twist_sign, min_y, max_y
-    std::array<float, 4> pose2{};   // time_seconds, breath, 0, 0
+    std::array<float, 4> pose2{};   // as PoseFrame::pose2
     std::array<float, 4> light{};   // xyz: light direction (normalized), w: 0
     std::array<float, 4> camera{};  // xyz: camera position (normalized space)
     // x: viewport height px, y: projection[1][1] magnitude,

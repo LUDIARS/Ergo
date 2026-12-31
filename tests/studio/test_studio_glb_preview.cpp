@@ -555,5 +555,68 @@ TEST(PreviewShading, Crystal) {
                0.10f * 0.55f, 0.62f * 0.55f, 0.42f * 0.55f);
 }
 
+TEST(PreviewShading, WireLineFactor) {
+    // fwidth 0.01 per component: barycentric 0.005 is 0.5px from an edge.
+    const float fw[3] = {0.01f, 0.01f, 0.01f};
+    const float on_edge[3] = {0.0f, 0.5f, 0.5f};
+    EXPECT_NEAR(preview_wire_line_factor(on_edge, fw, 1.0f), 1.0f, 1e-6f);
+    const float half_px[3] = {0.005f, 0.4975f, 0.4975f};
+    EXPECT_NEAR(preview_wire_line_factor(half_px, fw, 1.0f), 0.5f, 1e-6f);
+    const float centre[3] = {1.0f / 3, 1.0f / 3, 1.0f / 3};
+    EXPECT_NEAR(preview_wire_line_factor(centre, fw, 1.0f), 0.0f, 1e-6f);
+    // Wider lines reach further: 1px from the edge is full coverage at
+    // width 3, none at width 1.
+    const float one_px[3] = {0.01f, 0.495f, 0.495f};
+    EXPECT_NEAR(preview_wire_line_factor(one_px, fw, 1.0f), 0.0f, 1e-6f);
+    EXPECT_NEAR(preview_wire_line_factor(one_px, fw, 3.0f), 1.0f, 1e-6f);
+    // Degenerate derivatives (huge triangle) must not produce NaN lines
+    // in the interior, and the edge itself still draws.
+    const float zero_fw[3] = {0.0f, 0.0f, 0.0f};
+    EXPECT_NEAR(preview_wire_line_factor(centre, zero_fw, 1.0f), 0.0f, 1e-6f);
+    EXPECT_NEAR(preview_wire_line_factor(on_edge, zero_fw, 1.0f), 1.0f, 1e-6f);
+}
+
+TEST(PreviewShading, WireframeComposite) {
+    PreviewMaterial material = cel_material();
+    const std::array<float, 3> cel{0.8f, 0.4f, 0.2f};
+    const float fw[3] = {0.01f, 0.01f, 0.01f};
+    const float on_edge[3] = {0.0f, 0.5f, 0.5f};
+    const float centre[3] = {1.0f / 3, 1.0f / 3, 1.0f / 3};
+    // No line colour on the material: the dark fallback is used.
+    expect_rgb(composite_preview_wireframe(cel, material, PreviewDisplayMode::CelWireframe,
+                                           on_edge, fw, 1.0f),
+               kPreviewWireLineFallback[0], kPreviewWireLineFallback[1],
+               kPreviewWireLineFallback[2]);
+    // Cel+wire away from edges is exactly the cel colour; cel mode and
+    // the reserved formula mode never touch the colour.
+    expect_rgb(composite_preview_wireframe(cel, material, PreviewDisplayMode::CelWireframe,
+                                           centre, fw, 1.0f),
+               0.8f, 0.4f, 0.2f);
+    expect_rgb(composite_preview_wireframe(cel, material, PreviewDisplayMode::Cel,
+                                           on_edge, fw, 1.0f),
+               0.8f, 0.4f, 0.2f);
+    expect_rgb(composite_preview_wireframe(cel, material,
+                                           PreviewDisplayMode::FormulaWireframe,
+                                           on_edge, fw, 1.0f),
+               0.8f, 0.4f, 0.2f);
+    // Wireframe alone: faint fill (cel mixed toward the background)
+    // between lines, line colour on them.
+    const auto fill = composite_preview_wireframe(
+        cel, material, PreviewDisplayMode::Wireframe, centre, fw, 1.0f);
+    for (int i = 0; i < 3; ++i)
+        EXPECT_NEAR(fill[i],
+                    kPreviewWireFillBackground[i]
+                        + (cel[i] - kPreviewWireFillBackground[i]) * kPreviewWireFillCelMix,
+                    1e-6f);
+    // A material line colour wins over the fallback.
+    material.has_line = true;
+    material.line[0] = 0.1f;
+    material.line[1] = 0.2f;
+    material.line[2] = 0.3f;
+    expect_rgb(composite_preview_wireframe(cel, material, PreviewDisplayMode::Wireframe,
+                                           on_edge, fw, 1.0f),
+               0.1f, 0.2f, 0.3f);
+}
+
 } // namespace
 } // namespace ergo::studio::plugins::asset_import

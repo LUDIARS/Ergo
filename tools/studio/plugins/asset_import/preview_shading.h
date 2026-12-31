@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pose_camera.h"
 #include "preview_scene.h"
 
 #include <algorithm>
@@ -105,6 +106,68 @@ inline std::array<float, 3> shade_preview_pixel(const PreviewMaterial& material,
     const Vec3 rim_dir = normalize({light.x, light.y * 0.4f, -0.15f});
     const float rl = smoothstep(0.42f, 0.50f, r * smoothstep(-0.1f, 0.5f, dot(n, rim_dir)));
     for (int i = 0; i < 3; ++i) col[i] += rl * material.rim * (col[i] * 0.9f + 0.05f);
+    return col;
+}
+
+// --- Wireframe overlay (asset_preview.frag) -------------------------------
+// Barycentric wireframe, no fillModeNonSolid: the vertex shader emits a
+// barycentric coordinate per corner (non-indexed triangles, so
+// gl_VertexIndex % 3 picks the corner) and the fragment shader measures
+// the distance to the nearest edge in pixels as min(bary / fwidth(bary)).
+// These functions mirror that math so tests pin the line width/colour
+// compositing. Keep constants in sync with asset_preview.frag.
+
+// Faint face fill in wireframe-only mode: the cel colour mixed toward the
+// preview background (the clear colour in preview_gpu.cpp, linear) so the
+// shape/shading still reads under the lines without competing with them.
+inline constexpr float kPreviewWireFillBackground[3] = {0.72f, 0.80f, 0.86f};
+inline constexpr float kPreviewWireFillCelMix = 0.22f;
+// Line colour when the material has no line colour of its own (linear,
+// near-black blue-grey). preview_gpu.cpp pushes this in place of the
+// unset line colour, so the shader always reads material.line.
+inline constexpr float kPreviewWireLineFallback[3] = {0.02f, 0.025f, 0.035f};
+
+inline std::array<float, 3> preview_wire_line_color(const PreviewMaterial& material) {
+    if (material.has_line)
+        return {material.line[0], material.line[1], material.line[2]};
+    return {kPreviewWireLineFallback[0], kPreviewWireLineFallback[1],
+            kPreviewWireLineFallback[2]};
+}
+
+// Line coverage in [0, 1] for a fragment whose barycentric coordinates
+// and their screen-space derivatives (fwidth) are given. width_px is the
+// full line width in pixels; coverage is 1 within width/2 - 0.5px of an
+// edge and fades over a 1px antialiasing band.
+inline float preview_wire_line_factor(const float bary[3], const float bary_fwidth[3],
+                                      float width_px) {
+    using namespace preview_shading_detail;
+    float dist_px = 1e30f;
+    for (int i = 0; i < 3; ++i)
+        dist_px = std::min(dist_px,
+                           std::max(bary[i], 0.0f) / std::max(bary_fwidth[i], 1e-6f));
+    const float half = std::max(width_px, 0.0f) * 0.5f;
+    return 1.0f - smoothstep(half - 0.5f, half + 0.5f, dist_px);
+}
+
+// Composite the wireframe over (or instead of) the cel colour.
+// Cel: unchanged. CelWireframe: lines over the cel colour. Wireframe:
+// faint fill (cel toward background) with lines on top; the caller also
+// forces alpha to 1 in this mode so transparent materials still read.
+// FormulaWireframe draws no mesh (formula lines only, formula_wireframe.h),
+// so it never reaches this composite; it falls back to cel if called.
+inline std::array<float, 3> composite_preview_wireframe(
+        const std::array<float, 3>& cel, const PreviewMaterial& material,
+        PreviewDisplayMode mode, const float bary[3], const float bary_fwidth[3],
+        float width_px) {
+    if (!preview_wireframe_enabled(mode)) return cel;
+    std::array<float, 3> col = cel;
+    if (mode == PreviewDisplayMode::Wireframe)
+        for (int i = 0; i < 3; ++i)
+            col[i] = kPreviewWireFillBackground[i]
+                   + (cel[i] - kPreviewWireFillBackground[i]) * kPreviewWireFillCelMix;
+    const float factor = preview_wire_line_factor(bary, bary_fwidth, width_px);
+    const auto line = preview_wire_line_color(material);
+    for (int i = 0; i < 3; ++i) col[i] += (line[i] - col[i]) * factor;
     return col;
 }
 

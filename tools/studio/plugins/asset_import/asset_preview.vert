@@ -10,6 +10,13 @@
 // cel shadow / rim / crystal shading. The outline pass reuses this shader
 // with material.flags.x set: it pushes vertices along the outline normal by
 // a constant screen-space width and is drawn with front-face culling.
+// Display modes (frame.pose2.z, PreviewDisplayMode in pose_camera.h):
+// 0 cel, 1 wireframe, 2 cel+wireframe, 3 formula wireframe. The formula
+// mode draws no mesh -- preview_gpu.cpp skips these passes and draws the
+// Eigenloft line segments with asset_preview_line.vert instead (same pose
+// deformation). Barycentric wireframe lines are drawn in the fragment
+// shader from vBary + fwidth, so no fillModeNonSolid is needed and the
+// pose deformation above applies unchanged in every mesh mode.
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
 layout(location = 2) in vec4 color;
@@ -20,12 +27,13 @@ layout(location = 0) out vec3 vNormal;
 layout(location = 1) out vec3 vViewDir;
 layout(location = 2) out vec4 vColor;
 layout(location = 3) out vec2 vUv;
+layout(location = 4) out vec3 vBary;
 
 layout(set = 0, binding = 0) uniform Frame {
     mat4 mvp;
     vec4 pose0;  // amount, low, high, side
     vec4 pose1;  // front, twist_sign, min_y, max_y
-    vec4 pose2;  // time_seconds, breath, 0, 0
+    vec4 pose2;  // time, breath, display mode, wire width px
     vec4 light;  // xyz: light direction (normalized model space)
     vec4 camera; // xyz: camera position (normalized model space)
     vec4 misc;   // viewport height px, proj[1][1], model height m, sRGB flag
@@ -123,6 +131,11 @@ void main() {
     vNormal = normalize(rotate_y(normal, twist));
     vColor = color;
     vUv = uv;
+    // Barycentric corner for the wireframe modes. Draws are non-indexed
+    // triangle lists whose first vertex is a multiple of 3, so
+    // gl_VertexIndex % 3 is the corner within the triangle.
+    vBary = vec3(0.0);
+    vBary[gl_VertexIndex % 3] = 1.0;
 
     if (material.params.z > 0.5) {
         // Outline pass (banko.js OV): constant screen-space width, capped

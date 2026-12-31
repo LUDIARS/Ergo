@@ -1,11 +1,14 @@
 #include "preview_gpu.h"
 
 #include "asset_catalog.h"
+#include "formula_wireframe.h"
 #include "png_writer.h"
+#include "preview_shading.h"
 
 #include <lorica/checked_size.hpp>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <utility>
 #include <stdexcept>
@@ -102,7 +105,11 @@ MaterialPush material_push(const PreviewMaterial& m, bool outline_pass) {
     std::copy(std::begin(m.base), std::end(m.base), push.base);
     push.base[3] = m.alpha;
     std::copy(std::begin(m.shade), std::end(m.shade), push.shade);
-    std::copy(std::begin(m.line), std::end(m.line), push.line);
+    // The wireframe modes read line.rgb as the line colour; materials
+    // without one get the dark fallback (preview_shading.h). The outline
+    // pass only draws has_line materials, so it is unaffected.
+    const auto line = preview_wire_line_color(m);
+    std::copy(line.begin(), line.end(), push.line);
     push.line[3] = m.line_width;
     push.params[0] = m.bias;
     push.params[1] = m.rim;
@@ -124,6 +131,8 @@ struct ScenePass {
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
     VkShaderModule vert = VK_NULL_HANDLE;
     VkShaderModule frag = VK_NULL_HANDLE;
+    VkShaderModule line_vert = VK_NULL_HANDLE;
+    VkShaderModule line_frag = VK_NULL_HANDLE;
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     // Opaque (back culled), double-sided (no cull), outline (front culled),
@@ -132,16 +141,21 @@ struct ScenePass {
     VkPipeline pipeline_double = VK_NULL_HANDLE;
     VkPipeline pipeline_outline = VK_NULL_HANDLE;
     VkPipeline pipeline_blend = VK_NULL_HANDLE;
+    // Formula wireframe lines (LINE_LIST, asset_preview_line.*).
+    VkPipeline pipeline_line = VK_NULL_HANDLE;
 
     explicit ScenePass(VkDevice owner) : device(owner) {}
     ~ScenePass() {
         reset_frame();
-        for (auto* p : {&pipeline_opaque, &pipeline_double, &pipeline_outline, &pipeline_blend})
+        for (auto* p : {&pipeline_opaque, &pipeline_double, &pipeline_outline,
+                        &pipeline_blend, &pipeline_line})
             if (*p) vkDestroyPipeline(device, *p, nullptr);
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
         if (set_layout) vkDestroyDescriptorSetLayout(device, set_layout, nullptr);
         if (vert) vkDestroyShaderModule(device, vert, nullptr);
         if (frag) vkDestroyShaderModule(device, frag, nullptr);
+        if (line_vert) vkDestroyShaderModule(device, line_vert, nullptr);
+        if (line_frag) vkDestroyShaderModule(device, line_frag, nullptr);
     }
     void reset_frame() {
         if (framebuffer) vkDestroyFramebuffer(device, framebuffer, nullptr);
@@ -238,36 +252,48 @@ struct ScenePass {
         check(vkCreateShaderModule(device, &info, nullptr, &module), "could not load preview shader");
     }
 
-    VkPipeline make_pipeline(VkCullModeFlags cull, bool blend, bool depth_write) {
+    // Mesh pipelines (triangle list, PreviewVertex) and the formula line
+    // pipeline (LINE_LIST, FormulaLineVertex) share everything else: same
+    // descriptor set layout (frame UBO at binding 0; the line shaders do
+    // not declare the sampler or the push constants, which Vulkan allows)
+    // and the same render pass.
+    VkPipeline make_pipeline(VkCullModeFlags cull, bool blend, bool depth_write,
+                             bool lines = false) {
         VkPipelineShaderStageCreateInfo stages[2]{};
         stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-        stages[0].module = vert;
+        stages[0].module = lines ? line_vert : vert;
         stages[0].pName = "main";
         stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-        stages[1].module = frag;
+        stages[1].module = lines ? line_frag : frag;
         stages[1].pName = "main";
 
         VkVertexInputBindingDescription binding{};
-        binding.stride = sizeof(PreviewVertex);
-        const VkVertexInputAttributeDescription attributes[] = {
+        binding.stride = lines ? sizeof(FormulaLineVertex) : sizeof(PreviewVertex);
+        const VkVertexInputAttributeDescription mesh_attributes[] = {
             {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(PreviewVertex, position)},
             {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(PreviewVertex, normal)},
             {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(PreviewVertex, color)},
             {3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(PreviewVertex, uv)},
             {4, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(PreviewVertex, outline)},
         };
+        const VkVertexInputAttributeDescription line_attributes[] = {
+            {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(FormulaLineVertex, position)},
+            {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(FormulaLineVertex, color)},
+        };
         VkPipelineVertexInputStateCreateInfo vertex_input{
             VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
         vertex_input.vertexBindingDescriptionCount = 1;
         vertex_input.pVertexBindingDescriptions = &binding;
-        vertex_input.vertexAttributeDescriptionCount = 5;
-        vertex_input.pVertexAttributeDescriptions = attributes;
+        vertex_input.vertexAttributeDescriptionCount = lines ? 2 : 5;
+        vertex_input.pVertexAttributeDescriptions =
+            lines ? line_attributes : mesh_attributes;
 
         VkPipelineInputAssemblyStateCreateInfo assembly{
             VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
-        assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        assembly.topology = lines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST
+                                  : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 
         VkPipelineViewportStateCreateInfo viewport{
             VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
@@ -338,6 +364,8 @@ struct ScenePass {
     void create_pipelines(const std::filesystem::path& shaders) {
         load_shader(shaders / "asset_preview.vert.spv", vert);
         load_shader(shaders / "asset_preview.frag.spv", frag);
+        load_shader(shaders / "asset_preview_line.vert.spv", line_vert);
+        load_shader(shaders / "asset_preview_line.frag.spv", line_frag);
         VkDescriptorSetLayoutBinding bindings[2]{};
         bindings[0].binding = 0;
         bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -368,6 +396,9 @@ struct ScenePass {
         pipeline_double = make_pipeline(VK_CULL_MODE_NONE, false, true);
         pipeline_outline = make_pipeline(VK_CULL_MODE_FRONT_BIT, false, true);
         pipeline_blend = make_pipeline(VK_CULL_MODE_NONE, true, false);
+        // Depth test + write: the far side of the formula hides itself, so
+        // the drawing reads as hidden-line instead of a solid tangle.
+        pipeline_line = make_pipeline(VK_CULL_MODE_NONE, false, true, true);
     }
 };
 
@@ -419,6 +450,7 @@ struct PreviewRenderer::Impl {
     std::filesystem::path shaders;
     ScenePass scene;
     Buffer mesh;
+    Buffer formula_mesh;  // FormulaLineVertex segment pairs, cached below
     Buffer frame_ubo;
     Buffer staging;
     Buffer readback;
@@ -426,6 +458,11 @@ struct PreviewRenderer::Impl {
     VkDescriptorPool pool = VK_NULL_HANDLE;
     std::vector<GpuTexture> textures; // index 0 = dummy, then scene textures
     std::uint64_t scene_revision = 0;
+    // Formula wireframe cache: built lazily on first formula-mode frame of
+    // a scene revision (generation is ~1 s on the reference models) and
+    // reused across mode switches; UINT64_MAX = not built for any scene.
+    std::uint64_t formula_revision = UINT64_MAX;
+    std::uint32_t formula_vertex_count = 0;
     VkDeviceSize mesh_bytes = 0;
     VkDeviceSize readback_bytes = 0;
     uint32_t frame_index = UINT32_MAX;
@@ -433,7 +470,8 @@ struct PreviewRenderer::Impl {
 
     Impl(pictor::VulkanContext& context, std::filesystem::path shader_dir)
         : vk(context), shaders(std::move(shader_dir)), scene(context.device()),
-          mesh(context.device()), frame_ubo(context.device()),
+          mesh(context.device()), formula_mesh(context.device()),
+          frame_ubo(context.device()),
           staging(context.device()), readback(context.device()) {}
     ~Impl() {
         textures.clear();
@@ -569,7 +607,37 @@ struct PreviewRenderer::Impl {
         return texture;
     }
 
+    // Build (once per scene revision) and upload the formula wireframe.
+    // Runs outside a frame; the previous draw waited on its fence.
+    void ensure_formula(const PreviewScene& model, std::uint64_t revision) {
+        if (formula_revision == revision) return;
+        const FormulaWireframe formula = build_formula_wireframe(model);
+        const auto& stats = formula.stats;
+        std::fprintf(stderr,
+                     "[asset_import] formula wireframe: %zu params (%.1f KiB f32), "
+                     "%zu lobes, %zu segments, contour RMS %.2f mm, "
+                     "open contours excluded %zu, generated in %.2f s\n",
+                     stats.parameter_count, stats.parameter_bytes_f32 / 1024.0,
+                     stats.lobe_count, stats.segment_count,
+                     stats.contour_rms_m * 1000.0, stats.open_contours,
+                     stats.generation_seconds);
+        formula_vertex_count =
+            static_cast<std::uint32_t>(formula.vertices.size());
+        formula_mesh.reset();
+        if (!formula.vertices.empty()) {
+            const auto bytes = lorica::checked_multiply(
+                formula.vertices.size(), sizeof(FormulaLineVertex));
+            if (!bytes || !*bytes)
+                throw std::runtime_error("invalid formula wireframe size");
+            formula_mesh.create(vk, *bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+            std::memcpy(formula_mesh.mapped, formula.vertices.data(), *bytes);
+        }
+        formula_revision = revision;
+    }
+
     void rebuild_scene(const PreviewScene& model) {
+        formula_revision = UINT64_MAX;  // stale formula for the old scene
+        formula_vertex_count = 0;
         const auto bytes = lorica::checked_multiply(model.vertices.size(), sizeof(PreviewVertex));
         if (!bytes || !*bytes) throw std::runtime_error("invalid preview mesh size");
         mesh.reset();
@@ -619,6 +687,10 @@ std::string PreviewRenderer::draw(const PreviewScene& model, std::uint64_t scene
         impl.rebuild_scene(model);
         impl.scene_revision = scene_revision;
     }
+    const auto display_mode = static_cast<PreviewDisplayMode>(
+        static_cast<int>(frame_in.pose2[2] + 0.5f));
+    if (preview_formula_enabled(display_mode))
+        impl.ensure_formula(model, scene_revision);
     if (capture) {
         const VkDeviceSize needed = VkDeviceSize(extent.width) * extent.height * 4;
         if (impl.readback_bytes != needed) {
@@ -643,7 +715,8 @@ std::string PreviewRenderer::draw(const PreviewScene& model, std::uint64_t scene
     // Reference viewer background is a light blue-grey gradient
     // (#D5E2E9 -> #EFF6F9); a single clear colour at its midpoint stands in
     // for it here (linear values for the sRGB swapchain).
-    clear[0].color = {{.72f, .80f, .86f, 1.f}};
+    clear[0].color = {{kPreviewWireFillBackground[0], kPreviewWireFillBackground[1],
+                       kPreviewWireFillBackground[2], 1.f}};
     clear[1].depthStencil.depth = 1.f;
     VkRenderPassBeginInfo pass{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     pass.renderPass = scene.pass;
@@ -656,7 +729,58 @@ std::string PreviewRenderer::draw(const PreviewScene& model, std::uint64_t scene
     const VkViewport viewport{(extent.width - side) / 2, (extent.height - side) / 2, side, side, 0, 1};
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &pass.renderArea);
+    // End the pass, submit, present, and read back the capture if asked.
+    // Shared by the formula-line path and the mesh path below.
+    const auto finish = [&]() -> std::string {
+        vkCmdEndRenderPass(cmd);
+        if (capture) copy_frame(cmd, vk.swapchain_images().at(index), impl.readback.buffer, extent);
+        check(vkEndCommandBuffer(cmd), "could not end preview commands");
+        const auto ready = vk.image_available_semaphore();
+        const auto rendered = vk.render_finished_semaphore();
+        const auto fence = vk.in_flight_fence();
+        const VkPipelineStageFlags wait = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        submit.waitSemaphoreCount = 1;
+        submit.pWaitSemaphores = &ready;
+        submit.pWaitDstStageMask = &wait;
+        submit.commandBufferCount = 1;
+        submit.pCommandBuffers = &cmd;
+        submit.signalSemaphoreCount = 1;
+        submit.pSignalSemaphores = &rendered;
+        check(vkResetFences(vk.device(), 1, &fence), "could not reset preview fence");
+        check(vkQueueSubmit(vk.graphics_queue(), 1, &submit, fence), "could not submit preview commands");
+        const auto finished = vkWaitForFences(vk.device(), 1, &fence, VK_TRUE, UINT64_MAX);
+        if (finished != VK_SUCCESS) vk.device_wait_idle();
+        check(finished, "Visus preview did not finish");
+        const auto present = vk.present_frame(index);
+        if (present.status != pictor::FrameStatus::Ready && !present.swapchain_recreated) {
+            throw std::runtime_error("could not present Visus preview");
+        }
+        if (present.swapchain_recreated) {
+            scene.reset_frame();
+            impl.frame_index = UINT32_MAX;
+        }
+        return capture ? thumbnail(static_cast<const uint8_t*>(impl.readback.mapped), extent, format)
+                       : std::string{};
+    };
     VkDeviceSize offset = 0;
+    if (preview_formula_enabled(display_mode)) {
+        // Formula wireframe only: no mesh, no outline. The line shader
+        // applies the same pose deformation as the mesh vertex shader.
+        // The dummy texture's set carries the frame UBO (binding 0); the
+        // line shaders declare neither the sampler nor push constants.
+        if (impl.formula_vertex_count > 0) {
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                              scene.pipeline_line);
+            vkCmdBindVertexBuffers(cmd, 0, 1, &impl.formula_mesh.buffer,
+                                   &offset);
+            const auto set = impl.textures.front().set;
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                    scene.layout, 0, 1, &set, 0, nullptr);
+            vkCmdDraw(cmd, impl.formula_vertex_count, 1, 0, 0);
+        }
+        return finish();
+    }
     vkCmdBindVertexBuffers(cmd, 0, 1, &impl.mesh.buffer, &offset);
 
     const auto draw_range = [&](const PreviewDraw& range, bool outline_pass) {
@@ -674,11 +798,17 @@ std::string PreviewRenderer::draw(const PreviewScene& model, std::uint64_t scene
     };
 
     // Outline pass first (back faces pushed out; the main pass covers the
-    // interior), then opaque, then transparent.
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, scene.pipeline_outline);
-    for (const auto& range : model.draws) {
-        const auto& material = model.materials.at(static_cast<std::size_t>(range.material));
-        if (material.has_line && !material.transparent) draw_range(range, true);
+    // interior), then opaque, then transparent. Display modes
+    // (frame.pose2[2], PreviewDisplayMode): cel and cel+wire keep the
+    // outline pass; wireframe alone skips it -- the barycentric lines
+    // already carry the silhouette, and the pushed-out back faces would
+    // double-draw as a halo. The formula mode returned above.
+    if (preview_outline_enabled(display_mode)) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, scene.pipeline_outline);
+        for (const auto& range : model.draws) {
+            const auto& material = model.materials.at(static_cast<std::size_t>(range.material));
+            if (material.has_line && !material.transparent) draw_range(range, true);
+        }
     }
     VkPipeline bound = VK_NULL_HANDLE;
     for (const auto& range : model.draws) {
@@ -697,36 +827,7 @@ std::string PreviewRenderer::draw(const PreviewScene& model, std::uint64_t scene
         const auto& material = model.materials.at(static_cast<std::size_t>(range.material));
         if (material.transparent) draw_range(range, false);
     }
-    vkCmdEndRenderPass(cmd);
-    if (capture) copy_frame(cmd, vk.swapchain_images().at(index), impl.readback.buffer, extent);
-    check(vkEndCommandBuffer(cmd), "could not end preview commands");
-    const auto ready = vk.image_available_semaphore();
-    const auto rendered = vk.render_finished_semaphore();
-    const auto fence = vk.in_flight_fence();
-    const VkPipelineStageFlags wait = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
-    submit.waitSemaphoreCount = 1;
-    submit.pWaitSemaphores = &ready;
-    submit.pWaitDstStageMask = &wait;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers = &cmd;
-    submit.signalSemaphoreCount = 1;
-    submit.pSignalSemaphores = &rendered;
-    check(vkResetFences(vk.device(), 1, &fence), "could not reset preview fence");
-    check(vkQueueSubmit(vk.graphics_queue(), 1, &submit, fence), "could not submit preview commands");
-    const auto finished = vkWaitForFences(vk.device(), 1, &fence, VK_TRUE, UINT64_MAX);
-    if (finished != VK_SUCCESS) vk.device_wait_idle();
-    check(finished, "Visus preview did not finish");
-    const auto present = vk.present_frame(index);
-    if (present.status != pictor::FrameStatus::Ready && !present.swapchain_recreated) {
-        throw std::runtime_error("could not present Visus preview");
-    }
-    if (present.swapchain_recreated) {
-        scene.reset_frame();
-        impl.frame_index = UINT32_MAX;
-    }
-    return capture ? thumbnail(static_cast<const uint8_t*>(impl.readback.mapped), extent, format)
-                   : std::string{};
+    return finish();
 }
 
 } // namespace ergo::studio::plugins::asset_import

@@ -371,6 +371,39 @@ GLB は Pictor を介さず直接読む（`plugins/asset_import/glb_preview.{h,c
 シャドウマップによる落影、接地影、結晶グローは未実装。GLB 以外（FBX/OBJ/glTF）は
 従来どおり Pictor 経由で、マテリアル色のみの簡易セル影になる。
 
+モデル表示窓は表示モードを持つ（`PreviewDisplayMode`、`pose_camera.h`）。
+セル影／ワイヤーフレーム／セル影+ワイヤーフレーム／数式ワイヤーフレームの
+4 モードで、窓では `W` で循環、`7`/`8`/`9`/`0` で直接指定、撮影 API では
+`?mode=cel|wire|celwire|formula`（互換の `?wire=1|0` も可、`mode` 優先）で
+指定する。ワイヤーフレームは重心座標＋`fwidth` のフラグメント描画で
+（`fillModeNonSolid` 不要）、単体時は薄い面塗りの上に線を引いて輪郭線パスを
+止める。ポーズ変形は全モードに適用される。
+
+数式ワイヤーフレームは Figmentum の Eigenloft による数式近似
+（`plugins/asset_import/formula_wireframe.{h,cpp}`、Pictor/GLFW 非依存の
+純粋ロジック）。パーツ（ドロー）ごとに水平スライス（既定 dy=3mm 実寸、
+三角形は y 範囲でバケット化）→輪郭抽出→lobe 追跡→位相合わせ
+（重心からの +x レイ原点・CCW）→64 点リサンプル→楕円フーリエ記述子
+（Kuhl-Giardina 解析積分、M=10、逸脱超過 lobe のみ 16）→PCA
+（K 最大 6、shapeTol=1mm の実測逸脱で停止）→重み曲線の
+Douglas-Peucker ノット間引き（knotTol=1mm）を行い、ノット高さのリング＋
+位相縦線 8 本/lobe を `LINE_LIST`（`asset_preview_line.{vert,frag}`、
+深度テストあり、線色はパーツの line 色か base 色）で描く。このモードでは
+通常メッシュと輪郭線は描かず、数式線のみを描く。生成はシーンリビジョン
+ごとに初回表示時に 1 回だけ行ってキャッシュし、パラメータ数・線分数・
+輪郭 RMS・生成時間をログに出す。バン子 v5 で 32,693 実数（float32 で
+127.7KiB、GLB 比 1.21%）・輪郭 RMS 1.17mm、翠姫 v5 で 37,087 実数
+（144.9KiB、2.23%）・0.80mm、生成は各 1 秒前後。
+
+既知の限界: 開輪郭パーツは数式に含まれない。端点ギャップ 2mm 以下の
+開輪郭は閉じて採用するが、それ以外は除外して統計に数える
+（Figmentum の `open_shell`/`ribbon_fit` は未移植）。バン子では
+skirtline・skirtdark・bowline・lens、翠姫では gold・lens が丸ごと欠落し、
+プリーツ等の高周波断面は平滑化される。UV・テクスチャ・法線・スキニングは
+保存されず、色はパーツ単色のみ。lobe 追跡ゲートは Figmentum の顔前提
+既定値ではなく全身向けに緩めた値を使い、重心は PCA 係数ベクトルに
+畳んでいる（詳細と逸脱理由は `formula_wireframe.h` のコメント）。
+
 ### `web`
 - ブラウザで開く Studio (アセット・ライティング・調整値・ゲームの起動と遠隔プレイ)。Cloudflare Access で限定公開する。仕様は [web.md](web.md)
 

@@ -14,9 +14,13 @@ namespace ergo::studio::plugins::asset_import {
 // Vulkan side of the Visus preview. Draws a PreviewScene with the reference
 // viewer's cel shading (asset_preview.vert/frag): per-material push
 // constants, embedded textures, an outline pass (front-face culled,
-// screen-space constant width) and the pose-camera deformation. Pipelines,
-// the vertex buffer and textures are cached across frames so the pose
-// camera can redraw interactively.
+// screen-space constant width; cel / cel+wire modes only), the
+// barycentric wireframe display modes and the pose-camera deformation.
+// The formula wireframe mode instead draws only the Eigenloft line
+// segments (formula_wireframe.h, asset_preview_line.vert/frag, LINE_LIST),
+// generated lazily once per scene revision and cached across mode
+// switches. Pipelines, the vertex buffers and textures are cached across
+// frames so the pose camera can redraw interactively.
 class PreviewRenderer {
 public:
     PreviewRenderer(pictor::VulkanContext& vk, std::filesystem::path shaders);

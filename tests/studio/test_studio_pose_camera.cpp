@@ -4,6 +4,8 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+
 namespace ergo::studio::plugins::asset_import {
 namespace {
 
@@ -68,6 +70,80 @@ TEST(PoseCamera, DeformationDirections) {
     state.weights = low;
     EXPECT_EQ(make_pose_frame(state, 0.6f, 1, 0, true).pose0[0], 0);
     EXPECT_EQ(make_pose_frame(state, 0.6f, 1, 0).pose0[0], state.amount);
+}
+
+TEST(PreviewDisplayMode, ParseIdNameAndCycle) {
+    EXPECT_EQ(parse_preview_display_mode("cel"), PreviewDisplayMode::Cel);
+    EXPECT_EQ(parse_preview_display_mode("wire"), PreviewDisplayMode::Wireframe);
+    EXPECT_EQ(parse_preview_display_mode("celwire"), PreviewDisplayMode::CelWireframe);
+    EXPECT_EQ(parse_preview_display_mode("formula"),
+              PreviewDisplayMode::FormulaWireframe);
+    EXPECT_EQ(parse_preview_display_mode(""), std::nullopt);
+    EXPECT_EQ(parse_preview_display_mode(nullptr), std::nullopt);
+    for (const auto mode : {PreviewDisplayMode::Cel, PreviewDisplayMode::Wireframe,
+                            PreviewDisplayMode::CelWireframe,
+                            PreviewDisplayMode::FormulaWireframe})
+        EXPECT_EQ(parse_preview_display_mode(preview_display_mode_id(mode)), mode);
+    EXPECT_EQ(std::string(preview_display_mode_name(PreviewDisplayMode::Wireframe)),
+              "ワイヤーフレーム");
+    EXPECT_EQ(next_preview_display_mode(PreviewDisplayMode::Cel),
+              PreviewDisplayMode::Wireframe);
+    EXPECT_EQ(next_preview_display_mode(PreviewDisplayMode::Wireframe),
+              PreviewDisplayMode::CelWireframe);
+    EXPECT_EQ(next_preview_display_mode(PreviewDisplayMode::CelWireframe),
+              PreviewDisplayMode::FormulaWireframe);
+    EXPECT_EQ(next_preview_display_mode(PreviewDisplayMode::FormulaWireframe),
+              PreviewDisplayMode::Cel);
+}
+
+TEST(PreviewDisplayMode, QueryResolutionAndPasses) {
+    EXPECT_EQ(preview_display_mode_from_query("celwire", ""), PreviewDisplayMode::CelWireframe);
+    EXPECT_EQ(preview_display_mode_from_query("formula", ""), PreviewDisplayMode::FormulaWireframe);
+    EXPECT_EQ(preview_display_mode_from_query("formula", "0"), PreviewDisplayMode::FormulaWireframe);
+    EXPECT_EQ(preview_display_mode_from_query("", "1"), PreviewDisplayMode::Wireframe);
+    EXPECT_EQ(preview_display_mode_from_query("", "0"), PreviewDisplayMode::Cel);
+    // A valid mode wins over the compat wire flag; junk means unspecified.
+    EXPECT_EQ(preview_display_mode_from_query("cel", "1"), PreviewDisplayMode::Cel);
+    EXPECT_EQ(preview_display_mode_from_query("junk", "junk"), std::nullopt);
+    EXPECT_EQ(preview_display_mode_from_query("", ""), std::nullopt);
+    // Outline pass: cel and cel+wire yes, wireframe alone no.
+    EXPECT_TRUE(preview_outline_enabled(PreviewDisplayMode::Cel));
+    EXPECT_FALSE(preview_outline_enabled(PreviewDisplayMode::Wireframe));
+    EXPECT_TRUE(preview_outline_enabled(PreviewDisplayMode::CelWireframe));
+    EXPECT_FALSE(preview_wireframe_enabled(PreviewDisplayMode::Cel));
+    EXPECT_TRUE(preview_wireframe_enabled(PreviewDisplayMode::Wireframe));
+    EXPECT_TRUE(preview_wireframe_enabled(PreviewDisplayMode::CelWireframe));
+    // Formula mode: formula lines only -- no mesh, no outline, no
+    // barycentric wireframe. Every other mode draws the mesh.
+    EXPECT_FALSE(preview_outline_enabled(PreviewDisplayMode::FormulaWireframe));
+    EXPECT_FALSE(preview_wireframe_enabled(PreviewDisplayMode::FormulaWireframe));
+    EXPECT_FALSE(preview_mesh_enabled(PreviewDisplayMode::FormulaWireframe));
+    EXPECT_TRUE(preview_formula_enabled(PreviewDisplayMode::FormulaWireframe));
+    for (const auto mode : {PreviewDisplayMode::Cel, PreviewDisplayMode::Wireframe,
+                            PreviewDisplayMode::CelWireframe}) {
+        EXPECT_TRUE(preview_mesh_enabled(mode));
+        EXPECT_FALSE(preview_formula_enabled(mode));
+    }
+}
+
+TEST(PreviewDisplayMode, FrameCarriesModeAndWidth) {
+    PoseCameraState state;
+    EXPECT_EQ(state.display_mode, PreviewDisplayMode::Cel);
+    EXPECT_EQ(make_pose_frame(state, 0.6f, 1, 0).pose2[2], 0.0f);
+    EXPECT_EQ(make_pose_frame(state, 0.6f, 1, 0).pose2[3], kPreviewWireWidthPx);
+    state.display_mode = PreviewDisplayMode::CelWireframe;
+    state.wire_width_px = 2.0f;
+    const auto frame = make_preview_frame(state, 0.6f, 1, 0, false, 900, 1.6f);
+    EXPECT_EQ(frame.pose2[2], 2.0f);
+    EXPECT_EQ(frame.pose2[3], 2.0f);
+    // Neutral zeroes the deformation, not the display mode, and the pose
+    // deformation still applies in wireframe modes.
+    const auto neutral = make_pose_frame(state, 0.6f, 1, 0, true);
+    EXPECT_EQ(neutral.pose0[0], 0.0f);
+    EXPECT_EQ(neutral.pose2[2], 2.0f);
+    EXPECT_EQ(make_pose_frame(state, 0.6f, 1, 0).pose0[0], state.amount);
+    state.wire_width_px = 100.0f;  // clamped to a sane px range
+    EXPECT_LE(make_pose_frame(state, 0.6f, 1, 0).pose2[3], 8.0f);
 }
 
 TEST(PoseCamera, SmoothingConvergesWithoutOvershoot) {

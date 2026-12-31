@@ -57,7 +57,9 @@ struct PreviewWindow::State {
 
     // Pose camera (pose_camera.h). The window is interactive once a model is
     // shown: drag to orbit, wheel to dolly, 1-6 for presets, [ ] for the
-    // deformation amount, P/B to toggle pose/breathing, R to reset.
+    // deformation amount, P/B to toggle pose/breathing, R to reset, W to
+    // cycle the display mode (cel / wireframe / cel+wireframe / formula
+    // wireframe), 7/8/9/0 to pick one directly.
     PoseCameraState camera;
     PreviewScene mesh;
     float mesh_radius = 0.6f;
@@ -96,6 +98,7 @@ struct PreviewWindow::State {
             camera.amount = std::clamp(*request.pose_amount, 0.0f, 2.0f);
             camera.enabled = camera.amount > 0;
         }
+        if (request.display_mode) camera.display_mode = *request.display_mode;
         camera.weights = pose_weights_for(camera.azimuth_deg, camera.elevation_deg);
         tweening = false;
         dirty = true;
@@ -147,6 +150,17 @@ struct PreviewWindow::State {
                 self->camera.amount = std::clamp(self->camera.amount + 0.1f, 0.0f, 2.0f);
             } else if (key == GLFW_KEY_R) {
                 self->start_tween(presets[3]); // 斜め45°
+            } else if (key == GLFW_KEY_W) {
+                self->camera.display_mode =
+                    next_preview_display_mode(self->camera.display_mode);
+            } else if (key == GLFW_KEY_7) {
+                self->camera.display_mode = PreviewDisplayMode::Cel;
+            } else if (key == GLFW_KEY_8) {
+                self->camera.display_mode = PreviewDisplayMode::Wireframe;
+            } else if (key == GLFW_KEY_9) {
+                self->camera.display_mode = PreviewDisplayMode::CelWireframe;
+            } else if (key == GLFW_KEY_0) {
+                self->camera.display_mode = PreviewDisplayMode::FormulaWireframe;
             } else {
                 return;
             }
@@ -155,11 +169,12 @@ struct PreviewWindow::State {
     }
 
     void update_title() {
-        char buffer[256];
+        char buffer[384];
         std::snprintf(buffer, sizeof(buffer),
-                      "Ergo Studio — Visus | %s | %s | 方位 %.0f° 仰角 %.0f° FOV %.0f° 変形 %.2f%s",
+                      "Ergo Studio — Visus | %s | %s | 表示 %s (W) | 方位 %.0f° 仰角 %.0f° FOV %.0f° 変形 %.2f%s",
                       model_name.c_str(),
                       pose_name(camera.weights, camera.enabled, camera.amount),
+                      preview_display_mode_name(camera.display_mode),
                       camera.azimuth_deg, camera.elevation_deg, camera.fov_deg,
                       camera.amount, camera.enabled ? "" : " (OFF)");
         if (title != buffer) {
@@ -217,7 +232,8 @@ bool PreviewWindow::request(CaptureRequest request) {
                queued.azimuth_deg == request.azimuth_deg &&
                queued.elevation_deg == request.elevation_deg &&
                queued.fov_deg == request.fov_deg &&
-               queued.pose_amount == request.pose_amount;
+               queued.pose_amount == request.pose_amount &&
+               queued.display_mode == request.display_mode;
     });
     if (duplicate != state_->pending.end()) return true;
     if (state_->pending.size() >= 32) return false;
@@ -263,7 +279,8 @@ void PreviewWindow::pump(const fs::path& project_root) {
                 }
                 if (request->capture) {
                     // Catalog thumbnails stay neutral (legacy angle, no
-                    // deformation) unless the caller asked for a pose.
+                    // deformation) unless the caller asked for a pose or
+                    // a display mode (pose_specified covers both).
                     PoseCameraState shot = state.camera;
                     if (!request->pose_specified()) {
                         shot = PoseCameraState{};

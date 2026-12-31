@@ -1,6 +1,7 @@
 #pragma once
 
 #include "import_assets.h"
+#include "pose_camera.h"
 
 #include <optional>
 
@@ -21,8 +22,13 @@ struct CaptureRequest {
     std::optional<float> elevation_deg;
     std::optional<float> fov_deg;
     std::optional<float> pose_amount;
+    // Display mode override (?mode=cel|wire|celwire|formula, or ?wire=1). Counts
+    // as specifying the shot, like the pose fields: a capture with a mode
+    // is taken as asked, not as a neutral catalog thumbnail.
+    std::optional<PreviewDisplayMode> display_mode;
     bool pose_specified() const {
-        return !pose_preset.empty() || azimuth_deg || elevation_deg || fov_deg || pose_amount;
+        return !pose_preset.empty() || azimuth_deg || elevation_deg || fov_deg || pose_amount
+            || display_mode.has_value();
     }
 };
 
