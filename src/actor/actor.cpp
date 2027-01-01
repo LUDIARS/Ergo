@@ -80,6 +80,16 @@ Actor::Actor(std::string name, Actor* parent)
 }
 
 Actor::~Actor() {
+    // Children may outlive us: make them roots so none keeps a dangling
+    // parent_. Under the registry lock because snapshot() reads parent_.
+    {
+        std::lock_guard<std::mutex> lk(registry().mtx);
+        for (Actor* child : children_) child->parent_ = nullptr;
+    }
+    // Registering a known handle again updates its parent on the tool side.
+    for (const Actor* child : children_) {
+        bind::Engine::instance().actor_register(child->handle_, INVALID_HANDLE, child->name_);
+    }
     // Detach from parent (best effort — subclass destructor order may
     // already have cleared the parent link in some edge cases).
     if (parent_) {

@@ -2,6 +2,8 @@
 
 #include "ergo/actor/actor.h"
 
+#include <memory>
+
 using namespace ergo::actor;
 
 namespace {
@@ -56,6 +58,33 @@ TEST(Actor, DestructorDetachesFromParent) {
         EXPECT_EQ(w.children().size(), 1u);
     }
     EXPECT_EQ(w.children().size(), 0u);
+}
+
+// The parent may go first: its children become roots instead of keeping a
+// pointer to the freed parent.
+TEST(Actor, DestroyingParentFirstTurnsChildrenIntoRoots) {
+    auto parent = std::make_unique<World>("world");
+    auto a      = std::make_unique<Car>("a", parent.get());
+    auto b      = std::make_unique<Car>("b", parent.get());
+    Car  leaf("leaf", a.get());
+
+    parent.reset();
+    EXPECT_EQ(a->parent(), nullptr);
+    EXPECT_EQ(b->parent(), nullptr);
+    EXPECT_EQ(leaf.parent(), a.get());
+
+    int roots = 0;
+    for (const auto& e : snapshot()) {
+        if (e.handle == a->handle() || e.handle == b->handle()) {
+            EXPECT_EQ(e.parent, INVALID_HANDLE);
+            ++roots;
+        }
+        if (e.handle == leaf.handle()) EXPECT_EQ(e.parent, a->handle());
+    }
+    EXPECT_EQ(roots, 2);
+
+    a.reset();  // touched the freed parent before the fix
+    EXPECT_EQ(leaf.parent(), nullptr);
 }
 
 // -------------------------------------------------------------------------

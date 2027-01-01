@@ -2,6 +2,8 @@
 
 #include "ergo/actor/actor.h"
 
+#include <algorithm>
+
 namespace ergo::actor {
 
 namespace detail {
@@ -13,8 +15,17 @@ void   remove (Actor*)   {}
 std::vector<RegistryEntry> snapshot() { return {}; }
 
 Actor::Actor(std::string name, Actor* parent)
-    : name_(std::move(name)), parent_(parent) {}
-Actor::~Actor() = default;
+    : name_(std::move(name)), parent_(parent) {
+    if (parent_) parent_->children_.push_back(this);
+}
+
+Actor::~Actor() {
+    for (Actor* child : children_) child->parent_ = nullptr;
+    if (parent_) {
+        auto& c = parent_->children_;
+        c.erase(std::remove(c.begin(), c.end(), this), c.end());
+    }
+}
 
 std::string Actor::qualified(const std::string& v) const { return name_ + "." + v; }
 

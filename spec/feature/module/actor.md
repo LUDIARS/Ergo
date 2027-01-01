@@ -42,7 +42,8 @@ UI (`ergo_studio` の variable プラグイン) 側では Actor ツリーを左�
 ### 入力
 - `Actor(name, parent=nullptr)` 構築 → `actor_register(handle, parent_handle, name)` を Engine に送り、
   `time_scale_` を `"time_scale"` として自動 bind する
-- `~Actor()` 破棄 → `actor_unregister(handle)` を送る
+- `~Actor()` 破棄 → `actor_unregister(handle)` を送る。残っている子は最上位の Actor になり
+  (`parent()` は null)、子ごとに `actor_register(handle, 0, name)` を送り直す。親と子はどちらを先に破棄してもよい
 - `bind_var<T>(name, ptr, meta)` / `bind_accessor(name, kind, get, set, meta)` を protected で提供
   - 既定で `meta.actor_handle = this->handle()` を詰めてから `ergo::bind::Engine::instance().bind(...)` に委譲
   - 変数 name は既定で `"{actor_name}.{var_name}"` に qualify
@@ -69,6 +70,7 @@ UI (`ergo_studio` の variable プラグイン) 側では Actor ツリーを左�
 - 2 個生成で handle がユニーク
 - `bind_var` で Engine に届く meta の actor_handle が自身の handle と一致
 - 親 Actor → 子 Actor の順で作っても / 逆でも children が一貫
+- 親を先に破棄すると、残った子が最上位になる。その後に子を破棄しても安全
 - `time_scale` デフォルト 1.0、`scaled_dt(dt)` が `dt` をそのまま返す
 - `set_time_scale(0.5)` → `scaled_dt(0.1) == 0.05`
 - `set_time_scale(0.0)` → `scaled_dt(0.1) == 0.0` (個別停止)
