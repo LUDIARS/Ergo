@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>汎用_EX_Matsynth自然実心5種 — 確認用 WebGL 2</title>
+<style>
+:root {
+  --bg: #121418;
+  --panel: #1b1f26;
+  --panel2: #242a34;
+  --border: #323a48;
+  --text: #e6ebf2;
+  --muted: #98a3b5;
+  --accent: #4c9aff;
+  --ok: #36c98e;
+  --err: #ff5c77;
+  --warn: #f5b942;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  font-size: 13px; overflow: hidden;
+}
+.app {
+  display: flex; width: 100%; height: 100%;
+}
+.viewport {
+  position: relative; flex: 1 1 auto; min-width: 0; min-height: 0;
+  background: #0e1014; overflow: hidden;
+}
+canvas {
+  display: block; width: 100%; height: 100%; touch-action: none;
+}
+.hud {
+  position: absolute; top: 8px; left: 8px; right: 8px;
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  pointer-events: none; z-index: 5;
+}
+.badge {
+  pointer-events: auto;
+  background: rgba(18, 20, 24, 0.82); border: 1px solid var(--border);
+  border-radius: 6px; padding: 4px 8px; font-size: 12px;
+  backdrop-filter: blur(4px);
+}
+.badge.ok { border-color: rgba(54,201,142,0.5); color: var(--ok); }
+.badge.err { border-color: rgba(255,92,119,0.7); color: var(--err); }
+.badge.warn { border-color: rgba(245,185,66,0.7); color: var(--warn); }
+.dist-bar {
+  position: absolute; bottom: 8px; left: 8px; right: 8px;
+  display: flex; flex-wrap: wrap; gap: 5px; align-items: center;
+  pointer-events: none; z-index: 5;
+}
+.dist-bar button {
+  pointer-events: auto;
+  background: rgba(27, 31, 38, 0.88); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 5px 9px; font-size: 12px; cursor: pointer;
+}
+.dist-bar button.active, .dist-bar button:hover {
+  border-color: var(--accent); background: rgba(76, 154, 255, 0.22);
+}
+.panel {
+  width: 340px; max-width: 100%; height: 100%;
+  background: var(--panel); border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden;
+  flex-shrink: 0;
+}
+.panel-header {
+  padding: 10px 12px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.panel-header h1 {
+  margin: 0; font-size: 14px; font-weight: 600;
+}
+.panel-scroll {
+  flex: 1 1 auto; overflow-y: auto; padding: 10px 12px 24px;
+}
+.sec {
+  margin-bottom: 12px; padding-bottom: 10px;
+  border-bottom: 1px solid rgba(50, 58, 72, 0.6);
+}
+.sec-title {
+  font-size: 11px; font-weight: 700; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.04em;
+  margin: 0 0 7px 0; display: flex; justify-content: space-between; align-items: center;
+}
+.btn-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.btn {
+  background: var(--panel2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 5px 9px; font-size: 12px; cursor: pointer;
+}
+.btn.active {
+  background: rgba(76, 154, 255, 0.24); border-color: var(--accent); color: #fff;
+}
+.btn-sm { padding: 3px 7px; font-size: 11px; }
+.ctrl {
+  display: grid; grid-template-columns: 96px 1fr 48px; gap: 6px;
+  align-items: center; margin-bottom: 6px;
+}
+.ctrl label { color: var(--text); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctrl input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+.ctrl .val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 11px; }
+.ctrl-color {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;
+}
+.ctrl-color input[type="color"] {
+  width: 44px; height: 24px; border: 1px solid var(--border); background: none; padding: 0; border-radius: 4px;
+}
+.chk-row {
+  display: flex; align-items: center; gap: 6px; margin-bottom: 6px; cursor: pointer;
+}
+select {
+  width: 100%; background: var(--panel2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 12px;
+}
+.log-box {
+  background: #0d1015; border: 1px solid var(--border); border-radius: 6px;
+  padding: 6px 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px; max-height: 110px; overflow: auto; white-space: pre-wrap; color: var(--muted);
+}
+.layer-card {
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px; margin-bottom: 8px;
+}
+.layer-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px;
+}
+.layer-body.hidden { display: none; }
+.mobile-toggle { display: none; }
+
+@media (max-width: 820px) {
+  .app { flex-direction: column; }
+  .viewport { flex: 0 0 46vh; height: 46vh; }
+  .panel { width: 100%; height: 54vh; border-left: none; border-top: 1px solid var(--border); }
+  .mobile-toggle { display: inline-block; }
+  .panel.collapsed { height: 44px; }
+  .panel.collapsed .panel-scroll { display: none; }
+  .viewport.expanded { flex: 1 1 auto; height: calc(100vh - 44px); }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="viewport" id="viewport">
+    <canvas id="glcanvas"></canvas>
+    <div class="hud">
+      <div class="badge" id="pxBadge">m.px: -- mm</div>
+      <div class="badge ok" id="compileBadge">Err: 0 / Warn: 0</div>
+      <div class="badge" id="modeBadge">通常表示</div>
+    </div>
+    <div class="dist-bar">
+      <button data-px="0.00005">0.05mm</button>
+      <button data-px="0.0001">0.1mm</button>
+      <button data-px="0.001" class="active">1mm</button>
+      <button data-px="0.004">4mm</button>
+      <button data-px="0.02">20mm</button>
+      <button id="btnInspect">検査表示(NaN/負)</button>
+      <button id="btnTime">再生/停止</button>
+    </div>
+  </div>
+  <div class="panel" id="panel">
+    <div class="panel-header">
+      <h1>汎用_EX_Matsynth自然実心5種</h1>
+      <button class="btn btn-sm mobile-toggle" id="btnTogglePanel">設定</button>
+    </div>
+    <div class="panel-scroll">
+      <div class="sec">
+        <div class="sec-title">質感</div>
+        <select id="matSelect"></select>
+      </div>
+      <div class="sec">
+        <div class="sec-title">形状</div>
+        <div class="btn-row" id="shapeBtns">
+          <button class="btn active" data-shape="sphere">球</button>
+          <button class="btn" data-shape="box">角丸箱</button>
+          <button class="btn" data-shape="plane">平らな板</button>
+          <button class="btn" data-shape="floor">10m床</button>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">
+          <span>パラメーター</span>
+          <button class="btn btn-sm" id="btnReset">初期値</button>
+        </div>
+        <div class="ctrl"><label>size [mm]</label><input type="range" id="sSize" min="0" max="100" step="0.01"><span class="val" id="vSize"></span></div>
+        <div class="ctrl"><label>depth</label><input type="range" id="sDepth" min="0" max="2" step="0.01"><span class="val" id="vDepth"></span></div>
+        <div class="ctrl"><label>gloss</label><input type="range" id="sGloss" min="0" max="1.5" step="0.01"><span class="val" id="vGloss"></span></div>
+        <div class="ctrl"><label>rough</label><input type="range" id="sRough" min="0.05" max="1" step="0.01"><span class="val" id="vRough"></span></div>
+        <div class="ctrl"><label>vary</label><input type="range" id="sVary" min="0" max="1.5" step="0.01"><span class="val" id="vVary"></span></div>
+        <div class="ctrl"><label>thick [mm]</label><input type="range" id="sThick" min="0.05" max="50" step="0.05"><span class="val" id="vThick"></span></div>
+        <div class="ctrl-color">
+          <label>base (地の色)</label>
+          <input type="color" id="cBase">
+        </div>
+        <div class="ctrl-color" id="subColorRow">
+          <label id="subColorLabel">sub (2つ目の色)</label>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <label style="font-size:11px;color:var(--muted);"><input type="checkbox" id="chkSubDefault" checked>既定値</label>
+            <input type="color" id="cSub">
+          </div>
+        </div>
+      </div>
+      <div class="sec" id="definesSec">
+        <div class="sec-title">UV・種類の切り替え (#define)</div>
+        <div id="definesContainer"></div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">カメラ・光・時間</div>
+        <div class="ctrl"><label>光 方位</label><input type="range" id="sLightAz" min="-180" max="180" step="1" value="38"><span class="val" id="vLightAz">38°</span></div>
+        <div class="ctrl"><label>光 仰角</label><input type="range" id="sLightEl" min="-20" max="85" step="1" value="46"><span class="val" id="vLightEl">46°</span></div>
+        <div class="ctrl"><label>回転 Yaw</label><input type="range" id="sYaw" min="-180" max="180" step="1" value="25"><span class="val" id="vYaw">25°</span></div>
+        <div class="ctrl"><label>回転 Pitch</label><input type="range" id="sPitch" min="-80" max="80" step="1" value="18"><span class="val" id="vPitch">18°</span></div>
+        <div class="ctrl"><label>距離倍率</label><input type="range" id="sZoom" min="0.05" max="12" step="0.01" value="1"><span class="val" id="vZoom">1.00x</span></div>
+        <div class="ctrl"><label>時間 [s]</label><input type="range" id="sTime" min="0" max="60" step="0.05" value="0"><span class="val" id="vTime">0.0s</span></div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">コンパイルログ</div>
+        <div class="log-box" id="logBox">OK</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const CONFIG = {"title": "汎用_EX_Matsynth自然実心5種", "materials": [{"id": 51, "name": "花崗岩の石畳", "fn": "mat_cobblestone", "prefix": "COBBLESTONE", "size": 90.0, "depth": 1.0, "gloss": 0.45, "rough": 0.58, "vary": 0.85, "base": "#86847e", "sub": "#5b574e", "hasSub": true, "subLabel": "目地砂・苔", "thick": 0.02, "transparent": false, "usesAdd": false, "defines": [{"name": "COBBLESTONE_USE_UV", "label": "座標 (0=UV不要3D投影 / 1=UV)", "options": [["0 (3D投影)", 0], ["1 (UV)", 1]], "default": 0}, {"name": "COBBLESTONE_KIND", "label": "張り方", "options": [["0 (乱張り花崗岩)", 0], ["1 (扇形小舗石)", 1]], "default": 0}]}, {"id": 52, "name": "風化した層状岩", "fn": "mat_weathered_rock", "prefix": "WEATHEREDROCK", "size": 35.0, "depth": 1.0, "gloss": 0.35, "rough": 0.72, "vary": 0.8, "base": "#7a766f", "sub": "#6b7650", "hasSub": true, "subLabel": "地衣類・風化苔", "thick": 0.05, "transparent": false, "usesAdd": false, "defines": [{"name": "WEATHEREDROCK_USE_UV", "label": "座標 (0=UV不要3D実心 / 1=UV)", "options": [["0 (3D実心)", 0], ["1 (UV)", 1]], "default": 0}, {"name": "WEATHEREDROCK_KIND", "label": "岩質", "options": [["0 (層状堆積岩)", 0], ["1 (風化花崗岩塊)", 1]], "default": 0}]}, {"id": 53, "name": "落葉・腐葉土", "fn": "mat_leaf_litter", "prefix": "LEAFLITTER", "size": 55.0, "depth": 1.0, "gloss": 0.45, "rough": 0.65, "vary": 0.9, "base": "#a85a2a", "sub": "#2f2419", "hasSub": true, "subLabel": "湿った腐葉土", "thick": 0.01, "transparent": false, "usesAdd": false, "defines": [{"name": "LEAFLITTER_USE_UV", "label": "座標 (0=3D投影 / 1=UV)", "options": [["0 (3D投影)", 0], ["1 (UV)", 1]], "default": 0}, {"name": "LEAFLITTER_KIND", "label": "湿潤・腐敗段階", "options": [["0 (秋の乾いた落葉)", 0], ["1 (雨後の腐敗進行)", 1]], "default": 0}]}, {"id": 54, "name": "3D実心木材（断面貫通）", "fn": "mat_solid_timber", "prefix": "SOLIDTIMBER", "size": 5.5, "depth": 1.0, "gloss": 0.4, "rough": 0.5, "vary": 0.8, "base": "#ba8a56", "sub": "#5c3518", "hasSub": true, "subLabel": "晩材・心材色", "thick": 0.05, "transparent": false, "usesAdd": false, "defines": [{"name": "SOLIDTIMBER_USE_UV", "label": "座標 (0=UV不要3D実心 / 1=UV)", "options": [["0 (3D実心)", 0], ["1 (UV)", 1]], "default": 0}, {"name": "SOLIDTIMBER_KIND", "label": "木質", "options": [["0 (無垢材)", 0], ["1 (乾燥割れ古材)", 1]], "default": 0}]}, {"id": 55, "name": "動的地面（車轍・積水・草再生）", "fn": "mat_dynamic_ground", "prefix": "DYNGROUND", "size": 120.0, "depth": 1.0, "gloss": 0.85, "rough": 0.84, "vary": 0.8, "base": "#6e5842", "sub": "#4c6b32", "hasSub": true, "subLabel": "再生する草・苔", "thick": 0.05, "transparent": false, "usesAdd": false, "defines": [{"name": "DYNGROUND_USE_UV", "label": "座標 (0=3Dワールド / 1=UV)", "options": [["0 (3D地面)", 0], ["1 (UV)", 1]], "default": 0}, {"name": "DYNGROUND_MODE", "label": "物理状態", "options": [["0 (時間連動サイクル)", 0], ["1 (雨上がり積水)", 1], ["2 (乾燥ひび・草再生)", 2]], "default": 0}]}]};
+const MX_GLSL = "// ---- こちらで用意する struct と部品（ここから）----\nstruct MatIn {\n  vec3 P;      // 立ち姿（動かす前）の位置 [m]。Y が上\n  vec3 Nr;     // 立ち姿の法線（正規化済み）\n  vec2 uv;     // 表面に沿った実寸 [m]。x = 横、y = 縦糸・木目・毛の流れの向き\n  vec3 N;      // 今の法線（ワールド座標、正規化済み）\n  vec3 T;      // uv.x が増える向き（ワールド座標、正規化済み）\n  vec3 V;      // 表面からカメラへの向き（正規化済み）\n  vec3 L;      // 表面から光への向き（正規化済み）\n  vec3 base;   // 地の色（リニア）\n  float px;    // 1画素が表面で何 m か\n  float size;  // 模様の大きさ [mm]\n  float depth; // 凹凸の強さ 0〜2\n  float gloss; // つやの強さ 0〜1.5\n  float rough; // 粗さ 0.05〜1\n  float vary;  // 色むらの強さ 0〜1.5\n};\nstruct MatOut {\n  float h;     // 高さ [m]\n  vec3 albedo; // 模様を入れた地の色（リニア）\n  vec3 spec;   // つや、映り込み、ふちの光（リニア、影を掛ける前。影はこちらで掛ける）\n  float ao;    // 溝の暗さ。1 = 暗くしない\n  float alpha; // 透け具合。1 = 透けない\n};\nstruct MatEx {  // 追加の入力\n  vec3 sub;    // 2つ目の色（リニア）。x が負なら「2つ目の色の最初の値」を使う\n  float time;  // 秒。0〜600 を繰り返す。止めた絵では 0\n  float thick; // その場所の厚み [m]\n  float edge;  // 出っ張った角 0〜1。角で 1、約10mm 離れて 0.5\n  float cave;  // くぼみ、すき間 0〜1\n};\nstruct MatAdd { // 追加の出力\n  vec3 emit;   // 自分で光る色（リニア）\n  vec3 trans;  // 裏から当たった光が表へ抜ける割合 0〜1\n  vec3 tint;   // 後ろの景色に掛ける色\n  vec2 bend;   // 後ろの景色をずらす量 [m]。x = m.T、y = cross(m.N, m.T) の向き\n  float blur;  // 後ろの景色のぼけ 0〜1\n};\nstruct MatLay { // 重ねる層のつまみ\n  float amount; // 濃さ 0〜1\n  float range;  // 範囲 0〜1。0 = どこにも無い、1 = 全面\n  float scale;  // 模様の大きさ [mm]\n  float soft;   // 境目のぼけ 0〜1\n  float edge;   // -1〜1。プラス = 角に多い、マイナス = くぼみに多い\n  float up;     // -1〜1。プラス = 上向きの面に多い、マイナス = 下向きの面に多い\n  vec3 color;   // 層の色（リニア）\n  int seed;     // 散らばり方の番号\n};\nMatEx mx_ex0() { return MatEx(vec3(-1.0), 0.0, 0.002, 0.0, 0.0); }\nMatAdd mx_add0() { return MatAdd(vec3(0.0), vec3(0.0), vec3(1.0), vec2(0.0), 0.0); }\nvec3 mx_safe(vec3 v, vec3 f) { float d = dot(v, v); return d < 1e-12 ? f : v * inversesqrt(d); }\n// 周期 period [m] の模様を見せる割合。1 = そのまま、0 = 平均の値にする\nfloat mx_fade(float px, float period) { return 1.0 - smoothstep(0.16, 0.46, px / max(period, 1e-6)); }\n// 乱数 0〜1。升の番号（整数）と種 s から作る\nfloat mx_hash(ivec3 i, int s) {\n  uvec3 q = uvec3(i) * uvec3(1597334673u, 3812015801u, 2798796415u);\n  uint n = (q.x ^ q.y ^ q.z) + uint(s + 1) * 2654435769u;\n  n = (n ^ (n >> 15)) * 2246822519u; n = (n ^ (n >> 13)) * 3266489917u;\n  return float((n ^ (n >> 16)) >> 8) / 16777216.0;\n}\nfloat mx_hash(ivec2 i, int s) { return mx_hash(ivec3(i, 0), s); }\n// なめらかな乱数 0〜1（平均 0.5）。升1つが p の 1\nfloat mx_noise(vec2 p, int s) {\n  vec2 f = fract(p); ivec2 i = ivec2(floor(p)); f = f * f * (3.0 - 2.0 * f);\n  return mix(mix(mx_hash(i, s), mx_hash(i + ivec2(1, 0), s), f.x),\n             mix(mx_hash(i + ivec2(0, 1), s), mx_hash(i + ivec2(1, 1), s), f.x), f.y);\n}\nfloat mx_noise(vec3 p, int s) {   // 立体の乱数。m.P をそのまま入れられるので、3方向の投影が要らない\n  vec3 f = fract(p); ivec3 i = ivec3(floor(p)); f = f * f * (3.0 - 2.0 * f); ivec2 o = ivec2(1, 0);\n  return mix(mix(mix(mx_hash(i, s), mx_hash(i + o.xyy, s), f.x), mix(mx_hash(i + o.yxy, s), mx_hash(i + o.xxy, s), f.x), f.y),\n             mix(mix(mx_hash(i + o.yyx, s), mx_hash(i + o.xyx, s), f.x), mix(mx_hash(i + o.yxx, s), mx_hash(i + o.xxx, s), f.x), f.y), f.z);\n}\n// 4段重ねの乱数 0〜1（平均 0.5）。w = 1画素が p の上でいくつか（例: m.px / 周期）。細かい段から順に、自動で平均へ消える\nfloat mx_fbm(vec2 p, float w, int s) {\n  float v = 0.5, a = 0.5333;\n  for (int i = 0; i < 4; i++) { v += a * (mx_noise(p, s + i) - 0.5) * mx_fade(w, 1.0); p = mat2(0.8, -0.6, 0.6, 0.8) * p * 2.03 + 17.1; w *= 2.03; a *= 0.5; }\n  return v;\n}\nfloat mx_fbm(vec3 p, float w, int s) {\n  float v = 0.5, a = 0.5333;\n  for (int i = 0; i < 4; i++) { v += a * (mx_noise(p, s + i) - 0.5) * mx_fade(w, 1.0); p.xy = mat2(0.8, -0.6, 0.6, 0.8) * p.xy; p = p.yzx * 2.03 + 17.1; w *= 2.03; a *= 0.5; }\n  return v;\n}\n// 不ぞろいな粒。x = 中心までの距離、y = 2番目に近い中心との差（0 = 境、中ほど大きい）、z = 粒ごとの乱数\nvec3 mx_cell(vec2 p, int s) {\n  ivec2 b = ivec2(floor(p)); float d1 = 9.0, d2 = 9.0, id = 0.0;\n  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {\n    ivec2 c = b + ivec2(i, j);\n    float d = length(vec2(c) + 0.5 + (vec2(mx_hash(c, s), mx_hash(c, s + 1)) - 0.5) * 0.76 - p);\n    if (d < d1) { d2 = d1; d1 = d; id = mx_hash(c, s + 2); } else if (d < d2) { d2 = d; }\n  }\n  return vec3(d1, d2 - d1, id);\n}\n// 3方向の投影の重み。平らな面では1つだけが 1、ほかは 0 になる\nvec3 mx_tri(vec3 Nr) { vec3 w = max(abs(mx_safe(Nr, vec3(0.0, 0.0, 1.0))) - 0.2, 0.0); w *= w; w *= w; return w / (w.x + w.y + w.z); }\n// 3方向の投影の座標 [m]。k = 0、1、2 が、重みの x、y、z に当たる。外から見て x は右、y は上（床では奥行き）\nvec2 mx_plane(MatIn m, int k) {\n  return k == 0 ? vec2(m.Nr.x < 0.0 ? m.P.z : -m.P.z, m.P.y) : k == 1 ? vec2(m.Nr.y < 0.0 ? m.P.x : -m.P.x, m.P.z) : vec2(m.Nr.z < 0.0 ? -m.P.x : m.P.x, m.P.y);\n}\n// 値 s が表面の上で増える向きと速さ（ワールド座標）。mx_Pw は今の位置（ワールド座標）の varying\nvec3 mx_grad(vec3 N, float s) {\n  vec3 a = dFdx(mx_Pw), b = dFdy(mx_Pw), r = cross(b, N); float d = dot(a, r);\n  return abs(d) < 1e-14 ? vec3(0.0) : (dFdx(s) * r + dFdy(s) * cross(N, a)) / d;\n}\n// 高さ h [m] で傾けた法線。つやはこの法線で計算する\nvec3 mx_bump(vec3 N, float h) { vec3 g = mx_grad(N, h); return normalize(N - g * min(1.0, 1.5 / max(length(g), 1e-4))); }\n// 3方向の投影の時の、模様の y が増える向き（木目、毛、磨き筋の向き）。w = mx_tri の結果\nvec3 mx_flow(MatIn m, vec3 w) {\n  vec3 f = mx_grad(m.N, m.P.y) * (w.x + w.z) + mx_grad(m.N, m.P.z) * w.y;\n  return mx_safe(f - m.N * dot(f, m.N), mx_safe(cross(m.N, m.T), vec3(0.0, 1.0, 0.0)));\n}\n// 1つの光のつや。f0 = 正面の反射率（布、木、樹脂、石は 0.04）\nfloat mx_ggx(vec3 N, vec3 V, vec3 L, float rough, float f0) {\n  vec3 H = mx_safe(V + L, N); float a = max(rough * rough, 0.003), a2 = a * a;\n  float nl = max(dot(N, L), 0.0), nv = max(dot(N, V), 0.02), nh = max(dot(N, H), 0.0), k = nh * nh * (a2 - 1.0) + 1.0;\n  float f = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(V, H), 0.0, 1.0), 5.0);\n  return f * nl * a2 / (k * k) * 0.5 / max(nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2), 1e-4);\n}\n// 映り込みの強さ。mx_env に掛ける。nv = max(dot(N, V), 0.0)\nfloat mx_fres(float nv, float rough, float f0) { return f0 + (max(1.0 - rough, f0) - f0) * pow(1.0 - clamp(nv, 0.0, 1.0), 5.0); }\n// 映り込みの代わり。空、床、光の向きにある大きな照明。R = reflect(-V, N)。rough が大きいほどぼける\nvec3 mx_env(vec3 R, vec3 L, float rough) {\n  float k = mix(0.03, 0.8, rough);\n  vec3 c = mix(vec3(0.20, 0.19, 0.18), vec3(0.50, 0.55, 0.62), smoothstep(-k, k, R.y));\n  return c + vec3(1.0, 0.97, 0.92) * smoothstep(0.86 - k * 0.8, 0.90 + k * 0.5, dot(R, L)) * mix(2.2, 0.35, sqrt(rough));\n}\n// 重ねる層が付く割合 0〜1。n = 0〜1 の模様（平均 0.5）、f = その模様の mx_fade。遠くでは付いた量の平均に近づく\nfloat mx_cover(MatIn m, MatEx e, MatLay k, float n, float f) {\n  float b = 0.6 * (abs(k.edge) + abs(k.up)), w = mix(0.02, 0.35, k.soft);\n  float v = 0.6 * k.edge * (e.edge - e.cave) + 0.6 * k.up * mx_safe(m.Nr, vec3(0.0, 1.0, 0.0)).y;\n  v -= mix(1.0 + b + w, -b - w, clamp(k.range, 0.0, 1.0));\n  return clamp(k.amount, 0.0, 1.0) * mix(clamp(v + 1.0, 0.0, 1.0), smoothstep(-w, w, v + smoothstep(0.2, 0.8, n)), f);\n}\n// ---- こちらで用意する struct と部品（ここまで）----\n";
+const MAT_GLSL = "// ============================================================================\n// 汎用プロシージャル質感 EX: Matsynth着想・自然/3D実心/動的地面 5種 v1\n// (GLSL ES 3.00 / WebGL 2 — 関数のみ。事前に 共通の部品_mx_v1.glsl を読み込むこと)\n//\n// 収録マテリアル:\n//   1. mat_cobblestone    / mat_cobblestone_ex    : 花崗岩の石畳（超近接結晶・目地苔）\n//   2. mat_weathered_rock / mat_weathered_rock_ex : 風化した層状岩（UV不要3D実心・亀裂・地衣類）\n//   3. mat_leaf_litter    / mat_leaf_litter_ex    : 落葉・腐葉土（多段階腐敗スタック）\n//   4. mat_solid_timber   / mat_solid_timber_ex   : 3D実心木材（任意切断面に年輪・放射組織が貫通）\n//   5. mat_dynamic_ground / mat_dynamic_ground_ex : 動的地面（車轍・積水・乾燥ひび・草再生）\n// ============================================================================\n\n// ----------------------------------------------------------------------------\n// 1. 花崗岩の石畳 (mat_cobblestone)\n// 参考にした考え方:\n//   - Worley (1996) 3x3 セルラーボロノイ + 欧州扇形(Bogenpflaster)極座標配置\n//   - 対数オクターブ微細結晶 LOD（超近接 0.05mm/px まで結晶感を保持）\n//   - Cook-Torrance GGX + Schlick Fresnel による鉱物粒キラつき\n// ----------------------------------------------------------------------------\n\n#ifndef COBBLESTONE_USE_UV\n#define COBBLESTONE_USE_UV 0\n#endif\n#ifndef COBBLESTONE_KIND\n#define COBBLESTONE_KIND 0\n#endif\n\n// 不揃いな石畳セル評価（3x3探索、戻り値: x=石内距離0..1, y=石縁幅, z=石ID乱数, w=石高さ0..1）\nvec4 cobble_layout_2d(vec2 p, float stoneM, int kind, out vec2 stoneLocal, out float stoneTilt) {\n  float invS = 1.0 / max(stoneM, 1e-4);\n  vec2 q = p * invS;\n\n  if (kind == 1) {\n    // 扇形（欧州風小舗石 Bogenpflaster）\n    float archW = 6.2;\n    vec2 g = q / archW;\n    float row = floor(g.y);\n    float gx = g.x + mod(row, 2.0) * 0.5;\n    float col = floor(gx);\n    vec2 loc = vec2(fract(gx) - 0.5, fract(g.y));\n    float r = length(loc) * archW;\n    float ang = atan(loc.y, loc.x);\n    float ring = floor(r);\n    float rf = fract(r);\n    float count = max(floor(ring * 3.14159 + 3.0), 3.0);\n    float aCoord = (ang + 3.14159265) / 6.2831853 * count + ring * 0.37;\n    float seg = floor(aCoord);\n    float af = fract(aCoord);\n    ivec2 cid = ivec2(int(col * 31.0 + seg), int(row * 19.0 + ring));\n    float id = mx_hash(cid, 7101);\n    float jx = (mx_hash(cid, 7102) - 0.5) * 0.08;\n    float jy = (mx_hash(cid, 7103) - 0.5) * 0.08;\n    vec2 dEdge = vec2(min(af, 1.0 - af), min(rf, 1.0 - rf));\n    float edge = min(dEdge.x, dEdge.y);\n    float warp = (mx_noise(q * 2.8, 7104) - 0.5) * 0.07;\n    float eDist = max(edge + warp, 0.0);\n    float bevel = smoothstep(0.055, 0.20, eDist);\n    float dome = sqrt(max(1.0 - clamp(length((vec2(af, rf) - 0.5) * 1.45), 0.0, 1.0), 0.0));\n    stoneLocal = vec2(af + jx, rf + jy);\n    stoneTilt = (mx_hash(cid, 7105) - 0.5) * 0.35 * (af - 0.5) + (mx_hash(cid, 7106) - 0.5) * 0.35 * (rf - 0.5);\n    float h = bevel * (0.62 + 0.26 * dome + (mx_hash(cid, 7107) - 0.5) * 0.20 + stoneTilt);\n    return vec4(bevel, eDist, id, clamp(h, 0.0, 1.15));\n  }\n\n  // 乱張り・千鳥敷き花崗岩石畳（3x3 ボロノイを縦横比 1.35:1 で有機的に配置）\n  vec2 qs = vec2(q.x * 0.78, q.y * 1.05);\n  // 石の輪郭に自然な手割り感を与える微弱ワープ\n  vec2 wOff = vec2(mx_noise(qs * 2.4, 7110) - 0.5, mx_noise(qs * 2.4 + 13.7, 7111) - 0.5) * 0.14;\n  vec2 qw = qs + wOff;\n  ivec2 b = ivec2(floor(qw));\n  float d1 = 9.0, d2 = 9.0;\n  float id = 0.0;\n  vec2 bestRel = vec2(0.0);\n  ivec2 bestC = b;\n\n  for (int j = -1; j <= 1; j++) {\n    for (int i = -1; i <= 1; i++) {\n      ivec2 c = b + ivec2(i, j);\n      float rowShift = mod(float(c.y), 2.0) * 0.38;\n      vec2 rnd = vec2(mx_hash(c, 7120), mx_hash(c, 7121));\n      vec2 center = vec2(c) + vec2(0.5 + (rnd.x - 0.5) * 0.44 + rowShift - 0.19, 0.5 + (rnd.y - 0.5) * 0.46);\n      vec2 rel = qw - center;\n      // 少し角張った石板（L2 と L∞ のブレンド）\n      float dl2 = length(rel);\n      float dlinf = max(abs(rel.x), abs(rel.y));\n      float d = mix(dl2, dlinf, 0.36);\n      if (d < d1) {\n        d2 = d1; d1 = d;\n        id = mx_hash(c, 7122);\n        bestRel = rel;\n        bestC = c;\n      } else if (d < d2) {\n        d2 = d;\n      }\n    }\n  }\n\n  float edgeDist = max(d2 - d1, 0.0);\n  // 石の欠け・面取り\n  float chip = (mx_noise(qs * 9.5 + bestRel * 2.0, 7130) - 0.5) * 0.035;\n  float e = max(edgeDist + chip, 0.0);\n  float stoneMask = smoothstep(0.065, 0.175, e);\n  float pillow = smoothstep(0.065, 0.36, e);\n  float rndH = (mx_hash(bestC, 7124) - 0.5) * 0.22;\n  float tx = (mx_hash(bestC, 7125) - 0.5) * 0.32;\n  float ty = (mx_hash(bestC, 7126) - 0.5) * 0.32;\n  stoneTilt = bestRel.x * tx + bestRel.y * ty;\n  stoneLocal = bestRel;\n  float h = stoneMask * (0.64 + 0.24 * pillow + rndH + stoneTilt);\n  return vec4(stoneMask, e, id, clamp(h, 0.0, 1.15));\n}\n\n// 花崗岩の無限ズーム結晶詳細（0.05mm/px でも石英・長石・黒雲母の結晶感を維持）\nvoid cobble_granite_crystals(vec3 P, float px, float stoneId, out float cAlbedo, out float cSparkle, out float cMicroH) {\n  // 対数LODで2段の結晶スケールを滑らかに受け渡す\n  float w0 = 0.0014; // 1.4mm 基準結晶（0.05mm/px では極微細結晶も追加）\n  float k = log2(max(px * 1.6 / w0, 1.0));\n  float f = fract(k);\n  float n = floor(k);\n  float wA = w0 * exp2(n);\n  vec3 off = vec3(stoneId * 17.3, stoneId * 31.7, stoneId * 11.1);\n\n  float gA = mx_noise(P / wA + off, 7140);\n  float gB = mx_noise(P / (wA * 2.0) + off + 9.1, 7141);\n  float gMid = mix(gA, gB, f);\n\n  // 超近接（0.05〜0.3mm/px）用の極微細結晶 0.28mm\n  float fUltra = mx_fade(px, 0.00028);\n  float gUltra = mx_noise(P / 0.00028 + off * 1.7, 7145);\n\n  // 黒雲母の黒点・石英の明点・長石の中間粒\n  float biotite = smoothstep(0.76, 0.90, gMid) * 0.45 + smoothstep(0.78, 0.92, gUltra) * 0.35 * fUltra;\n  float quartz  = smoothstep(0.74, 0.92, mx_noise(P / (wA * 0.85) + off + 21.3, 7148));\n  float fadeK = mix(1.0, 0.30, clamp(k * 0.28, 0.0, 1.0));\n\n  cAlbedo = ((quartz * 0.22 - biotite * 0.38) + (gUltra - 0.5) * 0.16 * fUltra) * fadeK;\n  cSparkle = clamp(quartz * (0.45 + 0.55 * smoothstep(0.65, 0.92, gUltra) * fUltra), 0.0, 1.0) * fadeK;\n  cMicroH = ((gMid - 0.5) * 0.65 + (gUltra - 0.5) * 0.45 * fUltra) * fadeK;\n}\n\nMatOut mat_cobblestone_ex(MatIn m, MatEx e, out MatAdd a) {\n  a = mx_add0();\n  MatOut o;\n  o.alpha = 1.0;\n\n  vec3 N0 = mx_safe(m.N, vec3(0.0, 1.0, 0.0));\n  vec3 V  = mx_safe(m.V, vec3(0.0, 0.0, 1.0));\n  vec3 L  = mx_safe(m.L, vec3(0.0, 1.0, 0.0));\n  float px = max(m.px, 1e-6);\n  float stoneM = max(m.size, 5.0) * 0.001; // 既定 90mm -> 0.09m\n  float depth = clamp(m.depth, 0.0, 2.0);\n  float gloss = max(m.gloss, 0.0);\n  float rough = clamp(m.rough, 0.05, 1.0);\n  float vary  = clamp(m.vary, 0.0, 1.5);\n\n  vec3 baseCol = max(m.base, vec3(0.0));\n  // 2つ目の色: 目地・苔の混じった砂色（既定 #5b574e リニア）\n  vec3 mortarDef = vec3(0.1046, 0.0953, 0.0762);\n  vec3 mortarCol = (e.sub.x < 0.0) ? mortarDef : max(e.sub, vec3(0.0));\n\n  vec4 st = vec4(0.0);\n  vec2 stLoc = vec2(0.0);\n  float stTilt = 0.0;\n\n#if COBBLESTONE_USE_UV\n  st = cobble_layout_2d(m.uv, stoneM, COBBLESTONE_KIND, stLoc, stTilt);\n#else\n  vec3 w = mx_tri(m.Nr);\n  if (w.x > 0.001) {\n    vec2 l0; float t0;\n    vec4 s0 = cobble_layout_2d(mx_plane(m, 0), stoneM, COBBLESTONE_KIND, l0, t0);\n    st += s0 * w.x; stLoc += l0 * w.x; stTilt += t0 * w.x;\n  }\n  if (w.y > 0.001) {\n    vec2 l1; float t1;\n    vec4 s1 = cobble_layout_2d(mx_plane(m, 1), stoneM, COBBLESTONE_KIND, l1, t1);\n    st += s1 * w.y; stLoc += l1 * w.y; stTilt += t1 * w.y;\n  }\n  if (w.z > 0.001) {\n    vec2 l2; float t2;\n    vec4 s2 = cobble_layout_2d(mx_plane(m, 2), stoneM, COBBLESTONE_KIND, l2, t2);\n    st += s2 * w.z; stLoc += l2 * w.z; stTilt += t2 * w.z;\n  }\n#endif\n\n  float fStone = mx_fade(px, stoneM * 0.25);\n  float fJoint = mx_fade(px, stoneM * 0.10);\n  float stoneMask = mix(0.84, st.x, fJoint);\n  float stoneId = st.z;\n\n  // 花崗岩の結晶詳細（3D実心、無限ズーム）\n  float cAlb, cSpark, cMicroH;\n  cobble_granite_crystals(m.P, px, stoneId, cAlb, cSpark, cMicroH);\n\n  // 10m 四方でも繰り返さない大域むら（0.6m / 2.2m）\n  float macro1 = mx_fbm(m.P / 0.55, px / 0.55, 7150) - 0.5;\n  float macro2 = mx_noise(m.P / 2.2, 7160) - 0.5;\n\n  // 石ごとの鉱物色差（暖グレー〜冷グレー・明暗差）\n  float idBright = (stoneId - 0.5) * 0.30 * vary * fStone;\n  float idWarm   = (fract(stoneId * 13.73) - 0.5) * 0.10 * vary * fStone;\n  vec3 stoneTone = baseCol * (1.0 + idBright + cAlb * (0.55 + 0.45 * vary) + macro1 * 0.18 * vary + macro2 * 0.14 * vary);\n  stoneTone *= vec3(1.0 + idWarm, 1.0 + idWarm * 0.25, 1.0 - idWarm);\n\n  // 踏み減り・角の微細な白み（縁が少し明るく擦れる）\n  float edgeWear = smoothstep(0.22, 0.08, st.y) * stoneMask * fJoint;\n  stoneTone = mix(stoneTone, stoneTone * 1.12 + vec3(0.015), edgeWear * 0.35);\n\n  // 目地の砂粒と湿った苔（e.cave で目地の苔・暗さが強まる）\n  float sandGrit = (mx_noise(m.P / 0.0025, 7170) - 0.5) * mx_fade(px, 0.0025);\n  float mossNoise = mx_fbm(m.P / 0.045, px / 0.045, 7180);\n  float mossMask = smoothstep(0.56 - e.cave * 0.22, 0.78 - e.cave * 0.15, mossNoise) * (1.0 - stoneMask);\n  vec3 mossCol = vec3(0.06, 0.11, 0.03);\n  vec3 jointCol = mix(mortarCol * (1.0 + sandGrit * 0.35), mossCol, mossMask * 0.65);\n\n  // 高さ [m]: 石の立体（既定 4.5mm）＋微細結晶凹凸＋目地砂粒\n  float hAmp = stoneM * 0.050 * depth;\n  float hStone = (mix(0.62, st.w, fStone) - 0.58) * hAmp;\n  float hMicro = (cMicroH * stoneMask * 0.00028 + sandGrit * (1.0 - stoneMask) * 0.00045) * depth * (stoneM / 0.09);\n  o.h = hStone + hMicro;\n\n  // 法線・つや（石の面は結晶キラつき、目地は完全マット）\n  vec3 N = mx_bump(N0, o.h);\n  float nv = max(dot(N, V), 0.0);\n  float effRough = clamp(mix(0.95, rough + (1.0 - fStone) * 0.12 - cSpark * 0.22, stoneMask), 0.08, 1.0);\n  float specBase = mx_ggx(N, V, L, effRough, 0.04);\n  vec3 env = mx_env(reflect(-V, N), L, effRough) * mx_fres(nv, effRough, 0.04);\n  // 石英粒の微細な輝き\n  float glint = mx_ggx(N, V, L, max(effRough * 0.38, 0.06), 0.06) * cSpark * stoneMask * 0.55;\n  o.spec = max((vec3(specBase + glint) + env) * gloss * mix(0.12, 1.0, stoneMask), vec3(0.0));\n\n  o.albedo = max(mix(jointCol, stoneTone, stoneMask), vec3(0.0));\n  float jointAo = mix(0.36, 1.0, smoothstep(0.02, 0.24, st.y));\n  o.ao = clamp(mix(0.90, jointAo, fJoint) * (1.0 - e.cave * 0.22), 0.32, 1.0);\n  return o;\n}\n\nMatOut mat_cobblestone(MatIn m) {\n  MatAdd a; MatOut o = mat_cobblestone_ex(m, mx_ex0(), a);\n  o.spec += a.emit; return o;\n}\n\n// ----------------------------------------------------------------------------\n// 2. 風化した層状岩 (mat_weathered_rock)\n// 参考にした考え方:\n//   - 3D 実心堆積地層関数（UV完全不要・任意切断面で地層と亀裂が連続貫通）\n//   - ドメインワープ付き3D亀裂網 + 物理風化（上向き面の地衣類・角の欠け白化）\n// ----------------------------------------------------------------------------\n\n#ifndef WEATHEREDROCK_USE_UV\n#define WEATHEREDROCK_USE_UV 0\n#endif\n#ifndef WEATHEREDROCK_KIND\n#define WEATHEREDROCK_KIND 0\n#endif\n\nMatOut mat_weathered_rock_ex(MatIn m, MatEx e, out MatAdd a) {\n  a = mx_add0();\n  MatOut o;\n  o.alpha = 1.0;\n\n  vec3 N0 = mx_safe(m.N, vec3(0.0, 1.0, 0.0));\n  vec3 Nr = mx_safe(m.Nr, vec3(0.0, 1.0, 0.0));\n  vec3 V  = mx_safe(m.V, vec3(0.0, 0.0, 1.0));\n  vec3 L  = mx_safe(m.L, vec3(0.0, 1.0, 0.0));\n  float px = max(m.px, 1e-6);\n  float sc = max(m.size, 2.0) * 0.001; // 既定 35mm -> 0.035m（地層/割目スケール）\n  float depth = clamp(m.depth, 0.0, 2.0);\n  float gloss = max(m.gloss, 0.0);\n  float rough = clamp(m.rough, 0.05, 1.0);\n  float vary  = clamp(m.vary, 0.0, 1.5);\n\n  vec3 baseCol = max(m.base, vec3(0.0));\n  // 2つ目の色: 地衣類・風化苔（既定 #6b7650 リニア）\n  vec3 lichenDef = vec3(0.147, 0.181, 0.080);\n  vec3 lichenCol = (e.sub.x < 0.0) ? lichenDef : max(e.sub, vec3(0.0));\n\n  // UV不要の3D実心座標（USE_UV=1 でも 3D空間座標に uv を反映して整合性を維持）\n#if WEATHEREDROCK_USE_UV\n  vec3 P3 = vec3(m.uv.x, m.uv.y, m.P.z * 0.35);\n#else\n  vec3 P3 = m.P;\n#endif\n\n  // 1) 褶曲した3D堆積地層\n  float fold1 = mx_fbm(P3 / (sc * 6.5), px / (sc * 6.5), 7200) - 0.5;\n  float fold2 = mx_noise(P3 / 0.85, 7210) - 0.5;\n  float strataY = P3.y / sc + fold1 * 3.8 + fold2 * 4.5 + P3.x * 0.15 / sc;\n  float fStrata = mx_fade(px, sc * 0.35);\n  float strataWave = sin(strataY * 6.2831853);\n  float strataStep = fract(strataY * 0.5);\n  float strataBand = (mx_noise(vec2(floor(strataY * 1.3), fold1 * 2.0), 7220) - 0.5) * fStrata;\n\n  // 2) 3D亀裂・剥離面（リッジドFBM）\n  float r1 = abs(mx_fbm(P3 / (sc * 1.6) + vec3(fold1 * 0.8), px / (sc * 1.6), 7230) - 0.5) * 2.0;\n  float r2 = abs(mx_fbm(P3.yzx / (sc * 0.55) + 11.4, px / (sc * 0.55), 7240) - 0.5) * 2.0;\n  float fCrack1 = mx_fade(px, sc * 0.18);\n  float fCrack2 = mx_fade(px, sc * 0.08);\n  float crackMajor = (1.0 - smoothstep(0.02, 0.13, r1)) * fCrack1;\n  float crackFine  = (1.0 - smoothstep(0.02, 0.10, r2)) * fCrack2;\n  float crack = clamp(crackMajor + crackFine * 0.65, 0.0, 1.0);\n\n  // 3) 無限ズーム微細鉱物ざらつき（0.05mm/px まで破綻しない対数LOD）\n  float gW0 = 0.0005;\n  float gk = log2(max(px * 1.6 / gW0, 1.0));\n  float gA = mx_noise(P3 / (gW0 * exp2(floor(gk))), 7250);\n  float gB = mx_noise(P3 / (gW0 * exp2(floor(gk) + 1.0)) + 5.7, 7251);\n  float microGrain = (mix(gA, gB, fract(gk)) - 0.5) * mix(1.0, 0.25, clamp(gk * 0.30, 0.0, 1.0));\n\n  // 4) 種類切り替え（0=層状堆積岩, 1=角張った風化花崗岩塊）\n  float rockRelief = 0.0;\n  if (WEATHEREDROCK_KIND == 0) {\n    float ledge = (smoothstep(0.15, 0.85, strataStep) - 0.5) * 0.72 * fStrata + strataWave * 0.24 * fStrata;\n    rockRelief = ledge * 0.65 + (r1 - 0.45) * 0.45 * fCrack1 - crack * 0.55 + microGrain * 0.14;\n  } else {\n    float blockH = (r1 * 0.65 + r2 * 0.35 - 0.45) * fCrack1;\n    rockRelief = blockH * 0.85 - crack * 0.65 + microGrain * 0.18;\n  }\n\n  // 高さ [m]（既定 ~3.2mm）\n  o.h = rockRelief * (sc * 0.095) * depth;\n\n  // 5) 物理風化: 上向き面の地衣類・角の欠け白化・くぼみの暗さ\n  float upMask = smoothstep(0.28, 0.72, Nr.y);\n  float lichN = mx_fbm(P3 / (sc * 2.4), px / (sc * 2.4), 7260);\n  float lichDot = mx_noise(P3 / 0.004, 7270) * mx_fade(px, 0.004);\n  float lichMask = smoothstep(0.50, 0.72, lichN + upMask * 0.18 + (lichDot - 0.5) * 0.25 - crack * 0.35) * upMask;\n  float macroCol = (mx_noise(P3 / 1.4, 7280) - 0.5) * 0.18 * vary;\n\n  // 層ごとの鉱物色差（酸化鉄の暖み・頁岩の冷たみ）\n  vec3 warmTint = vec3(1.12, 0.99, 0.88);\n  vec3 coolTint = vec3(0.89, 0.95, 1.04);\n  vec3 strataTint = mix(coolTint, warmTint, clamp(0.5 + strataBand * 1.4, 0.0, 1.0));\n  vec3 rockCol = baseCol * strataTint * (1.0 + strataBand * 0.42 * vary + microGrain * 0.24 * vary + macroCol);\n  // 出っ張った角（e.edge）は風化剥離でわずかに明るく乾く\n  rockCol = mix(rockCol, rockCol * 1.18 + vec3(0.02), clamp(e.edge * 0.45, 0.0, 0.45));\n  // 亀裂内は暗く風化土が溜まる\n  rockCol = mix(rockCol, rockCol * 0.42, crack * 0.72);\n  // 地衣類合成\n  vec3 lCol = lichenCol * (0.85 + 0.30 * lichDot);\n  o.albedo = max(mix(rockCol, lCol, lichMask * 0.65), vec3(0.0));\n\n  vec3 N = mx_bump(N0, o.h);\n  float nv = max(dot(N, V), 0.0);\n  float effRough = clamp(mix(rough, 0.96, lichMask) + (1.0 - fCrack1) * 0.08 + crack * 0.12, 0.10, 1.0);\n  float ggx = mx_ggx(N, V, L, effRough, 0.04);\n  vec3 env = mx_env(reflect(-V, N), L, effRough) * mx_fres(nv, effRough, 0.04);\n  // 鉱物微結晶のわずかなきらめき\n  float sparkle = mx_ggx(N, V, L, 0.16, 0.05) * smoothstep(0.32, 0.48, microGrain) * (1.0 - lichMask) * 0.35;\n  o.spec = max((vec3(ggx + sparkle) + env) * gloss * (1.0 - crack * 0.7), vec3(0.0));\n\n  float aoCrack = 1.0 - crack * 0.62;\n  o.ao = clamp(aoCrack * (1.0 - e.cave * 0.25), 0.32, 1.0);\n  return o;\n}\n\nMatOut mat_weathered_rock(MatIn m) {\n  MatAdd a; MatOut o = mat_weathered_rock_ex(m, mx_ex0(), a);\n  o.spec += a.emit; return o;\n}\n\n// ----------------------------------------------------------------------------\n// 3. 落葉・腐葉土 (mat_leaf_litter)\n// 参考にした考え方:\n//   - 物理腐敗過程（新鮮な紅葉 → 乾燥カール → 暗色湿潤分解 → 腐葉土）の多層スタック\n//   - 3x3 セル探索による切れ目の無い楕円葉・主脈/側脈・葉縁カール\n// ----------------------------------------------------------------------------\n\n#ifndef LEAFLITTER_USE_UV\n#define LEAFLITTER_USE_UV 0\n#endif\n#ifndef LEAFLITTER_KIND\n#define LEAFLITTER_KIND 0\n#endif\n\n// 1枚の落ち葉レイヤーを 3x3 セルで評価\n// 戻り値: vec4(leafMask 0..1, leafH 0..1, decay01 0..1, veinAndTone -0.5..0.5)\nvec4 litter_eval_layer(vec2 p, float leafM, float px, int seed, float decayBias) {\n  vec2 q = p / max(leafM, 1e-4);\n  ivec2 b = ivec2(floor(q));\n  float fLeaf = mx_fade(px, leafM * 0.14);\n  float fVein = mx_fade(px, leafM * 0.045);\n\n  float bestMask = 0.0;\n  float bestH = 0.0;\n  float bestDecay = decayBias;\n  float bestVein = 0.0;\n  float bestPri = -1.0;\n\n  for (int j = -1; j <= 1; j++) {\n    for (int i = -1; i <= 1; i++) {\n      ivec2 c = b + ivec2(i, j);\n      float occ = mx_hash(c, seed);\n      if (occ < 0.22) continue;\n      vec2 ctr = vec2(c) + 0.5 + (vec2(mx_hash(c, seed + 1), mx_hash(c, seed + 2)) - 0.5) * 0.78;\n      float ang = mx_hash(c, seed + 3) * 6.2831853;\n      float ca = cos(ang), sa = sin(ang);\n      vec2 d = q - ctr;\n      vec2 r = vec2(ca * d.x - sa * d.y, sa * d.x + ca * d.y);\n\n      float lScale = mix(0.68, 1.18, mx_hash(c, seed + 4));\n      r /= lScale;\n      // 葉のわずかな曲がり（乾燥による反り）\n      float bend = (mx_hash(c, seed + 5) - 0.5) * 0.35;\n      r.x += bend * r.y * r.y;\n\n      // 尖った広葉樹の葉シルエット（長さ 1.0, 幅 0.52）\n      float yNorm = clamp(r.y * 1.45, -1.0, 1.0);\n      float widthProf = max(cos(yNorm * 1.5707963), 0.0);\n      widthProf = pow(widthProf, 0.72) * (1.0 - 0.22 * yNorm); // 先端がやや細く尖る\n      float xDist = abs(r.x) / max(0.32 * widthProf, 0.008);\n      float yDist = abs(r.y) * 1.45;\n      float sdf = max(xDist - 1.0, yDist - 1.0);\n\n      // 虫食い・腐敗欠け\n      float decay = clamp(decayBias + (mx_hash(c, seed + 6) - 0.5) * 0.55, 0.0, 1.0);\n      float notch = (mx_noise(r * 7.5 + float(seed) * 0.1, seed + 7) - 0.5) * (0.14 + 0.24 * decay);\n      float aa = max(px / max(leafM * lScale, 1e-4) * 2.2, 0.03);\n      float mask = 1.0 - smoothstep(-aa, aa, sdf + notch);\n\n      if (mask > 0.01) {\n        float pri = occ + mask * 0.05;\n        if (pri > bestPri) {\n          bestPri = pri;\n          bestMask = mask;\n          // 葉の立体: 中心脈がわずかに凹み、乾燥葉ほど縁がカールして浮く\n          float curl = mix(0.25, 0.75, 1.0 - decay) * clamp(xDist * xDist, 0.0, 1.0);\n          float arch = (1.0 - yDist * yDist) * 0.55 + curl * 0.45;\n          // 主脈と斜め側脈\n          float midrib = exp(-abs(r.x) * 26.0);\n          float latVein = pow(0.5 + 0.5 * sin((r.y * 14.0 - abs(r.x) * 11.0) * 6.2831853), 4.0) * (1.0 - smoothstep(0.65, 1.0, xDist));\n          float vein = (midrib * 0.55 + latVein * 0.35) * fVein;\n          bestH = clamp(arch - midrib * 0.12 + latVein * 0.08 * fVein, 0.0, 1.1) * mask;\n          bestDecay = decay;\n          bestVein = (vein - 0.15) * 0.5 + (mx_hash(c, seed + 8) - 0.5) * 0.35;\n        }\n      }\n    }\n  }\n  return vec4(bestMask * fLeaf, bestH * fLeaf, bestDecay, bestVein * fLeaf);\n}\n\nMatOut mat_leaf_litter_ex(MatIn m, MatEx e, out MatAdd a) {\n  a = mx_add0();\n  MatOut o;\n  o.alpha = 1.0;\n\n  vec3 N0 = mx_safe(m.N, vec3(0.0, 1.0, 0.0));\n  vec3 V  = mx_safe(m.V, vec3(0.0, 0.0, 1.0));\n  vec3 L  = mx_safe(m.L, vec3(0.0, 1.0, 0.0));\n  float px = max(m.px, 1e-6);\n  float leafM = max(m.size, 8.0) * 0.001; // 既定 55mm -> 0.055m\n  float depth = clamp(m.depth, 0.0, 2.0);\n  float gloss = max(m.gloss, 0.0);\n  float rough = clamp(m.rough, 0.05, 1.0);\n  float vary  = clamp(m.vary, 0.0, 1.5);\n\n  vec3 baseCol = max(m.base, vec3(0.0));\n  // 2つ目の色: 湿った腐葉土（既定 #2f2419 リニア）\n  vec3 humusDef = vec3(0.0284, 0.0176, 0.0097);\n  vec3 humusCol = (e.sub.x < 0.0) ? humusDef : max(e.sub, vec3(0.0));\n\n  vec2 uv = m.uv;\n#if !LEAFLITTER_USE_UV\n  vec3 w = mx_tri(m.Nr);\n  uv = (w.y >= w.x && w.y >= w.z) ? mx_plane(m, 1) : ((w.x >= w.z) ? mx_plane(m, 0) : mx_plane(m, 2));\n#endif\n\n  // 2段の落葉スタック（下層=腐敗進行、上層=新鮮〜乾燥カール、合計 18ループ以内）\n  float wetMode = (LEAFLITTER_KIND == 1) ? 1.0 : 0.0;\n  vec4 bot = litter_eval_layer(uv + vec2(0.031, 0.019), leafM * 0.92, px, 7300, 0.68 + wetMode * 0.18);\n  vec4 top = litter_eval_layer(uv, leafM, px, 7340, 0.25 + wetMode * 0.25);\n\n  // 腐葉土の細粒と大域むら（10m床でも繰り返さない）\n  float soilGrit = (mx_fbm(m.P / 0.012, px / 0.012, 7380) - 0.5);\n  float macroPatch = mx_fbm(m.P / 0.65, px / 0.65, 7390);\n  float farFade = mx_fade(px, leafM * 0.22);\n\n  // 腐敗度に応じた色の物理変化（新鮮=base系紅葉 → 乾燥茶 → 暗色腐敗 → 腐葉土）\n  vec3 dryBrown = mix(baseCol * 0.62, humusCol * 2.1, 0.48);\n  vec3 rotDark  = mix(humusCol * 1.15, baseCol * 0.28, 0.30);\n\n  vec3 colBot = mix(baseCol * 0.85, dryBrown, smoothstep(0.15, 0.65, bot.z));\n  colBot = mix(colBot, rotDark, smoothstep(0.55, 0.95, bot.z));\n  colBot *= (1.0 + bot.w * 0.45 * vary);\n\n  vec3 colTop = mix(baseCol * 1.12, dryBrown, smoothstep(0.20, 0.72, top.z));\n  colTop = mix(colTop, rotDark, smoothstep(0.68, 1.0, top.z));\n  colTop *= (1.0 + top.w * 0.55 * vary);\n\n  vec3 colSoil = humusCol * (1.0 + soilGrit * 0.45 + (macroPatch - 0.5) * 0.25 * vary);\n  vec3 stacked = mix(colSoil, colBot, bot.x);\n  stacked = mix(stacked, colTop, top.x);\n\n  // 遠距離では平均色＋大域の落葉パッチむらへ滑らかに収束\n  vec3 farAvg = mix(colSoil, mix(baseCol * 0.92, dryBrown, 0.42 + wetMode * 0.22), clamp(0.45 + (macroPatch - 0.5) * 0.45, 0.15, 0.85));\n  o.albedo = max(mix(farAvg, stacked, farFade), vec3(0.0));\n\n  // 高さ [m]: 重なった落葉の立体（既定 3.5mm）\n  float hSoil = soilGrit * 0.0012;\n  float hBot = mix(hSoil, 0.0014 + bot.y * 0.0020, bot.x);\n  float hTop = mix(hBot, 0.0026 + top.y * 0.0032, top.x);\n  o.h = (hTop - 0.0022) * depth * (leafM / 0.055) * farFade;\n\n  // つや: 新鮮・湿潤葉はクチクラ層の柔らかな光沢、腐葉土と乾燥腐敗葉はマット\n  vec3 N = mx_bump(N0, o.h);\n  float nv = max(dot(N, V), 0.0);\n  float leafPresence = clamp(top.x + bot.x * (1.0 - top.x), 0.0, 1.0);\n  float effDecay = mix(bot.z, top.z, top.x);\n  float leafRough = mix(mix(rough * 0.55, 0.88, effDecay), mix(0.22, 0.48, effDecay), wetMode);\n  float effRough = clamp(mix(0.95 - wetMode * 0.35, leafRough, leafPresence * farFade) + (1.0 - farFade) * 0.10, 0.12, 1.0);\n  float ggx = mx_ggx(N, V, L, effRough, 0.04);\n  vec3 env = mx_env(reflect(-V, N), L, effRough) * mx_fres(nv, effRough, 0.04);\n  o.spec = max((vec3(ggx) + env) * gloss * mix(0.25 + wetMode * 0.55, 1.0, leafPresence), vec3(0.0));\n\n  // 重なり下の影（ao）\n  float aoStack = mix(0.45, 0.72, bot.x);\n  aoStack = mix(aoStack, 0.78 + 0.22 * top.y, top.x);\n  o.ao = clamp(mix(0.82, aoStack, farFade) * (1.0 - e.cave * 0.25), 0.34, 1.0);\n  return o;\n}\n\nMatOut mat_leaf_litter(MatIn m) {\n  MatAdd a; MatOut o = mat_leaf_litter_ex(m, mx_ex0(), a);\n  o.spec += a.emit; return o;\n}\n\n// ----------------------------------------------------------------------------\n// 4. 3D実心木材・切断断面貫通 (mat_solid_timber)\n// 参考にした考え方:\n//   - Matsynth UV不要 3D実心空間関数（丸太の年輪・心材/辺材・放射組織・乾燥割れを m.P で定義）\n//   - 側面(柾目/板目)・木口(年輪の同心円)・斜め切断面(楕円年輪)が物理的に一貫貫通\n// ----------------------------------------------------------------------------\n\n#ifndef SOLIDTIMBER_USE_UV\n#define SOLIDTIMBER_USE_UV 0\n#endif\n#ifndef SOLIDTIMBER_KIND\n#define SOLIDTIMBER_KIND 0\n#endif\n\nMatOut mat_solid_timber_ex(MatIn m, MatEx e, out MatAdd a) {\n  a = mx_add0();\n  MatOut o;\n  o.alpha = 1.0;\n\n  vec3 N0 = mx_safe(m.N, vec3(0.0, 1.0, 0.0));\n  vec3 Nr = mx_safe(m.Nr, vec3(0.0, 1.0, 0.0));\n  vec3 V  = mx_safe(m.V, vec3(0.0, 0.0, 1.0));\n  vec3 L  = mx_safe(m.L, vec3(0.0, 1.0, 0.0));\n  float px = max(m.px, 1e-6);\n  float ringM = max(m.size, 0.8) * 0.001; // 既定 5.5mm 年輪間隔\n  float depth = clamp(m.depth, 0.0, 2.0);\n  float gloss = max(m.gloss, 0.0);\n  float rough = clamp(m.rough, 0.05, 1.0);\n  float vary  = clamp(m.vary, 0.0, 1.5);\n\n  vec3 baseCol = max(m.base, vec3(0.0));\n  // 2つ目の色: 濃い晩材・心材色（既定 #5c3518 リニア）\n  vec3 lateDef = vec3(0.107, 0.036, 0.009);\n  vec3 lateCol = (e.sub.x < 0.0) ? lateDef : max(e.sub, vec3(0.0));\n\n  // 3D実心座標（幹の軸は Y 方向。芯をわずかにオフセットして板目・柾目・木口が全部出るようにする）\n#if SOLIDTIMBER_USE_UV\n  vec3 P3 = vec3(m.uv.x - 0.11, m.uv.y, 0.055 + 0.025 * sin(m.uv.x * 4.0));\n#else\n  vec3 P3 = m.P + vec3(0.065, 0.0, 0.045);\n#endif\n\n  // 幹の軸に沿う自然な曲がり（y方向にゆっくり蛇行）\n  vec2 pith = vec2(\n    (mx_noise(vec2(P3.y * 1.4, 3.1), 7400) - 0.5) * 0.038,\n    (mx_noise(vec2(P3.y * 1.4, 9.7), 7401) - 0.5) * 0.038\n  );\n  vec2 radVec = P3.xz - pith;\n  float rDist = length(radVec);\n  float theta = atan(radVec.y, radVec.x);\n\n  // 年輪の有機的なうねり（3D FBM、幹方向 Y に10倍以上引き伸ばして自然な木目に）\n  vec3 grainP = vec3(P3.x, P3.y * 0.14, P3.z);\n  float warp = (mx_fbm(grainP / (ringM * 9.0), px / (ringM * 9.0), 7410) - 0.5) * ringM * 2.4;\n  float fineWarp = (mx_noise(grainP / (ringM * 2.2), 7420) - 0.5) * ringM * 0.45;\n  float rEff = max(rDist + warp + fineWarp, 0.0);\n\n  // 年輪フェーズ（片側がなだらか、晩材側が急峻に濃くなる非対称プロフィール）\n  float ringPhase = rEff / ringM;\n  float ringId = floor(ringPhase);\n  float rf = fract(ringPhase);\n  // 切断面角度に応じた実効年輪幅（木口面ほど密、側面ほど広く見える）\n  float endGrainFactor = abs(Nr.y); // 1 = 木口（輪切り断面）、0 = 側面\n  float effRingPeriod = ringM / max(0.25 + 0.75 * endGrainFactor, 0.25);\n  float fRing = mx_fade(px, effRingPeriod * 0.35);\n\n  float ringDensity = smoothstep(0.58, 0.88, rf) * (1.0 - smoothstep(0.90, 0.99, rf));\n  float ringRand = (mx_hash(ivec2(int(ringId), 7), 7430) - 0.5) * 0.45;\n  float lateWood = mix(0.24, clamp(ringDensity * (0.85 + ringRand), 0.0, 1.0), fRing);\n\n  // 放射組織（木口面で中心から放射状に走る細い光沢筋、側面では杢の淡い帯）\n  float rayFreq = 42.0;\n  float fRay = mx_fade(px, max(rDist * 6.2831853 / rayFreq, 0.0008));\n  float rayWave = pow(0.5 + 0.5 * sin(theta * rayFreq + mx_noise(vec2(theta * 5.0, P3.y * 8.0), 7440) * 2.5), 6.0) * fRay;\n\n  // 導管（微細な縦の管孔：木口では極小の点穴、側面では縦の短い細線）\n  float poreW = max(ringM * 0.06, 0.00025);\n  float fPore = mx_fade(px, poreW);\n  float poreN = mx_noise(vec3(P3.x / poreW, P3.y / (poreW * 18.0), P3.z / poreW), 7450);\n  float pore = smoothstep(0.76, 0.90, poreN) * fPore;\n\n  // 心材（中心寄り＝濃い）から辺材（外寄り＝明るい）への自然なグラデーション\n  float heartwood = 1.0 - smoothstep(0.08, 0.22, rEff);\n\n  // 古材モード（SOLIDTIMBER_KIND == 1）: 木口・側面に放射方向の乾燥割れ＋節の歪み\n  float checkCrack = 0.0;\n  if (SOLIDTIMBER_KIND == 1) {\n    float cAng = fract((theta + 3.14159265) / 6.2831853 * 5.0 + 0.13);\n    float cDist = abs(cAng - 0.5) * max(rDist, 0.01) * 1.25;\n    float cMask = (1.0 - smoothstep(0.0004, 0.0018, cDist)) * smoothstep(0.01, 0.06, rDist) * (1.0 - smoothstep(0.18, 0.28, rDist));\n    float cLen = smoothstep(0.35, 0.65, mx_noise(vec2(P3.y * 3.2, floor(cAng * 5.0)), 7460));\n    checkCrack = cMask * cLen * mx_fade(px, 0.0012);\n  }\n\n  // 色の合成\n  float macroWood = (mx_noise(P3 / 0.75, 7470) - 0.5) * 0.12 * vary;\n  vec3 earlyCol = baseCol * mix(1.06, 0.88, heartwood * 0.55 * vary);\n  vec3 woodCol = mix(earlyCol, lateCol, lateWood * (0.55 + 0.35 * vary));\n  // 放射組織は木口でわずかに明るく、側面で杢の淡い帯になる\n  woodCol *= (1.0 + rayWave * mix(0.06, 0.14, endGrainFactor) + macroWood);\n  // 導管と乾燥割れは暗く沈める\n  woodCol *= (1.0 - pore * 0.24 - checkCrack * 0.72);\n  o.albedo = max(woodCol, vec3(0.0));\n\n  // 高さ [m]: 晩材がわずかに高く、導管・乾燥割れが凹む\n  float hAmp = ringM * 0.016 * depth;\n  o.h = ((lateWood - 0.24) * 0.75 - pore * 0.65 - checkCrack * 4.5 + rayWave * 0.15 * endGrainFactor) * hAmp;\n\n  // つや: 木口面は導管断面が露出して粗くマット、側面は滑らかに光る\n  vec3 N = mx_bump(N0, o.h);\n  float nv = max(dot(N, V), 0.0);\n  float effRough = clamp(mix(rough, min(rough + 0.30, 0.96), endGrainFactor) + pore * 0.18 + (1.0 - fRing) * 0.05, 0.08, 1.0);\n  float ggx = mx_ggx(N, V, L, effRough, 0.04);\n  vec3 env = mx_env(reflect(-V, N), L, effRough) * mx_fres(nv, effRough, 0.04);\n  o.spec = max((vec3(ggx) + env) * gloss * (1.0 - checkCrack * 0.85), vec3(0.0));\n\n  o.ao = clamp((1.0 - pore * 0.18 - checkCrack * 0.65) * (1.0 - e.cave * 0.18), 0.30, 1.0);\n  return o;\n}\n\nMatOut mat_solid_timber(MatIn m) {\n  MatAdd a; MatOut o = mat_solid_timber_ex(m, mx_ex0(), a);\n  o.spec += a.emit; return o;\n}\n\n// ----------------------------------------------------------------------------\n// 5. 動的地面インタラクション: 車轍・雨の積水・乾燥ひび・草再生 (mat_dynamic_ground)\n// 参考にした考え方:\n//   - Matsynth 物理地面インタラクション（車轍・くぼみへの積水、毛管濡れ縁、乾燥泥ひび、草の再生）\n//   - Schlick Fresnel 水面反射 (F0 = 0.02) + 穏やかな雨粒・風波紋（点滅無し）\n//   - e.time (0..600s) で 雨・積水 → 乾燥ひび → 草再生 の緩やかなサイクルを再現\n// ----------------------------------------------------------------------------\n\n#ifndef DYNGROUND_USE_UV\n#define DYNGROUND_USE_UV 0\n#endif\n#ifndef DYNGROUND_MODE\n#define DYNGROUND_MODE 0\n#endif\n\nMatOut mat_dynamic_ground_ex(MatIn m, MatEx e, out MatAdd a) {\n  a = mx_add0();\n  MatOut o;\n  o.alpha = 1.0;\n\n  vec3 N0 = mx_safe(m.N, vec3(0.0, 1.0, 0.0));\n  vec3 Nr = mx_safe(m.Nr, vec3(0.0, 1.0, 0.0));\n  vec3 V  = mx_safe(m.V, vec3(0.0, 0.0, 1.0));\n  vec3 L  = mx_safe(m.L, vec3(0.0, 1.0, 0.0));\n  float px = max(m.px, 1e-6);\n  float sc = max(m.size, 10.0) * 0.001; // 既定 120mm -> 0.12m（車轍幅の目安）\n  float depth = clamp(m.depth, 0.0, 2.0);\n  float gloss = max(m.gloss, 0.0);\n  float rough = clamp(m.rough, 0.05, 1.0);\n  float vary  = clamp(m.vary, 0.0, 1.5);\n\n  vec3 soilBase = max(m.base, vec3(0.0));\n  // 2つ目の色: 再生する草・苔の緑（既定 #4c6b32 リニア）\n  vec3 grassDef = vec3(0.072, 0.147, 0.032);\n  vec3 grassCol = (e.sub.x < 0.0) ? grassDef : max(e.sub, vec3(0.0));\n\n  vec2 gp = m.uv;\n#if !DYNGROUND_USE_UV\n  vec3 w = mx_tri(m.Nr);\n  gp = (w.y >= w.x && w.y >= w.z) ? mx_plane(m, 1) : ((w.x >= w.z) ? mx_plane(m, 0) : mx_plane(m, 2));\n#endif\n\n  // 1) 時間連動の物理サイクル（点滅を避け 1周 24秒のゆったり変化）\n  float waterLevel = 0.0;\n  float dryStage = 0.0;\n  float grassStage = 0.0;\n  if (DYNGROUND_MODE == 1) {\n    // 雨上がり積水固定\n    waterLevel = 0.56; dryStage = 0.0; grassStage = 0.30;\n  } else if (DYNGROUND_MODE == 2) {\n    // 乾燥・ひび割れ・草再生固定\n    waterLevel = 0.0; dryStage = 0.85; grassStage = 0.88;\n  } else {\n    // 0: e.time 連動（time=0 では見栄えの良い「積水＋縁の濡れ＋草」静止画）\n    float phase = (e.time <= 0.001) ? 0.22 : fract(e.time / 24.0);\n    waterLevel = 0.58 * (0.5 + 0.5 * cos(phase * 6.2831853));\n    dryStage   = smoothstep(0.32, 0.68, 1.0 - waterLevel / 0.58);\n    grassStage = clamp(0.28 + 0.68 * smoothstep(0.25, 0.85, 1.0 - waterLevel / 0.58), 0.0, 1.0);\n  }\n\n  // 2) 車轍（2本の平行な轍＋緩やかな蛇行＋両脇の盛り上がり土手）と自然なくぼみ\n  float meander = (mx_noise(vec2(gp.y * 0.45, 2.3), 7500) - 0.5) * sc * 2.4;\n  float trackPeriod = sc * 11.5; // 約 1.38m 間隔、さらに列ごとに強弱を付けて繰り返し感を消す\n  float trackIdx = floor((gp.x + meander + trackPeriod * 0.5) / trackPeriod);\n  float trackPresence = smoothstep(0.18, 0.72, mx_noise(vec2(trackIdx * 1.73, gp.y * 0.14), 7505));\n  float tx = mod(gp.x + meander + trackPeriod * 0.5, trackPeriod) - trackPeriod * 0.5;\n  float rut1 = abs(tx - sc * 1.85) / (sc * 0.90);\n  float rut2 = abs(tx + sc * 1.85) / (sc * 0.90);\n  float rutD = min(rut1, rut2);\n  // 轍の中央が凹み、両脇(rutD ≈ 1.25)が少し盛り上がる\n  float rutIndent = exp(-rutD * rutD * 2.0) * (0.25 + 0.75 * trackPresence);\n  float rutBerms  = exp(-pow((rutD - 1.28) * 1.7, 2.0)) * 0.30 * (0.25 + 0.75 * trackPresence);\n  // 轍の中のタイヤトレッド跡（緩やかな横凹凸）\n  float treadF = mx_fade(px, sc * 0.16);\n  float tread = (sin(gp.y / (sc * 0.26) * 6.2831853) * 0.5 + 0.5) * rutIndent * 0.14 * treadF;\n\n  // 自然な土壌起伏（中・大スケール：自然な水たまり盆地も形成）\n  float terrainMacro = mx_fbm(m.P / 0.85, px / 0.85, 7510);\n  float soilClump = mx_fbm(m.P / (sc * 0.28), px / (sc * 0.28), 7520) - 0.5;\n  float soilGrit  = (mx_noise(m.P / 0.0028, 7530) - 0.5) * mx_fade(px, 0.0028);\n\n  // 乾燥時の泥ひび（3x3 ボロノイ、水たまりが引いた窪みほど強く割れる）\n  float fCrack = mx_fade(px, sc * 0.08);\n  vec3 crackCell = mx_cell(gp / (sc * 0.65), 7540);\n  float mudCrack = (1.0 - smoothstep(0.02, 0.09, crackCell.y)) * dryStage * clamp(rutIndent + e.cave + (0.6 - terrainMacro), 0.0, 1.0) * fCrack;\n\n  // 地面の高さフィールド 0..1（低いほど水が溜まる）\n  float groundH01 = clamp(0.56 + (terrainMacro - 0.5) * 0.72 - rutIndent * 0.42 - e.cave * 0.35 + rutBerms + soilClump * 0.16 - mudCrack * 0.22 - tread * 0.12, 0.0, 1.1);\n\n  // 3) 水たまり（上向き面で groundH01 < waterLevel の場所に平坦な水面が形成される）\n  float upFlat = smoothstep(0.35, 0.78, Nr.y);\n  float submerge = (waterLevel - groundH01) * upFlat;\n  float puddleMask = smoothstep(-0.015, 0.035, submerge);\n  // 毛管現象による水際の濡れた暗い縁（水面より少し上まで染み上がる）\n  float wetRim = smoothstep(-0.14, 0.02, submerge) * upFlat;\n\n  // 4) 草・苔の再生（乾燥した高台・轍の間の土手に生える、水没部には生えない）\n  float fGrass = mx_fade(px, 0.004);\n  float grassPatch = mx_fbm(m.P / 0.28, px / 0.28, 7550);\n  float grassBlades = mx_noise(vec2(gp.x / 0.0038, gp.y / 0.0038), 7560);\n  float ridgeSuit = smoothstep(0.46, 0.68, groundH01) * (1.0 - puddleMask) * (1.0 - rutIndent * 0.75) * upFlat;\n  float grassCov = smoothstep(0.62 - grassStage * 0.30, 0.76 - grassStage * 0.22, grassPatch + (grassBlades - 0.5) * 0.28 * fGrass) * ridgeSuit * grassStage;\n\n  // 5) 色合成\n  float macroCol = (mx_noise(m.P / 1.8, 7570) - 0.5) * 0.16 * vary;\n  vec3 drySoil = soilBase * (1.0 + soilClump * 0.32 * vary + soilGrit * 0.26 + macroCol);\n  // 乾燥ひびの底は暗く、縁は白く乾く\n  drySoil = mix(drySoil, drySoil * 0.30, mudCrack * 0.80);\n  // 濡れた土は多孔質吸収で暗く彩度が深まる（rough 1 で ~0.48倍）\n  vec3 wetSoil = pow(max(drySoil, vec3(1e-5)), vec3(1.16)) * 0.48;\n  vec3 soilCol = mix(drySoil, wetSoil, wetRim);\n  // 水深が深いほどわずかに濁った水底色へ\n  vec3 waterTint = mix(soilCol, vec3(0.035, 0.048, 0.044), clamp(submerge * 2.2, 0.0, 0.65));\n  soilCol = mix(soilCol, waterTint, puddleMask);\n\n  // 草の葉先・根元色変化\n  vec3 gCol = grassCol * (0.78 + 0.48 * mix(0.5, grassBlades, fGrass) + (grassPatch - 0.5) * 0.22 * vary);\n  o.albedo = max(mix(soilCol, gCol, grassCov), vec3(0.0));\n\n  // 6) 高さ [m]: 水たまり部分は水面で平らになり、穏やかな風波紋だけが乗る\n  float hGround = (groundH01 - 0.52) * (sc * 0.085) * depth + (soilGrit * 0.0005 + grassCov * (0.0018 * mix(0.5, grassBlades, fGrass))) * depth;\n  float rippleF = mx_fade(px, 0.012);\n  float tSlow = e.time * 0.9;\n  float ripple = (sin(gp.x * 75.0 + gp.y * 42.0 + tSlow * 2.4) * 0.5 + sin(gp.x * 48.0 - gp.y * 85.0 - tSlow * 1.9) * 0.5) * 0.000045 * rippleF * (e.time > 0.001 ? 1.0 : 0.35);\n  float hWater = (waterLevel - 0.52) * (sc * 0.085) * depth + ripple;\n  o.h = mix(hGround, hWater, puddleMask);\n\n  // 7) つや: 乾いた土・草はマット、濡れ縁は半つや、水たまりは F0=0.02 の鏡面反射\n  vec3 N = mx_bump(N0, o.h);\n  float nv = max(dot(N, V), 0.0);\n  float soilRough = mix(mix(rough, 0.92, grassCov), 0.26, wetRim);\n  float effRough = clamp(mix(soilRough, 0.05, puddleMask), 0.05, 1.0);\n  float f0 = mix(0.04, 0.02, puddleMask);\n  float ggx = mx_ggx(N, V, L, effRough, f0);\n  vec3 env = mx_env(reflect(-V, N), L, effRough) * mx_fres(nv, effRough, f0);\n  float specBoost = mix(mix(0.35, 1.0, wetRim), 1.35, puddleMask);\n  o.spec = max((vec3(ggx) + env) * gloss * specBoost * (1.0 - mudCrack * 0.65), vec3(0.0));\n\n  float aoG = 1.0 - mudCrack * 0.58 - rutIndent * 0.16 * (1.0 - puddleMask) - grassCov * 0.18 * (1.0 - grassBlades);\n  o.ao = clamp(aoG * (1.0 - e.cave * 0.20), 0.32, 1.0);\n  return o;\n}\n\nMatOut mat_dynamic_ground(MatIn m) {\n  MatAdd a; MatOut o = mat_dynamic_ground_ex(m, mx_ex0(), a);\n  o.spec += a.emit; return o;\n}\n";
+const VS_SRC = "#version 300 es\nprecision highp float;\nlayout(location=0) in vec3 aPos;\nlayout(location=1) in vec3 aNrm;\nlayout(location=2) in vec3 aTan;\nlayout(location=3) in vec2 aUv;\nlayout(location=4) in vec2 aEdgeCave;\n\nuniform mat4 uModel;\nuniform mat4 uView;\nuniform mat4 uProj;\nuniform mat3 uNormalMat;\n\nout vec3 mx_Pw;\nout vec3 vP;\nout vec3 vNr;\nout vec3 vN;\nout vec3 vT;\nout vec2 vUv;\nout vec2 vEdgeCave;\n\nvoid main() {\n  vec4 wp = uModel * vec4(aPos, 1.0);\n  mx_Pw = wp.xyz;\n  vP = aPos;\n  vNr = normalize(aNrm);\n  vN = normalize(uNormalMat * aNrm);\n  vT = normalize(uNormalMat * aTan);\n  vUv = aUv;\n  vEdgeCave = aEdgeCave;\n  gl_Position = uProj * uView * wp;\n}\n";
+const BG_VS = "#version 300 es\nprecision highp float;\nout vec2 vNdc;\nvoid main() {\n  vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);\n  vNdc = p;\n  gl_Position = vec4(p, 0.9999, 1.0);\n}\n";
+const BG_FS = "#version 300 es\nprecision highp float;\nin vec2 vNdc;\nuniform vec2 uRes;\nuniform int uChecker;\nout vec4 fragColor;\nvoid main() {\n  if (uChecker == 1) {\n    vec2 cell = floor(gl_FragCoord.xy / 20.0);\n    float c = mod(cell.x + cell.y, 2.0);\n    vec3 col = mix(vec3(0.18), vec3(0.84), c);\n    fragColor = vec4(col, 1.0);\n  } else {\n    float g = clamp(vNdc.y * 0.5 + 0.5, 0.0, 1.0);\n    vec3 col = mix(vec3(0.08, 0.09, 0.11), vec3(0.15, 0.18, 0.22), g);\n    fragColor = vec4(col, 1.0);\n  }\n}\n";
+const FS_HELPER = "\nbool isBadFloat(float x) { return isnan(x) || isinf(x); }\nbool isBadVec3(vec3 v) {\n  return isBadFloat(v.x) || isBadFloat(v.y) || isBadFloat(v.z) || v.x < -1e-4 || v.y < -1e-4 || v.z < -1e-4;\n}\nbool isBadMat(MatOut o, MatAdd a, vec3 col) {\n  return isBadFloat(o.h) || isBadFloat(o.ao) || isBadFloat(o.alpha) ||\n         o.ao < -1e-4 || o.alpha < -1e-4 ||\n         isBadVec3(o.albedo) || isBadVec3(o.spec) ||\n         isBadVec3(a.emit) || isBadVec3(a.trans) || isBadVec3(a.tint) ||\n         isBadFloat(a.bend.x) || isBadFloat(a.bend.y) || isBadFloat(a.blur) ||\n         isBadVec3(col);\n}\nvec3 evalCheckerBack(vec3 Pw, vec3 N, vec3 T, vec3 V, vec2 bend, float blur, float px) {\n  vec3 B = mx_safe(cross(N, T), vec3(0.0, 1.0, 0.0));\n  vec3 p = Pw + T * bend.x + B * bend.y;\n  // Project onto a view-facing plane behind the surface\n  vec3 right = mx_safe(cross(vec3(0.0, 1.0, 0.0), V), vec3(1.0, 0.0, 0.0));\n  vec3 up = mx_safe(cross(V, right), vec3(0.0, 1.0, 0.0));\n  vec2 q = vec2(dot(p, right), dot(p, up)) / 0.06;\n  float fw = max(px / 0.06, 0.002) + clamp(blur, 0.0, 1.0) * 1.4;\n  // Analytic anti-aliased / blurred checkerboard\n  vec2 tri = abs(fract(q * 0.5) * 2.0 - 1.0);\n  float cx = smoothstep(0.5 - fw, 0.5 + fw, tri.x);\n  float cy = smoothstep(0.5 - fw, 0.5 + fw, tri.y);\n  float pat = mix(cx, 1.0 - cx, cy);\n  float fade = exp(-clamp(blur, 0.0, 1.0) * 3.2);\n  pat = mix(0.5, pat, fade);\n  return mix(vec3(0.04), vec3(0.76), pat);\n}\nvec3 tonemapSRGB(vec3 c) {\n  c = max(c, vec3(0.0));\n  c = c / (vec3(1.0) + c * 0.35);\n  return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));\n}\n";
+
+// --- Vector / Matrix helpers ---
+function v3Sub(a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+function v3Add(a, b) { return [a[0]+b[0], a[1]+b[1], a[2]+b[2]]; }
+function v3Scale(a, s) { return [a[0]*s, a[1]*s, a[2]*s]; }
+function v3Dot(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+function v3Cross(a, b) {
+  return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+}
+function v3Norm(a) {
+  const l = Math.hypot(a[0], a[1], a[2]);
+  return l > 1e-9 ? [a[0]/l, a[1]/l, a[2]/l] : [0, 1, 0];
+}
+function mat4Identity() {
+  return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+}
+function mat4Perspective(fovY, aspect, near, far) {
+  const f = 1.0 / Math.tan(fovY * 0.5);
+  const nf = 1.0 / (near - far);
+  return new Float32Array([
+    f / aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (far + near) * nf, -1,
+    0, 0, (2 * far * near) * nf, 0
+  ]);
+}
+function mat4LookAt(eye, target, up) {
+  const z = v3Norm(v3Sub(eye, target));
+  let x = v3Cross(up, z);
+  if (Math.hypot(x[0], x[1], x[2]) < 1e-6) x = [1, 0, 0];
+  else x = v3Norm(x);
+  const y = v3Cross(z, x);
+  return new Float32Array([
+    x[0], y[0], z[0], 0,
+    x[1], y[1], z[1], 0,
+    x[2], y[2], z[2], 0,
+    -v3Dot(x, eye), -v3Dot(y, eye), -v3Dot(z, eye), 1
+  ]);
+}
+function mat4RotY(rad) {
+  const c = Math.cos(rad), s = Math.sin(rad);
+  return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]);
+}
+function mat4RotX(rad) {
+  const c = Math.cos(rad), s = Math.sin(rad);
+  return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]);
+}
+function mat4Mul(a, b) {
+  const out = new Float32Array(16);
+  for (let c = 0; c < 4; c++) {
+    for (let r = 0; r < 4; r++) {
+      out[c*4+r] = a[0*4+r]*b[c*4+0] + a[1*4+r]*b[c*4+1] + a[2*4+r]*b[c*4+2] + a[3*4+r]*b[c*4+3];
+    }
+  }
+  return out;
+}
+function hexToLinear(hex) {
+  const h = hex.replace('#', '');
+  const r = parseInt(h.slice(0, 2), 16) / 255;
+  const g = parseInt(h.slice(2, 4), 16) / 255;
+  const b = parseInt(h.slice(4, 6), 16) / 255;
+  const toLin = c => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  return [toLin(r), toLin(g), toLin(b)];
+}
+
+// --- Procedural Geometries with real-world metric coordinates [m] and analytical edge/cave ---
+function buildSphere(radius = 0.32, segU = 64, segV = 48) {
+  const pos = [], nrm = [], tan = [], uv = [], ec = [], idx = [];
+  for (let j = 0; j <= segV; j++) {
+    const v = j / segV;
+    const phi = v * Math.PI;
+    const sp = Math.sin(phi), cp = Math.cos(phi);
+    for (let i = 0; i <= segU; i++) {
+      const u = i / segU;
+      const th = u * Math.PI * 2.0;
+      const st = Math.sin(th), ct = Math.cos(th);
+      const nx = sp * ct, ny = cp, nz = sp * st;
+      pos.push(radius * nx, radius * ny, radius * nz);
+      nrm.push(nx, ny, nz);
+      tan.push(-st, 0, ct);
+      // Real-world arc length [m]
+      uv.push(u * 2.0 * Math.PI * radius, (1.0 - v) * Math.PI * radius);
+      ec.push(0.0, 0.0);
+    }
+  }
+  for (let j = 0; j < segV; j++) {
+    for (let i = 0; i < segU; i++) {
+      const a = j * (segU + 1) + i;
+      const b = a + segU + 1;
+      idx.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+  }
+  return { pos, nrm, tan, uv, ec, idx, frontRadius: radius };
+}
+
+// Rounded box (0.5m cube, bevel r=0.025m) with recessed concave panel border on each face
+// Computes analytical e.edge (1 at convex edge, 0.5 at ~10mm away) and e.cave (1 in concave groove, 0.5 at ~10mm away)
+function buildRoundedBox(halfSize = 0.25, bevel = 0.024, subdiv = 32) {
+  const pos = [], nrm = [], tan = [], uv = [], ec = [], idx = [];
+  const inner = halfSize - bevel;
+  const faces = [
+    { n: [ 0, 0, 1], u: [ 1, 0, 0], v: [ 0, 1, 0] },
+    { n: [ 0, 0,-1], u: [-1, 0, 0], v: [ 0, 1, 0] },
+    { n: [ 1, 0, 0], u: [ 0, 0,-1], v: [ 0, 1, 0] },
+    { n: [-1, 0, 0], u: [ 0, 0, 1], v: [ 0, 1, 0] },
+    { n: [ 0, 1, 0], u: [ 1, 0, 0], v: [ 0, 0,-1] },
+    { n: [ 0,-1, 0], u: [ 1, 0, 0], v: [ 0, 0, 1] },
+  ];
+  const grooveR = 0.165;
+  const grooveHalfW = 0.014;
+  const grooveDepth = 0.010;
+  function samplePoint(f, s, t) {
+    // raw cube point in [-halfSize, halfSize]
+    const cx = f.n[0]*halfSize + f.u[0]*s + f.v[0]*t;
+    const cy = f.n[1]*halfSize + f.u[1]*s + f.v[1]*t;
+    const cz = f.n[2]*halfSize + f.u[2]*s + f.v[2]*t;
+    // Clamp to inner box to get rounded box surface point
+    const qx = Math.max(-inner, Math.min(inner, cx));
+    const qy = Math.max(-inner, Math.min(inner, cy));
+    const qz = Math.max(-inner, Math.min(inner, cz));
+    let dx = cx - qx, dy = cy - qy, dz = cz - qz;
+    const dl = Math.hypot(dx, dy, dz) || 1e-6;
+    dx /= dl; dy /= dl; dz /= dl;
+    let px = qx + dx * bevel;
+    let py = qy + dy * bevel;
+    let pz = qz + dz * bevel;
+    // Concave square groove on each flat face
+    const maxST = Math.max(Math.abs(s), Math.abs(t));
+    const distGroove = Math.abs(maxST - grooveR);
+    let recess = 0.0;
+    if (distGroove < grooveHalfW && maxST < inner) {
+      const k = 1.0 - distGroove / grooveHalfW;
+      recess = grooveDepth * k * k * (3.0 - 2.0 * k);
+      px -= f.n[0] * recess;
+      py -= f.n[1] * recess;
+      pz -= f.n[2] * recess;
+    }
+    // Analytical edge: distance from outer convex bevel zone (where |s| or |t| >= inner)
+    const distFromBevel = Math.max(0.0, inner - maxST);
+    const edgeVal = Math.exp(-0.693147 * distFromBevel / 0.010);
+    // Analytical cave: distance from concave groove center
+    const caveVal = Math.exp(-0.693147 * distGroove / 0.010) * (maxST < inner ? 1.0 : 0.0);
+    return { p: [px, py, pz], edge: edgeVal, cave: caveVal };
+  }
+  const eps = 0.0015;
+  for (let fi = 0; fi < 6; fi++) {
+    const f = faces[fi];
+    const base = pos.length / 3;
+    for (let j = 0; j <= subdiv; j++) {
+      const tj = (j / subdiv * 2 - 1) * halfSize;
+      for (let i = 0; i <= subdiv; i++) {
+        const si = (i / subdiv * 2 - 1) * halfSize;
+        const c = samplePoint(f, si, tj);
+        const cu = samplePoint(f, Math.min(halfSize, si + eps), tj);
+        const cm = samplePoint(f, Math.max(-halfSize, si - eps), tj);
+        const cv = samplePoint(f, si, Math.min(halfSize, tj + eps));
+        const cn = samplePoint(f, si, Math.max(-halfSize, tj - eps));
+        const du = v3Norm(v3Sub(cu.p, cm.p));
+        const dv = v3Norm(v3Sub(cv.p, cn.p));
+        const n = v3Norm(v3Cross(du, dv));
+        pos.push(c.p[0], c.p[1], c.p[2]);
+        nrm.push(n[0], n[1], n[2]);
+        tan.push(du[0], du[1], du[2]);
+        uv.push(si + halfSize, tj + halfSize);
+        ec.push(c.edge, c.cave);
+      }
+    }
+    for (let j = 0; j < subdiv; j++) {
+      for (let i = 0; i < subdiv; i++) {
+        const a = base + j * (subdiv + 1) + i;
+        const b = a + subdiv + 1;
+        idx.push(a, a + 1, b, b, a + 1, b + 1);
+      }
+    }
+  }
+  return { pos, nrm, tan, uv, ec, idx, frontRadius: halfSize };
+}
+
+function buildPlane(size = 0.8, subdiv = 8, isFloor = false) {
+  const pos = [], nrm = [], tan = [], uv = [], ec = [], idx = [];
+  const half = size * 0.5;
+  for (let j = 0; j <= subdiv; j++) {
+    const v = j / subdiv;
+    const y = (v - 0.5) * size;
+    for (let i = 0; i <= subdiv; i++) {
+      const u = i / subdiv;
+      const x = (u - 0.5) * size;
+      if (isFloor) {
+        pos.push(x, 0.0, -y);
+        nrm.push(0, 1, 0);
+        tan.push(1, 0, 0);
+        uv.push(u * size, v * size);
+      } else {
+        pos.push(x, y, 0.0);
+        nrm.push(0, 0, 1);
+        tan.push(1, 0, 0);
+        uv.push(u * size, v * size);
+      }
+      ec.push(0.0, 0.0);
+    }
+  }
+  for (let j = 0; j < subdiv; j++) {
+    for (let i = 0; i < subdiv; i++) {
+      const a = j * (subdiv + 1) + i;
+      const b = a + subdiv + 1;
+      idx.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+  }
+  return { pos, nrm, tan, uv, ec, idx, frontRadius: 0.0 };
+}
+
+function uploadMesh(gl, mesh) {
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  function bindBuf(loc, data, size) {
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+    return b;
+  }
+  bindBuf(0, mesh.pos, 3);
+  bindBuf(1, mesh.nrm, 3);
+  bindBuf(2, mesh.tan, 3);
+  bindBuf(3, mesh.uv, 2);
+  bindBuf(4, mesh.ec, 2);
+  const ibo = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(mesh.idx), gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  return { vao, count: mesh.idx.length, frontRadius: mesh.frontRadius };
+}
+
+
+const canvas = document.getElementById('glcanvas');
+const gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
+if (!gl) {
+  document.getElementById('logBox').textContent = 'WebGL 2 が利用できません。';
+  throw new Error('No WebGL2');
+}
+
+const meshes = {
+  sphere: uploadMesh(gl, buildSphere(0.32, 72, 48)),
+  box:    uploadMesh(gl, buildRoundedBox(0.25, 0.024, 36)),
+  plane:  uploadMesh(gl, buildPlane(0.8, 8, false)),
+  floor:  uploadMesh(gl, buildPlane(10.0, 24, true)),
+};
+
+function compileShader(type, src) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  const log = (gl.getShaderInfoLog(sh) || '').trim();
+  const ok = gl.getShaderParameter(sh, gl.COMPILE_STATUS);
+  return { sh, ok, log };
+}
+function linkProgram(vsSrc, fsSrc) {
+  const v = compileShader(gl.VERTEX_SHADER, vsSrc);
+  const f = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+  const p = gl.createProgram();
+  let linkOk = false, linkLog = '';
+  if (v.ok && f.ok) {
+    gl.attachShader(p, v.sh);
+    gl.attachShader(p, f.sh);
+    gl.linkProgram(p);
+    linkOk = gl.getProgramParameter(p, gl.LINK_STATUS);
+    linkLog = (gl.getProgramInfoLog(p) || '').trim();
+  }
+  const fullLog = [v.log, f.log, linkLog].filter(Boolean).join('\n');
+  const lines = fullLog ? fullLog.split(/\r?\n/).filter(Boolean) : [];
+  let errs = 0, warns = 0;
+  for (const l of lines) {
+    if (/error/i.test(l)) errs++;
+    else if (/warning/i.test(l)) warns++;
+  }
+  if (!v.ok || !f.ok || !linkOk) errs = Math.max(errs, 1);
+  return { prog: linkOk ? p : null, ok: v.ok && f.ok && linkOk, errs, warns, log: fullLog || '0 errors, 0 warnings' };
+}
+
+const bgRes = linkProgram(BG_VS, BG_FS);
+const bgVao = gl.createVertexArray();
+
+const state = {
+  matIdx: 0,
+  shape: 'sphere',
+  size: 1.0,
+  depth: 1.0,
+  gloss: 0.5,
+  rough: 0.5,
+  vary: 0.5,
+  thick: 2.0,
+  baseHex: '#888888',
+  subHex: '#cccccc',
+  useSubDefault: true,
+  defines: {},
+  lightAz: 38,
+  lightEl: 46,
+  yaw: 25,
+  pitch: 18,
+  targetPx: 0.001,
+  zoom: 1.0,
+  time: 0.0,
+  playing: false,
+  inspect: false,
+  callSimple: false,
+};
+
+let activeProg = null;
+let lastCompile = { ok: true, errs: 0, warns: 0, log: '' };
+
+function buildFragmentSource(mat, definesMap, callSimple) {
+  let defs = '';
+  for (const [k, v] of Object.entries(definesMap)) {
+    defs += '#define ' + k + ' ' + v + '\n';
+  }
+  const callExpr = callSimple
+    ? `MatAdd a = mx_add0(); MatOut o = ${mat.fn}(m);`
+    : `MatAdd a; MatOut o = ${mat.fn}_ex(m, e, a);`;
+  return `#version 300 es
+precision highp float;
+in vec3 mx_Pw;
+in vec3 vP;
+in vec3 vNr;
+in vec3 vN;
+in vec3 vT;
+in vec2 vUv;
+in vec2 vEdgeCave;
+
+uniform vec3 uCamPos;
+uniform vec3 uLightDir;
+uniform vec3 uBase;
+uniform vec3 uSub;
+uniform float uSize;
+uniform float uDepth;
+uniform float uGloss;
+uniform float uRough;
+uniform float uVary;
+uniform float uTime;
+uniform float uThick;
+uniform int uInspect;
+
+${defs}
+${MX_GLSL}
+${MAT_GLSL}
+${FS_HELPER}
+
+out vec4 fragColor;
+
+void main() {
+  vec3 N = mx_safe(vN, vec3(0.0, 1.0, 0.0));
+  vec3 T = mx_safe(vT - N * dot(vT, N), vec3(1.0, 0.0, 0.0));
+  vec3 V = mx_safe(uCamPos - mx_Pw, vec3(0.0, 0.0, 1.0));
+  vec3 L = mx_safe(uLightDir, vec3(0.0, 1.0, 0.0));
+  float px = max(0.5 * (length(dFdx(mx_Pw)) + length(dFdy(mx_Pw))), 1e-6);
+
+  MatIn m;
+  m.P = vP;
+  m.Nr = mx_safe(vNr, vec3(0.0, 1.0, 0.0));
+  m.uv = vUv;
+  m.N = N;
+  m.T = T;
+  m.V = V;
+  m.L = L;
+  m.base = uBase;
+  m.px = px;
+  m.size = uSize;
+  m.depth = uDepth;
+  m.gloss = uGloss;
+  m.rough = uRough;
+  m.vary = uVary;
+
+  MatEx e;
+  e.sub = uSub;
+  e.time = mod(uTime, 600.0);
+  e.thick = uThick;
+  e.edge = clamp(vEdgeCave.x, 0.0, 1.0);
+  e.cave = clamp(vEdgeCave.y, 0.0, 1.0);
+
+  ${callExpr}
+
+  vec3 N2 = mx_bump(m.N, o.h);
+  float key = 1.15;
+  float amb = 0.24;
+  vec3 back = evalCheckerBack(mx_Pw, m.N, m.T, m.V, a.bend, a.blur, px);
+  vec3 lit = o.albedo * (key * max(dot(N2, m.L), 0.0) + amb) * o.ao
+           + o.albedo * a.trans * key * max(dot(-m.N, m.L), 0.0);
+  vec3 col = lit * o.alpha + o.spec + a.emit + back * a.tint * (1.0 - o.alpha);
+
+  if (uInspect == 1) {
+    if (isBadMat(o, a, col)) {
+      fragColor = vec4(1.0, 0.0, 1.0, 1.0);
+    } else {
+      fragColor = vec4(tonemapSRGB(col) * 0.45, 1.0);
+    }
+    return;
+  }
+  fragColor = vec4(tonemapSRGB(col), 1.0);
+}`;
+}
+
+function rebuildShader() {
+  if (activeProg) { gl.deleteProgram(activeProg); activeProg = null; }
+  const mat = CONFIG.materials[state.matIdx];
+  const fsSrc = buildFragmentSource(mat, state.defines, state.callSimple);
+  const res = linkProgram(VS_SRC, fsSrc);
+  activeProg = res.prog;
+  lastCompile = res;
+  const badge = document.getElementById('compileBadge');
+  badge.textContent = `Err: ${res.errs} / Warn: ${res.warns}`;
+  badge.className = 'badge ' + (res.errs > 0 ? 'err' : (res.warns > 0 ? 'warn' : 'ok'));
+  document.getElementById('logBox').textContent = res.log;
+}
+
+function selectMaterial(idx) {
+  state.matIdx = idx;
+  const mat = CONFIG.materials[idx];
+  state.size = mat.size;
+  state.depth = mat.depth;
+  state.gloss = mat.gloss;
+  state.rough = mat.rough;
+  state.vary = mat.vary;
+  state.thick = (mat.thick || 0.002) * 1000.0;
+  state.baseHex = mat.base;
+  state.subHex = mat.sub || '#cccccc';
+  state.useSubDefault = true;
+  state.defines = {};
+  for (const d of (mat.defines || [])) state.defines[d.name] = d.default;
+  syncInputsFromState();
+  buildDefinesUI(mat);
+  rebuildShader();
+}
+
+function syncInputsFromState() {
+  const mat = CONFIG.materials[state.matIdx];
+  const sizeMax = Math.max(mat.size * 5.0, 20.0);
+  const sSize = document.getElementById('sSize');
+  sSize.max = String(sizeMax);
+  sSize.step = String(mat.size < 1.0 ? 0.005 : 0.05);
+  sSize.value = state.size;
+  document.getElementById('vSize').textContent = state.size.toFixed(mat.size < 1.0 ? 3 : 2);
+  document.getElementById('sDepth').value = state.depth;
+  document.getElementById('vDepth').textContent = state.depth.toFixed(2);
+  document.getElementById('sGloss').value = state.gloss;
+  document.getElementById('vGloss').textContent = state.gloss.toFixed(2);
+  document.getElementById('sRough').value = state.rough;
+  document.getElementById('vRough').textContent = state.rough.toFixed(2);
+  document.getElementById('sVary').value = state.vary;
+  document.getElementById('vVary').textContent = state.vary.toFixed(2);
+  document.getElementById('sThick').value = state.thick;
+  document.getElementById('vThick').textContent = state.thick.toFixed(2);
+  document.getElementById('cBase').value = state.baseHex;
+  document.getElementById('cSub').value = state.subHex;
+  document.getElementById('chkSubDefault').checked = state.useSubDefault;
+  document.getElementById('subColorRow').style.display = mat.hasSub ? 'flex' : 'none';
+  document.getElementById('subColorLabel').textContent = mat.subLabel ? `sub (${mat.subLabel})` : 'sub (2つ目の色)';
+}
+
+function buildDefinesUI(mat) {
+  const c = document.getElementById('definesContainer');
+  c.innerHTML = '';
+  for (const d of (mat.defines || [])) {
+    const row = document.createElement('div');
+    row.style.marginBottom = '6px';
+    const lbl = document.createElement('div');
+    lbl.style.fontSize = '11px'; lbl.style.color = 'var(--muted)'; lbl.style.marginBottom = '3px';
+    lbl.textContent = d.label + ' [' + d.name + ']';
+    const btnRow = document.createElement('div');
+    btnRow.className = 'btn-row';
+    for (const [optLabel, optVal] of d.options) {
+      const b = document.createElement('button');
+      b.className = 'btn btn-sm' + (state.defines[d.name] === optVal ? ' active' : '');
+      b.textContent = optLabel;
+      b.onclick = () => {
+        state.defines[d.name] = optVal;
+        buildDefinesUI(mat);
+        rebuildShader();
+      };
+      btnRow.appendChild(b);
+    }
+    row.appendChild(lbl);
+    row.appendChild(btnRow);
+    c.appendChild(row);
+  }
+}
+
+// Populate material select
+const matSelect = document.getElementById('matSelect');
+CONFIG.materials.forEach((m, i) => {
+  const opt = document.createElement('option');
+  opt.value = i;
+  opt.textContent = `${m.id}. ${m.name} (${m.fn})`;
+  matSelect.appendChild(opt);
+});
+matSelect.onchange = () => selectMaterial(parseInt(matSelect.value, 10));
+
+// Wire shape buttons
+document.querySelectorAll('#shapeBtns button').forEach(b => {
+  b.onclick = () => {
+    state.shape = b.dataset.shape;
+    document.querySelectorAll('#shapeBtns button').forEach(x => x.classList.toggle('active', x === b));
+    if (state.shape === 'floor') {
+      state.pitch = 32;
+      document.getElementById('sPitch').value = 32;
+      document.getElementById('vPitch').textContent = '32°';
+    }
+  };
+});
+
+// Wire distance buttons
+document.querySelectorAll('.dist-bar button[data-px]').forEach(b => {
+  b.onclick = () => {
+    state.targetPx = parseFloat(b.dataset.px);
+    state.zoom = 1.0;
+    document.getElementById('sZoom').value = 1.0;
+    document.getElementById('vZoom').textContent = '1.00x';
+    document.querySelectorAll('.dist-bar button[data-px]').forEach(x => x.classList.toggle('active', x === b));
+  };
+});
+
+document.getElementById('btnInspect').onclick = () => {
+  state.inspect = !state.inspect;
+  document.getElementById('btnInspect').classList.toggle('active', state.inspect);
+  document.getElementById('modeBadge').textContent = state.inspect ? '検査表示 (赤紫=NaN/Inf/負)' : '通常表示';
+};
+document.getElementById('btnTime').onclick = () => {
+  state.playing = !state.playing;
+  document.getElementById('btnTime').classList.toggle('active', state.playing);
+};
+document.getElementById('btnReset').onclick = () => selectMaterial(state.matIdx);
+document.getElementById('btnTogglePanel').onclick = () => {
+  document.getElementById('panel').classList.toggle('collapsed');
+  document.getElementById('viewport').classList.toggle('expanded');
+  resize();
+};
+
+function bindRange(id, valId, key, fmt) {
+  const el = document.getElementById(id);
+  el.oninput = () => {
+    state[key] = parseFloat(el.value);
+    document.getElementById(valId).textContent = fmt(state[key]);
+  };
+}
+bindRange('sSize', 'vSize', 'size', v => v < 1 ? v.toFixed(3) : v.toFixed(2));
+bindRange('sDepth', 'vDepth', 'depth', v => v.toFixed(2));
+bindRange('sGloss', 'vGloss', 'gloss', v => v.toFixed(2));
+bindRange('sRough', 'vRough', 'rough', v => v.toFixed(2));
+bindRange('sVary', 'vVary', 'vary', v => v.toFixed(2));
+bindRange('sThick', 'vThick', 'thick', v => v.toFixed(2));
+bindRange('sLightAz', 'vLightAz', 'lightAz', v => v.toFixed(0) + '°');
+bindRange('sLightEl', 'vLightEl', 'lightEl', v => v.toFixed(0) + '°');
+bindRange('sYaw', 'vYaw', 'yaw', v => v.toFixed(0) + '°');
+bindRange('sPitch', 'vPitch', 'pitch', v => v.toFixed(0) + '°');
+bindRange('sZoom', 'vZoom', 'zoom', v => v.toFixed(2) + 'x');
+bindRange('sTime', 'vTime', 'time', v => v.toFixed(1) + 's');
+
+document.getElementById('cBase').oninput = e => { state.baseHex = e.target.value; };
+document.getElementById('cSub').oninput = e => {
+  state.subHex = e.target.value;
+  state.useSubDefault = false;
+  document.getElementById('chkSubDefault').checked = false;
+};
+document.getElementById('chkSubDefault').onchange = e => { state.useSubDefault = e.target.checked; };
+
+// Pointer orbit & wheel zoom
+let dragging = false, lastX = 0, lastY = 0;
+canvas.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerup', () => { dragging = false; });
+canvas.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  state.yaw = ((state.yaw + dx * 0.45 + 180) % 360 + 360) % 360 - 180;
+  state.pitch = Math.max(-80, Math.min(80, state.pitch + dy * 0.45));
+  document.getElementById('sYaw').value = state.yaw;
+  document.getElementById('vYaw').textContent = state.yaw.toFixed(0) + '°';
+  document.getElementById('sPitch').value = state.pitch;
+  document.getElementById('vPitch').textContent = state.pitch.toFixed(0) + '°';
+});
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  state.zoom = Math.max(0.05, Math.min(12.0, state.zoom * (1.0 + e.deltaY * 0.0012)));
+  document.getElementById('sZoom').value = state.zoom;
+  document.getElementById('vZoom').textContent = state.zoom.toFixed(2) + 'x';
+}, { passive: false });
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+  const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w; canvas.height = h;
+  }
+}
+window.addEventListener('resize', resize);
+
+let lastTs = performance.now();
+function renderFrame(ts) {
+  const dt = Math.min((ts - lastTs) * 0.001, 0.1);
+  lastTs = ts;
+  if (state.playing) {
+    state.time = (state.time + dt) % 600.0;
+    document.getElementById('sTime').value = state.time % 60.0;
+    document.getElementById('vTime').textContent = state.time.toFixed(1) + 's';
+  }
+  resize();
+  const W = canvas.width, H = canvas.height;
+  gl.viewport(0, 0, W, H);
+  gl.clearColor(0.06, 0.07, 0.09, 1.0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+  const mat = CONFIG.materials[state.matIdx];
+  // Background
+  gl.disable(gl.DEPTH_TEST);
+  gl.useProgram(bgRes.prog);
+  gl.bindVertexArray(bgVao);
+  gl.uniform2f(gl.getUniformLocation(bgRes.prog, 'uRes'), W, H);
+  gl.uniform1i(gl.getUniformLocation(bgRes.prog, 'uChecker'), mat.transparent ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.enable(gl.DEPTH_TEST);
+
+  if (!activeProg) return;
+  const mesh = meshes[state.shape];
+  const fovY = 45.0 * Math.PI / 180.0;
+  const desiredPx = state.targetPx * state.zoom;
+  const surfaceDist = desiredPx * H / (2.0 * Math.tan(fovY * 0.5));
+  const camDist = mesh.frontRadius + surfaceDist;
+  const near = Math.max(surfaceDist * 0.02, 0.002);
+  const far = Math.max(camDist * 30.0, 120.0);
+
+  const yawR = state.yaw * Math.PI / 180.0;
+  const pitR = state.pitch * Math.PI / 180.0;
+  const camPos = [
+    camDist * Math.cos(pitR) * Math.sin(yawR),
+    camDist * Math.sin(pitR),
+    camDist * Math.cos(pitR) * Math.cos(yawR)
+  ];
+  const target = [0, 0, 0];
+  const proj = mat4Perspective(fovY, W / H, near, far);
+  const view = mat4LookAt(camPos, target, [0, 1, 0]);
+  const model = mat4Identity();
+  const nmat = new Float32Array([1,0,0, 0,1,0, 0,0,1]);
+
+  const lAz = state.lightAz * Math.PI / 180.0;
+  const lEl = state.lightEl * Math.PI / 180.0;
+  const lightDir = [
+    Math.cos(lEl) * Math.sin(lAz),
+    Math.sin(lEl),
+    Math.cos(lEl) * Math.cos(lAz)
+  ];
+
+  const pxMm = desiredPx * 1000.0;
+  document.getElementById('pxBadge').textContent = `m.px: ${pxMm < 1 ? pxMm.toFixed(2) : pxMm.toFixed(1)} mm`;
+
+  gl.useProgram(activeProg);
+  gl.uniformMatrix4fv(gl.getUniformLocation(activeProg, 'uModel'), false, model);
+  gl.uniformMatrix4fv(gl.getUniformLocation(activeProg, 'uView'), false, view);
+  gl.uniformMatrix4fv(gl.getUniformLocation(activeProg, 'uProj'), false, proj);
+  gl.uniformMatrix3fv(gl.getUniformLocation(activeProg, 'uNormalMat'), false, nmat);
+  gl.uniform3fv(gl.getUniformLocation(activeProg, 'uCamPos'), camPos);
+  gl.uniform3fv(gl.getUniformLocation(activeProg, 'uLightDir'), lightDir);
+  gl.uniform3fv(gl.getUniformLocation(activeProg, 'uBase'), hexToLinear(state.baseHex));
+  const subLin = state.useSubDefault ? [-1.0, -1.0, -1.0] : hexToLinear(state.subHex);
+  gl.uniform3fv(gl.getUniformLocation(activeProg, 'uSub'), subLin);
+  gl.uniform1f(gl.getUniformLocation(activeProg, 'uSize'), state.size);
+  gl.uniform1f(gl.getUniformLocation(activeProg, 'uDepth'), state.depth);
+  gl.uniform1f(gl.getUniformLocation(activeProg, 'uGloss'), state.gloss);
+  gl.uniform1f(gl.getUniformLocation(activeProg, 'uRough'), state.rough);
+  gl.uniform1f(gl.getUniformLocation(activeProg, 'uVary'), state.vary);
+  gl.uniform1f(gl.getUniformLocation(activeProg, 'uTime'), state.time);
+  gl.uniform1f(gl.getUniformLocation(activeProg, 'uThick'), state.thick * 0.001);
+  gl.uniform1i(gl.getUniformLocation(activeProg, 'uInspect'), state.inspect ? 1 : 0);
+
+  gl.bindVertexArray(mesh.vao);
+  gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+  gl.bindVertexArray(null);
+}
+
+function loop(ts) {
+  renderFrame(ts);
+  requestAnimationFrame(loop);
+}
+
+// Automated verification API for Playwright tests
+window.__TEST_API__ = {
+  getConfig: () => CONFIG,
+  getCompile: () => ({ ok: lastCompile.ok, errs: lastCompile.errs, warns: lastCompile.warns, log: lastCompile.log }),
+  setState: (patch) => {
+    if (patch.matIdx !== undefined) {
+      selectMaterial(patch.matIdx);
+      matSelect.value = patch.matIdx;
+    }
+    let needRebuild = false;
+    if (patch.defines) {
+      Object.assign(state.defines, patch.defines);
+      needRebuild = true;
+    }
+    if (patch.callSimple !== undefined && patch.callSimple !== state.callSimple) {
+      state.callSimple = patch.callSimple;
+      needRebuild = true;
+    }
+    for (const k of ['shape','size','depth','gloss','rough','vary','thick','baseHex','subHex','useSubDefault','lightAz','lightEl','yaw','pitch','targetPx','zoom','time','inspect']) {
+      if (patch[k] !== undefined) state[k] = patch[k];
+    }
+    if (needRebuild) rebuildShader();
+    renderFrame(performance.now());
+  },
+  readPixelsSummary: () => {
+    renderFrame(performance.now());
+    const W = canvas.width, H = canvas.height;
+    const buf = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    let magenta = 0, rSum = 0, gSum = 0, bSum = 0;
+    const n = W * H;
+    for (let i = 0; i < buf.length; i += 4) {
+      const r = buf[i], g = buf[i+1], b = buf[i+2];
+      if (r > 240 && g < 15 && b > 240) magenta++;
+      rSum += r; gSum += g; bSum += b;
+    }
+    return { w: W, h: H, magenta, avg: [rSum/n, gSum/n, bSum/n] };
+  },
+  readCenterPatch: () => {
+    renderFrame(performance.now());
+    const W = canvas.width, H = canvas.height;
+    const sz = 64;
+    const x0 = Math.max(0, Math.floor((W - sz) / 2));
+    const y0 = Math.max(0, Math.floor((H - sz) / 2));
+    const buf = new Uint8Array(sz * sz * 4);
+    gl.readPixels(x0, y0, sz, sz, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    return Array.from(buf);
+  }
+};
+
+selectMaterial(0);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
