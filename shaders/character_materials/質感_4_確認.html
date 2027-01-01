@@ -1,0 +1,1435 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>質感 4組目 確認ビューア（ニット・ボア・革・ゴム / WebGL 2）</title>
+<style>
+  :root {
+    --bg: #14161c;
+    --panel: #1c2029;
+    --border: #2c3240;
+    --text: #e8ecf5;
+    --muted: #98a2b8;
+    --accent: #7aa2ff;
+    --ok: #46c98b;
+    --warn: #f0b44c;
+    --err: #f06565;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    font-size: 13px; overflow: hidden;
+  }
+  .app { display: grid; grid-template-columns: 1fr 330px; width: 100vw; height: 100vh; }
+  .viewport {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 50% 35%, #262b38 0%, #14161c 75%);
+  }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .hud {
+    position: absolute; top: 12px; left: 12px;
+    display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+  }
+  .badge {
+    background: rgba(20, 22, 28, 0.84); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; backdrop-filter: blur(6px);
+    font-size: 12px; line-height: 1.45; max-width: 460px;
+  }
+  .badge strong { color: #fff; }
+  .status-ok { color: var(--ok); font-weight: 600; }
+  .status-warn { color: var(--warn); font-weight: 600; }
+  .status-err { color: var(--err); font-weight: 600; }
+  .hint {
+    position: absolute; bottom: 12px; left: 12px;
+    background: rgba(20, 22, 28, 0.72); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 10px; color: var(--muted);
+    font-size: 11px; pointer-events: none;
+  }
+  .panel {
+    background: var(--panel); border-left: 1px solid var(--border);
+    padding: 12px 14px 20px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: 0.02em; }
+  .section {
+    border-top: 1px solid var(--border); padding-top: 10px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .section-title {
+    font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--muted);
+  }
+  .btn-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .btn-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+  button {
+    background: #262c39; color: var(--text); border: 1px solid var(--border);
+    border-radius: 5px; padding: 6px 8px; font-size: 12px; cursor: pointer;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  button:hover { background: #303849; }
+  button.active { background: #2b447a; border-color: var(--accent); color: #fff; font-weight: 600; }
+  .row { display: grid; grid-template-columns: 92px 1fr 48px; align-items: center; gap: 8px; }
+  .row label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .row .val { text-align: right; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--text); }
+  input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  .color-row { display: flex; align-items: center; gap: 8px; }
+  input[type="color"] {
+    width: 40px; height: 28px; border: 1px solid var(--border);
+    border-radius: 4px; background: transparent; cursor: pointer; padding: 0;
+  }
+  .swatch-bar { display: flex; gap: 5px; flex-wrap: wrap; }
+  .swatch {
+    width: 22px; height: 22px; border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.25); padding: 0;
+  }
+  .check-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .log-box {
+    background: #101218; border: 1px solid var(--border); border-radius: 5px;
+    padding: 6px 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px; color: #c2cadb; max-height: 115px; overflow-y: auto;
+    white-space: pre-wrap; word-break: break-all;
+  }
+  @media (max-width: 840px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: 55vh 45vh; }
+    .panel { border-left: none; border-top: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="viewport">
+    <canvas id="glcanvas"></canvas>
+    <div class="hud">
+      <div class="badge" id="compileBadge">WebGL 2 シェーダー検証中...</div>
+      <div class="badge" id="metricsBadge">m.px: -- mm/px</div>
+    </div>
+    <div class="hint">左ドラッグ: モデル回転（模様の固定を確認） / ホイール: 拡大縮小</div>
+  </div>
+
+  <aside class="panel">
+    <h1>4組目 確認ビューア（ニット・ボア・革・ゴム）</h1>
+
+    <div class="section">
+      <div class="section-title">質感</div>
+      <div class="btn-grid">
+        <button data-mat="knit" class="active">8. 太いニット (mat_knit)</button>
+        <button data-mat="boa">9. ボア (mat_boa)</button>
+        <button data-mat="leather">10a. 革 (mat_leather)</button>
+        <button data-mat="rubber">10b. ゴム (mat_rubber)</button>
+      </div>
+      <div class="btn-grid">
+        <button id="btnUV1" class="active">UV (USE_UV=1)</button>
+        <button id="btnUV0">3方向投影 (USE_UV=0)</button>
+      </div>
+      <div class="btn-grid cols-3">
+        <button data-shape="both" class="active">球＋板</button>
+        <button data-shape="sphere">球のみ</button>
+        <button data-shape="plane">板のみ</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">質感パラメータ</div>
+      <div class="row">
+        <label for="sSize">size [mm]</label>
+        <input id="sSize" type="range" min="0.2" max="12.0" step="0.1" value="6.5" />
+        <span class="val" id="vSize">6.50</span>
+      </div>
+      <div class="row">
+        <label for="sDepth">depth</label>
+        <input id="sDepth" type="range" min="0.0" max="2.0" step="0.02" value="1.1" />
+        <span class="val" id="vDepth">1.10</span>
+      </div>
+      <div class="row">
+        <label for="sGloss">gloss</label>
+        <input id="sGloss" type="range" min="0.0" max="1.5" step="0.02" value="0.65" />
+        <span class="val" id="vGloss">0.65</span>
+      </div>
+      <div class="row">
+        <label for="sRough">rough</label>
+        <input id="sRough" type="range" min="0.05" max="1.0" step="0.01" value="0.85" />
+        <span class="val" id="vRough">0.85</span>
+      </div>
+      <div class="row">
+        <label for="sVary">vary</label>
+        <input id="sVary" type="range" min="0.0" max="1.5" step="0.02" value="0.55" />
+        <span class="val" id="vVary">0.55</span>
+      </div>
+      <div class="color-row">
+        <label for="cBase" style="color:var(--muted);width:68px;">base 色</label>
+        <input id="cBase" type="color" value="#c84654" />
+        <div class="swatch-bar">
+          <button class="swatch" title="赤マフラー(ニット)" style="background:#c84654" data-color="#c84654"></button>
+          <button class="swatch" title="クリームボア" style="background:#f2ece2" data-color="#f2ece2"></button>
+          <button class="swatch" title="茶革ブーツ" style="background:#3b241d" data-color="#3b241d"></button>
+          <button class="swatch" title="黒靴底(ゴム)" style="background:#2a2b30" data-color="#2a2b30"></button>
+          <button class="swatch" title="別色テスト: 青緑" style="background:#3bb8c8" data-color="#3bb8c8"></button>
+          <button class="swatch" title="別色テスト: 紫" style="background:#8a56c8" data-color="#8a56c8"></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">クイック確認プリセット</div>
+      <div class="btn-grid">
+        <button id="pDefault">初期値に戻す</button>
+        <button id="pZero">gloss=0 / depth=0</button>
+        <button id="pClose">接写 (≈0.15mm/px)</button>
+        <button id="pFar">遠景 (全身400px相当)</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">視点・回転・光の向き</div>
+      <div class="row">
+        <label for="sDist">拡大縮小 [m]</label>
+        <input id="sDist" type="range" min="0.16" max="5.2" step="0.02" value="0.62" />
+        <span class="val" id="vDist">0.62</span>
+      </div>
+      <div class="row">
+        <label for="sYaw">モデル回転 Y</label>
+        <input id="sYaw" type="range" min="-180" max="180" step="1" value="16" />
+        <span class="val" id="vYaw">16°</span>
+      </div>
+      <div class="row">
+        <label for="sPitch">モデル回転 X</label>
+        <input id="sPitch" type="range" min="-80" max="80" step="1" value="-8" />
+        <span class="val" id="vPitch">-8°</span>
+      </div>
+      <div class="row">
+        <label for="sLightAz">光 方位角</label>
+        <input id="sLightAz" type="range" min="-180" max="180" step="1" value="32" />
+        <span class="val" id="vLightAz">32°</span>
+      </div>
+      <div class="row">
+        <label for="sLightEl">光 仰角</label>
+        <input id="sLightEl" type="range" min="-30" max="85" step="1" value="42" />
+        <span class="val" id="vLightEl">42°</span>
+      </div>
+      <div class="check-row">
+        <label style="color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input id="chkAutoRot" type="checkbox" /> 自動回転
+        </label>
+        <button id="btnSanity">全バリアント再検査</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">コンパイル・検証ログ</div>
+      <div class="log-box" id="logBox">初期化中...</div>
+    </div>
+  </aside>
+</div>
+
+<script id="glsl-materials" type="x-shader/x-fragment">
+// ============================================================================
+// キャラクター用プロシージャル質感 第4組: 太いニット・ボア・革・ゴム (GLSL ES 3.00 / WebGL 2)
+// ============================================================================
+// 使い方:
+//   このファイルをホストのフラグメントシェーダー内 (struct MatIn / MatOut の後) に
+//   差し込んで使用してください。
+//   各質感は #define により UV / トライプラナー投影を切り替えられます:
+//     #define KNIT_USE_UV    1
+//     #define BOA_USE_UV     1
+//     #define LEATHER_USE_UV 1
+//     #define RUBBER_USE_UV  1
+// ============================================================================
+
+// ============================================================================
+// 8. 太いニット (mat_knit)
+// 仕様:
+//   - マフラー向け。V字の編み目が縦に並ぶメリヤス編み (幅 5〜8mm)。
+//   - 毛糸の撚り(3本撚り調)と短い毛羽を入れる。
+// 参考にした考え方:
+//   - メリヤス編み(Stockinette)の V 字ループ幾何モデル
+//   - 撚り糸(Yarn Ply)の螺旋位相変調 + Charlie 型ウール毛羽リム散乱
+//   - Hoskins (Hash without Sine) / Triplanar Mapping
+// ============================================================================
+
+#ifndef KNIT_USE_UV
+#define KNIT_USE_UV 1
+#endif
+
+const float knit_PI = 3.14159265;
+const float knit_TAU = 6.28318530;
+
+float knit_hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float knit_vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = knit_hash12(i);
+  float b = knit_hash12(i + vec2(1.0, 0.0));
+  float c = knit_hash12(i + vec2(0.0, 1.0));
+  float d = knit_hash12(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+vec3 knit_safe_normalize(vec3 v, vec3 fallback) {
+  float len2 = dot(v, v);
+  if (len2 < 1e-10) {
+    return fallback;
+  }
+  return v * inversesqrt(len2);
+}
+
+float knit_aa_weight(float px, float period) {
+  float ratio = max(px, 0.0) / max(period, 1e-6);
+  return 1.0 - smoothstep(0.16, 0.46, ratio);
+}
+
+// メリヤス編み 2D 評価 (uv [m]: x = 編み目幅方向, y = 縦の目方向)
+// 戻り値: x = 高さオフセット (平均 0), y = 編み目の谷/影 (0..1),
+//         z = 糸の色むら (平均 0), w = 表面の毛羽強度 (0..1)
+vec4 knit_eval_stitch_2d(vec2 uv, float size_m, float px) {
+  float wale_w   = max(size_m, 0.0015);          // 編み目の幅 (初期値 6.5 mm)
+  float course_h = wale_w * 0.78;                // 縦1段の高さ (~5.1 mm)
+  float ply_p    = max(wale_w * 0.19, 0.0004);   // 毛糸の撚り周期 (~1.2 mm)
+  float fuzz_p   = max(wale_w * 0.09, 0.00025);  // 短い毛羽スケール (~0.6 mm)
+
+  float aa_stitch = knit_aa_weight(px, course_h);
+  float aa_ply    = knit_aa_weight(px, ply_p);
+  float aa_fuzz   = knit_aa_weight(px, fuzz_p);
+
+  vec2 cell_uv = vec2(uv.x / wale_w, uv.y / course_h);
+  vec2 cid = floor(cell_uv);
+  vec2 f = fract(cell_uv);
+
+  // 手編みらしいごくわずかな目の揺らぎ
+  float jitter_x = (knit_vnoise(cell_uv * 0.35 + vec2(4.1, 2.7)) - 0.5) * 0.06 * aa_stitch;
+  float fx = clamp(f.x + jitter_x, 0.0, 1.0);
+  float fy = f.y;
+
+  // V字の左右の脚: 下 (fy=0) で中央に寄り、上 (fy=1) で左右に開く
+  float side = sign(fx - 0.5);
+  float ax = abs(fx - 0.5);
+  // 下端から上端へ緩やかに外へ開くメリヤスVカーブ
+  float v_center = 0.17 + 0.21 * pow(fy, 0.82);
+  float d_leg = abs(ax - v_center);
+  float leg_r = 0.23;
+
+  // 糸の丸い断面 (脚の中心で 1、端で 0)
+  float leg_norm = clamp(d_leg / leg_r, 0.0, 1.0);
+  float leg_prof = sqrt(max(1.0 - leg_norm * leg_norm, 0.0));
+
+  // 縦に重なり合う立体感 (上下の繋ぎ目で下の目へ潜り込む)
+  float tuck = 0.62 + 0.38 * sin(fy * knit_PI);
+  // 上下の隣接段の頭が少し顔を出す橋渡し
+  float loop_bridge = exp(-pow((fy - 0.05) / 0.18, 2.0)) * (1.0 - smoothstep(0.08, 0.28, ax)) * 0.32;
+  float stitch_base = clamp(leg_prof * tuck + loop_bridge, 0.0, 1.05);
+
+  // --- 毛糸の撚り (3本撚り調の斜め螺旋筋) ---
+  // 左右の脚で逆向きに斜行する撚り座標
+  float along_yarn = fy * 1.25 + ax * 0.65;
+  float across_yarn = (ax - v_center) * side;
+  float twist_phase = (along_yarn * 4.2 + across_yarn * 3.8) * knit_TAU;
+  float ply_wave = (sin(twist_phase) * 0.5 + 0.18 * sin(twist_phase * 2.0 + 0.6)) * leg_prof * aa_ply;
+
+  // --- 短い毛羽 (表面の細かい繊維ノイズ) ---
+  float fuzz_n = (knit_vnoise(uv / fuzz_p) - 0.5) * 0.7
+               + (knit_vnoise(uv / (fuzz_p * 0.55) + vec2(17.2, 8.9)) - 0.5) * 0.3;
+  float fuzz_h = fuzz_n * aa_fuzz;
+
+  // 高さ (平均値 ~0.52 を引いてゼロ平均化)
+  float h_norm = ((stitch_base - 0.52) * 0.85 + ply_wave * 0.16 + fuzz_h * 0.09) * aa_stitch;
+
+  // 谷の暗さ (Vの中央割れ目・目と目の隙間・撚りの溝)
+  float valley_stitch = clamp(1.0 - stitch_base, 0.0, 1.0) * aa_stitch;
+  float valley_ply = clamp(-ply_wave, 0.0, 1.0) * 0.35;
+  float ao_valley = clamp(valley_stitch * 0.82 + valley_ply, 0.0, 1.0);
+
+  // 毛糸の自然な杢(メランジ)色むら (ゼロ平均)
+  float yarn_var = (knit_vnoise(vec2(cid.x * 0.45, uv.y / (course_h * 5.0))) - 0.5) * aa_stitch * 0.7
+                 + fuzz_n * 0.35 * aa_fuzz;
+  float fuzz_vis = clamp(0.5 + fuzz_n * aa_fuzz, 0.0, 1.0);
+
+  return vec4(h_norm, ao_valley, yarn_var, fuzz_vis);
+}
+
+MatOut mat_knit(MatIn m) {
+  MatOut o;
+  vec3 base = max(m.base, vec3(0.0));
+  float size_m = max(m.size, 0.5) * 0.001;
+  float depth = clamp(m.depth, 0.0, 2.0);
+  float gloss = max(m.gloss, 0.0);
+  float rough = clamp(m.rough, 0.05, 1.0);
+  float vary  = max(m.vary, 0.0);
+  float px    = max(m.px, 0.0);
+
+  vec3 N = knit_safe_normalize(m.N, vec3(0.0, 1.0, 0.0));
+  vec3 V = knit_safe_normalize(m.V, vec3(0.0, 0.0, 1.0));
+  vec3 L = knit_safe_normalize(m.L, vec3(0.0, 1.0, 0.0));
+
+  vec4 pat;
+#if KNIT_USE_UV
+  pat = knit_eval_stitch_2d(m.uv, size_m, px);
+#else
+  vec3 Nr = knit_safe_normalize(m.Nr, vec3(0.0, 0.0, 1.0));
+  vec3 w = pow(abs(Nr), vec3(4.0));
+  w /= max(w.x + w.y + w.z, 1e-6);
+  vec4 px_p = knit_eval_stitch_2d(m.P.zy, size_m, px);
+  vec4 py_p = knit_eval_stitch_2d(m.P.xz, size_m, px);
+  vec4 pz_p = knit_eval_stitch_2d(m.P.xy, size_m, px);
+  pat = px_p * w.x + py_p * w.y + pz_p * w.z;
+#endif
+
+  float h_norm    = pat.x;
+  float ao_valley = pat.y;
+  float yarn_var  = pat.z;
+  float fuzz_vis  = pat.w;
+
+  // --- 高さ [m] ---
+  // 太い毛糸のふっくらした起伏 (~1.35 mm @ depth=1)
+  o.h = h_norm * depth * 0.00135;
+
+  // --- 地の色 (albedo) ---
+  o.albedo = max(base * (1.0 + yarn_var * 0.16 * vary), vec3(0.0));
+
+  // --- 溝の暗さ (ao) ---
+  // depth=0 で必ず 1.0
+  o.ao = clamp(1.0 - ao_valley * depth * 0.28, 0.66, 1.0);
+
+  // --- 短い毛羽の柔らかいふち光 (spec) ---
+  float NdotV = clamp(dot(N, V), 0.001, 1.0);
+  float NdotL_raw = dot(N, L);
+  float sinV = sqrt(max(1.0 - NdotV * NdotV, 0.0));
+  float fuzz_rim = pow(sinV, mix(2.8, 1.9, rough)) * (0.34 + 0.66 * smoothstep(-0.35, 0.75, NdotL_raw));
+  // 毛羽は地色をふわっと明るくした色
+  float lum = dot(base, vec3(0.2126, 0.7152, 0.0722));
+  vec3 fuzz_col = base * 0.72 + vec3(0.22 + 0.25 * lum);
+  float fuzz_tex = 0.85 + 0.30 * fuzz_vis;
+
+  o.spec = max(fuzz_col * fuzz_rim * fuzz_tex * 0.24 * gloss, vec3(0.0));
+  o.alpha = 1.0;
+  return o;
+}
+
+// ============================================================================
+// 9. ボア (mat_boa)
+// 仕様:
+//   - コートの袖口・裾、ブーツの折り返し。丸まった短い毛の房 (4〜10mm)。
+//   - 形は増やさず、高さと明暗・ふちの柔らかい光だけで厚みを出す。
+// 参考にした考え方:
+//   - Worley (1996) 2x2 セルラーボロノイによる丸い毛房の充填 (最大 4〜12 回反復)
+//   - 房内部の渦巻きカール繊維変調 + 柔らかなボアリム散乱
+//   - Hoskins (Hash without Sine) / Triplanar Mapping
+// ============================================================================
+
+#ifndef BOA_USE_UV
+#define BOA_USE_UV 1
+#endif
+
+const float boa_PI = 3.14159265;
+
+float boa_hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+vec2 boa_hash22(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.xx + p3.yz) * p3.zy);
+}
+
+float boa_vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = boa_hash12(i);
+  float b = boa_hash12(i + vec2(1.0, 0.0));
+  float c = boa_hash12(i + vec2(0.0, 1.0));
+  float d = boa_hash12(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+vec3 boa_safe_normalize(vec3 v, vec3 fallback) {
+  float len2 = dot(v, v);
+  if (len2 < 1e-10) {
+    return fallback;
+  }
+  return v * inversesqrt(len2);
+}
+
+float boa_aa_weight(float px, float period) {
+  float ratio = max(px, 0.0) / max(period, 1e-6);
+  return 1.0 - smoothstep(0.16, 0.46, ratio);
+}
+
+// 2x2 セルラーボロノイで丸まったボアの房を評価 (ループ 4 回/面)
+// 戻り値: x = 高さオフセット (平均 0), y = 房の隙間・影 (0..1),
+//         z = 房ごとの色・明暗むら (平均 0), w = 房の頂部膨らみ (0..1)
+vec4 boa_eval_tufts_2d(vec2 uv, float size_m, float px) {
+  float tuft_w = max(size_m, 0.0015);          // 房の標準径 (初期値 7.0 mm, 4〜10mm に分布)
+  float curl_w = max(tuft_w * 0.22, 0.0004);   // 房内の丸まった毛筋
+
+  float aa_tuft = boa_aa_weight(px, tuft_w);
+  float aa_curl = boa_aa_weight(px, curl_w);
+
+  // 座標を少しだけゆがめて格子感を消す
+  vec2 p = uv / tuft_w;
+  vec2 warp = vec2(
+    boa_vnoise(p * 0.48 + vec2(3.7, 9.1)) - 0.5,
+    boa_vnoise(p * 0.48 + vec2(14.3, 1.9)) - 0.5
+  ) * 0.42 * aa_tuft;
+  vec2 pw = p + warp;
+
+  // 2x2 近傍探索 (オフセット -0.5..+0.5 周囲、ジッター 0.36 で境界途切れなし)
+  vec2 base_cell = floor(pw - 0.5);
+  float f1 = 10.0;
+  float f2 = 10.0;
+  vec2 best_diff = vec2(0.0);
+  float best_id = 0.0;
+  float best_rad = 1.0;
+
+  for (int j = 0; j <= 1; j++) {
+    for (int i = 0; i <= 1; i++) {
+      vec2 cell = base_cell + vec2(float(i), float(j));
+      vec2 rnd = boa_hash22(cell);
+      vec2 center = cell + vec2(0.5) + (rnd - 0.5) * 0.72;
+      vec2 diff = pw - center;
+      // 房ごとの大きさばらつき (4〜10mm 相当)
+      float rad_w = 0.78 + 0.46 * boa_hash12(cell + vec2(31.7, 17.3));
+      float d = length(diff) / rad_w;
+      if (d < f1) {
+        f2 = f1;
+        f1 = d;
+        best_diff = diff;
+        best_id = boa_hash12(cell + vec2(7.3, 41.1));
+        best_rad = rad_w;
+      } else if (d < f2) {
+        f2 = d;
+      }
+    }
+  }
+
+  // 丸まった毛房のドーム形状 (縁がふっくら丸まり、房同士の境界に深い谷ができる)
+  float edge_dist = clamp(f2 - f1, 0.0, 1.0);
+  float dome = pow(clamp(1.0 - f1 * 1.15, 0.0, 1.0), 0.68) * smoothstep(0.0, 0.28, edge_dist);
+
+  // 房の中でくるんと巻いた短い毛の渦 (カール感)
+  float local_r = length(best_diff) / max(best_rad, 0.5);
+  float local_a = atan(best_diff.y, best_diff.x);
+  float swirl_dir = (best_id > 0.5) ? 1.0 : -1.0;
+  float curl = sin(local_r * 13.0 + local_a * 2.0 * swirl_dir + best_id * 6.28318) * 0.5;
+  float fine_fluff = (boa_vnoise(uv / curl_w) - 0.5) * 0.75;
+
+  // 高さ (平均値 ~0.46 を引いてゼロ平均化)
+  float h_norm = ((dome - 0.46) * 0.86 + (curl * 0.14 + fine_fluff * 0.18) * aa_curl) * aa_tuft;
+
+  // 房と房の隙間の深い陰影 (形を増やさずに厚みを出す要)
+  float valley = clamp(1.0 - dome * 1.08, 0.0, 1.0) * aa_tuft;
+  float tuft_var = ((best_id - 0.5) * 0.7 + fine_fluff * 0.35 * aa_curl) * aa_tuft;
+  float crown = mix(0.55, clamp(dome, 0.0, 1.0), aa_tuft);
+
+  return vec4(h_norm, valley, tuft_var, crown);
+}
+
+MatOut mat_boa(MatIn m) {
+  MatOut o;
+  vec3 base = max(m.base, vec3(0.0));
+  float size_m = max(m.size, 1.0) * 0.001;
+  float depth = clamp(m.depth, 0.0, 2.0);
+  float gloss = max(m.gloss, 0.0);
+  float rough = clamp(m.rough, 0.05, 1.0);
+  float vary  = max(m.vary, 0.0);
+  float px    = max(m.px, 0.0);
+
+  vec3 N = boa_safe_normalize(m.N, vec3(0.0, 1.0, 0.0));
+  vec3 V = boa_safe_normalize(m.V, vec3(0.0, 0.0, 1.0));
+  vec3 L = boa_safe_normalize(m.L, vec3(0.0, 1.0, 0.0));
+
+  vec4 pat;
+#if BOA_USE_UV
+  pat = boa_eval_tufts_2d(m.uv, size_m, px);
+#else
+  vec3 Nr = boa_safe_normalize(m.Nr, vec3(0.0, 0.0, 1.0));
+  vec3 w = pow(abs(Nr), vec3(4.0));
+  w /= max(w.x + w.y + w.z, 1e-6);
+  vec4 px_p = boa_eval_tufts_2d(m.P.zy, size_m, px);
+  vec4 py_p = boa_eval_tufts_2d(m.P.xz, size_m, px);
+  vec4 pz_p = boa_eval_tufts_2d(m.P.xy, size_m, px);
+  pat = px_p * w.x + py_p * w.y + pz_p * w.z;
+#endif
+
+  float h_norm   = pat.x;
+  float valley   = pat.y;
+  float tuft_var = pat.z;
+  float crown    = pat.w;
+
+  // --- 高さ [m] ---
+  // ふっくらした毛房の立体感 (~2.2 mm @ depth=1)。遠景では平らに収束
+  o.h = h_norm * depth * 0.0022;
+
+  // --- 地の色 (albedo) ---
+  // 房の頂部をわずかに明るく、全体をゼロ平均の自然な色むらに
+  float crown_lift = (crown - 0.52) * 0.14 * clamp(depth, 0.0, 1.5);
+  o.albedo = max(base * (1.0 + tuft_var * 0.14 * vary + crown_lift), vec3(0.0));
+
+  // --- 溝の暗さ (ao) ---
+  // 房の隙間にしっかり奥行きを出しつつ、白ボアでも黒汚れにならない下限を維持
+  float lum = dot(base, vec3(0.2126, 0.7152, 0.0722));
+  float ao_str = mix(0.36, 0.24, smoothstep(0.6, 0.95, lum));
+  o.ao = clamp(1.0 - valley * depth * ao_str, 0.58, 1.0);
+
+  // --- ふちの柔らかい光 (spec) ---
+  float NdotV = clamp(dot(N, V), 0.001, 1.0);
+  float NdotL_raw = dot(N, L);
+  float sinV = sqrt(max(1.0 - NdotV * NdotV, 0.0));
+  // 厚みのあるボア毛先が逆光・斜光でふわっと光る広いリム
+  float rim_pow = mix(2.4, 1.65, rough);
+  float soft_rim = pow(sinV, rim_pow) * (0.36 + 0.64 * smoothstep(-0.42, 0.72, NdotL_raw));
+  float crown_catch = 0.72 + 0.45 * crown;
+  vec3 rim_col = base * 0.75 + vec3(0.26 + 0.24 * lum);
+
+  o.spec = max(rim_col * soft_rim * crown_catch * 0.34 * gloss, vec3(0.0));
+  o.alpha = 1.0;
+  return o;
+}
+
+// ============================================================================
+// 10a. 革 (mat_leather)
+// 仕様:
+//   - しぼのある半つやの革のブーツ。しぼの大きさは 1〜3mm で、大きさをそろえすぎない。
+// 参考にした考え方:
+//   - ドメインワープ + 重み付き 2x2 Worley ボロノイ (不均一なしぼ粒と皺の谷)
+//   - Cook-Torrance GGX + Schlick フレネル (しぼの頂部は艶やか、皺の谷はややマット)
+//   - Hoskins (Hash without Sine) / Triplanar Mapping
+// ============================================================================
+
+#ifndef LEATHER_USE_UV
+#define LEATHER_USE_UV 1
+#endif
+
+const float leather_PI = 3.14159265;
+
+float leather_hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+vec2 leather_hash22(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.xx + p3.yz) * p3.zy);
+}
+
+float leather_vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = leather_hash12(i);
+  float b = leather_hash12(i + vec2(1.0, 0.0));
+  float c = leather_hash12(i + vec2(0.0, 1.0));
+  float d = leather_hash12(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+vec3 leather_safe_normalize(vec3 v, vec3 fallback) {
+  float len2 = dot(v, v);
+  if (len2 < 1e-10) {
+    return fallback;
+  }
+  return v * inversesqrt(len2);
+}
+
+float leather_aa_weight(float px, float period) {
+  float ratio = max(px, 0.0) / max(period, 1e-6);
+  return 1.0 - smoothstep(0.16, 0.46, ratio);
+}
+
+// 不均一なしぼ革パターン評価 (2x2 セルラー探索 = 4 回反復/面)
+// 戻り値: x = 高さオフセット (平均 0), y = 皺・谷の深さ (0..1),
+//         z = 革の自然な色むら (平均 0), w = しぼ頂部の艶度 (0..1)
+vec4 leather_eval_grain_2d(vec2 uv, float size_m, float px) {
+  float pebble_w = max(size_m, 0.0004);          // しぼ平均径 (初期値 2.0 mm, 1〜3mm 分布)
+  float micro_w  = max(pebble_w * 0.30, 0.0002); // 微細なシボ表皮のゆらぎ
+  float mottle_w = max(pebble_w * 14.0, 0.015);  // 革の染めむら (~28 mm)
+
+  float aa_pebble = leather_aa_weight(px, pebble_w);
+  float aa_micro  = leather_aa_weight(px, micro_w);
+  float aa_mottle = leather_aa_weight(px, mottle_w);
+
+  // 広域ドメインワープ + 局所スケール変調で、しぼの大きさが揃いすぎるのを防ぐ
+  vec2 p = uv / pebble_w;
+  float scale_mod = 0.72 + 0.56 * leather_vnoise(p * 0.22 + vec2(5.2, 11.4));
+  vec2 warp = vec2(
+    leather_vnoise(p * 0.38 + vec2(2.3, 8.7)) - 0.5,
+    leather_vnoise(p * 0.38 + vec2(15.1, 4.2)) - 0.5
+  ) * 0.58 * aa_pebble;
+  vec2 pw = p * mix(1.0, scale_mod, 0.55 * aa_pebble) + warp;
+
+  vec2 base_cell = floor(pw - 0.5);
+  float f1 = 10.0;
+  float f2 = 10.0;
+  float best_id = 0.0;
+
+  for (int j = 0; j <= 1; j++) {
+    for (int i = 0; i <= 1; i++) {
+      vec2 cell = base_cell + vec2(float(i), float(j));
+      vec2 rnd = leather_hash22(cell);
+      vec2 center = cell + vec2(0.5) + (rnd - 0.5) * 0.76;
+      // セルごとの重みばらつきで 1mm〜3mm の不揃いなしぼ粒を形成
+      float w_size = 0.65 + 0.75 * leather_hash12(cell + vec2(23.1, 9.7));
+      float d = length(pw - center) / w_size;
+      if (d < f1) {
+        f2 = f1;
+        f1 = d;
+        best_id = leather_hash12(cell + vec2(13.4, 37.9));
+      } else if (d < f2) {
+        f2 = d;
+      }
+    }
+  }
+
+  // しぼの境界の皺 (f2 - f1 が小さい箇所が細い谷)
+  float crease = 1.0 - smoothstep(0.02, 0.24, f2 - f1);
+  // しぼ粒の丸い頭 (なだらかに膨らんだ丘)
+  float pebble_dome = smoothstep(0.0, 0.26, f2 - f1) * (0.78 + 0.22 * clamp(1.0 - f1 * 0.9, 0.0, 1.0));
+  // 微細な革のシボ肌
+  float micro_n = (leather_vnoise(uv / micro_w) - 0.5) * aa_micro;
+  float mottle = (leather_vnoise(uv / mottle_w) - 0.5) * aa_mottle;
+
+  float h_norm = ((pebble_dome - 0.68) * 0.85 + micro_n * 0.14) * aa_pebble;
+  float valley = clamp(crease * 0.88 + clamp(-micro_n, 0.0, 1.0) * 0.15, 0.0, 1.0) * aa_pebble;
+  float tone_var = mottle * 0.72 + (best_id - 0.5) * 0.28 * aa_pebble;
+  float dome_gloss = mix(0.65, clamp(pebble_dome, 0.0, 1.0), aa_pebble);
+
+  return vec4(h_norm, valley, tone_var, dome_gloss);
+}
+
+float leather_d_ggx(float NdotH, float alpha) {
+  float a2 = alpha * alpha;
+  float d = (NdotH * NdotH) * (a2 - 1.0) + 1.0;
+  return a2 / max(leather_PI * d * d, 1e-6);
+}
+
+float leather_v_smith(float NdotV, float NdotL, float alpha) {
+  float k = alpha * 0.5;
+  float gv = NdotV / max(NdotV * (1.0 - k) + k, 1e-5);
+  float gl = NdotL / max(NdotL * (1.0 - k) + k, 1e-5);
+  return gv * gl / max(4.0 * NdotV * NdotL, 1e-5);
+}
+
+MatOut mat_leather(MatIn m) {
+  MatOut o;
+  vec3 base = max(m.base, vec3(0.0));
+  float size_m = max(m.size, 0.2) * 0.001;
+  float depth = clamp(m.depth, 0.0, 2.0);
+  float gloss = max(m.gloss, 0.0);
+  float rough = clamp(m.rough, 0.05, 1.0);
+  float vary  = max(m.vary, 0.0);
+  float px    = max(m.px, 0.0);
+
+  vec3 N = leather_safe_normalize(m.N, vec3(0.0, 1.0, 0.0));
+  vec3 V = leather_safe_normalize(m.V, vec3(0.0, 0.0, 1.0));
+  vec3 L = leather_safe_normalize(m.L, vec3(0.0, 1.0, 0.0));
+
+  vec4 pat;
+#if LEATHER_USE_UV
+  pat = leather_eval_grain_2d(m.uv, size_m, px);
+#else
+  vec3 Nr = leather_safe_normalize(m.Nr, vec3(0.0, 0.0, 1.0));
+  vec3 w = pow(abs(Nr), vec3(4.0));
+  w /= max(w.x + w.y + w.z, 1e-6);
+  vec4 px_p = leather_eval_grain_2d(m.P.zy, size_m, px);
+  vec4 py_p = leather_eval_grain_2d(m.P.xz, size_m, px);
+  vec4 pz_p = leather_eval_grain_2d(m.P.xy, size_m, px);
+  pat = px_p * w.x + py_p * w.y + pz_p * w.z;
+#endif
+
+  float h_norm     = pat.x;
+  float valley     = pat.y;
+  float tone_var   = pat.z;
+  float dome_gloss = pat.w;
+
+  // --- 高さ [m] ---
+  // しぼの確かな凹凸 (~0.28 mm @ depth=1)
+  o.h = h_norm * depth * 0.00028;
+
+  // --- 地の色 (albedo) ---
+  o.albedo = max(base * (1.0 + tone_var * 0.14 * vary), vec3(0.0));
+
+  // --- 溝の暗さ (ao) ---
+  // depth=0 で必ず 1.0
+  o.ao = clamp(1.0 - valley * depth * 0.20, 0.78, 1.0);
+
+  // --- 半つや革のスペキュラ (spec) ---
+  // しぼの頭は艶があり、皺の谷は粗くなる革特有のコントラスト
+  float aa_pebble = leather_aa_weight(px, max(size_m, 0.0004));
+  float rough_mod = mix(0.12, -0.05, dome_gloss) * clamp(depth, 0.0, 1.5);
+  float aa_comp = (1.0 - aa_pebble) * depth * 0.05;
+  float eff_rough = clamp(sqrt(rough * rough + aa_comp * aa_comp) + rough_mod, 0.10, 0.96);
+  float alpha = eff_rough * eff_rough;
+
+  vec3 H = leather_safe_normalize(L + V, N);
+  float NdotL = clamp(dot(N, L), 0.0, 1.0);
+  float NdotV = clamp(dot(N, V), 0.001, 1.0);
+  float NdotH = clamp(dot(N, H), 0.0, 1.0);
+  float VdotH = clamp(dot(V, H), 0.0, 1.0);
+
+  // 半つや革の誘電体フレネル (F0 = 0.045)
+  float F_dir = 0.045 + 0.955 * pow(1.0 - VdotH, 5.0);
+  float F_env = 0.045 + 0.955 * pow(1.0 - NdotV, 5.0);
+
+  float D = leather_d_ggx(NdotH, alpha);
+  float Vis = leather_v_smith(NdotV, max(NdotL, 0.001), alpha);
+  vec3 spec_col = mix(vec3(1.0), base + vec3(0.45), 0.16);
+  vec3 spec_direct = spec_col * (D * Vis * F_dir * NdotL) * 0.92;
+
+  // 穏やかな環境光反射 (半つやブーツの立体感)
+  vec3 R = reflect(-V, N);
+  float sky_b = smoothstep(-0.2 - eff_rough * 0.45, 0.25 + eff_rough * 0.45, R.y);
+  vec3 env = mix(vec3(0.11, 0.11, 0.12), vec3(0.68, 0.72, 0.78), sky_b);
+  vec3 spec_env = env * F_env * (1.0 - eff_rough * 0.52) * o.ao * 0.45;
+
+  o.spec = max((spec_direct + spec_env) * gloss, vec3(0.0));
+  o.alpha = 1.0;
+  return o;
+}
+
+// ============================================================================
+// 10b. ゴム (mat_rubber)
+// 仕様:
+//   - つやのない靴底。細かい粒と、うっすらした色むらだけにする。
+// 参考にした考え方:
+//   - 2 オクターブ値ノイズによる微細加硫ゴム粒 + 広域の控えめな色むら
+//   - 低艶誘電体マット反射 (広い GGX 分布)
+//   - Hoskins (Hash without Sine) / Triplanar Mapping
+// ============================================================================
+
+#ifndef RUBBER_USE_UV
+#define RUBBER_USE_UV 1
+#endif
+
+const float rubber_PI = 3.14159265;
+
+float rubber_hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float rubber_vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = rubber_hash12(i);
+  float b = rubber_hash12(i + vec2(1.0, 0.0));
+  float c = rubber_hash12(i + vec2(0.0, 1.0));
+  float d = rubber_hash12(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+vec3 rubber_safe_normalize(vec3 v, vec3 fallback) {
+  float len2 = dot(v, v);
+  if (len2 < 1e-10) {
+    return fallback;
+  }
+  return v * inversesqrt(len2);
+}
+
+float rubber_aa_weight(float px, float period) {
+  float ratio = max(px, 0.0) / max(period, 1e-6);
+  return 1.0 - smoothstep(0.16, 0.46, ratio);
+}
+
+vec3 rubber_eval_2d(vec2 uv, float size_m, float px) {
+  float gran_w   = max(size_m, 0.00015);        // 細かいゴム粒 (初期値 0.45 mm)
+  float fine_w   = max(gran_w * 0.48, 0.00010); // さらに細かい微粒
+  float mottle_w = max(gran_w * 42.0, 0.016);   // うっすらした色むら (~19 mm)
+
+  float aa_gran   = rubber_aa_weight(px, gran_w);
+  float aa_fine   = rubber_aa_weight(px, fine_w);
+  float aa_mottle = rubber_aa_weight(px, mottle_w);
+
+  float g1 = (rubber_vnoise(uv / gran_w) - 0.5) * aa_gran;
+  float g2 = (rubber_vnoise(uv / fine_w + vec2(19.3, 7.1)) - 0.5) * aa_fine;
+  float mottle = (rubber_vnoise(uv / mottle_w + vec2(3.7, 13.9)) - 0.5) * aa_mottle;
+
+  float h_norm = g1 * 0.65 + g2 * 0.35;
+  float micro_dip = clamp(-h_norm, 0.0, 1.0);
+  return vec3(h_norm, micro_dip, mottle);
+}
+
+MatOut mat_rubber(MatIn m) {
+  MatOut o;
+  vec3 base = max(m.base, vec3(0.0));
+  float size_m = max(m.size, 0.05) * 0.001;
+  float depth = clamp(m.depth, 0.0, 2.0);
+  float gloss = max(m.gloss, 0.0);
+  float rough = clamp(m.rough, 0.05, 1.0);
+  float vary  = max(m.vary, 0.0);
+  float px    = max(m.px, 0.0);
+
+  vec3 N = rubber_safe_normalize(m.N, vec3(0.0, 1.0, 0.0));
+  vec3 V = rubber_safe_normalize(m.V, vec3(0.0, 0.0, 1.0));
+  vec3 L = rubber_safe_normalize(m.L, vec3(0.0, 1.0, 0.0));
+
+  vec3 pat;
+#if RUBBER_USE_UV
+  pat = rubber_eval_2d(m.uv, size_m, px);
+#else
+  vec3 Nr = rubber_safe_normalize(m.Nr, vec3(0.0, 0.0, 1.0));
+  vec3 w = pow(abs(Nr), vec3(4.0));
+  w /= max(w.x + w.y + w.z, 1e-6);
+  vec3 px_p = rubber_eval_2d(m.P.zy, size_m, px);
+  vec3 py_p = rubber_eval_2d(m.P.xz, size_m, px);
+  vec3 pz_p = rubber_eval_2d(m.P.xy, size_m, px);
+  pat = px_p * w.x + py_p * w.y + pz_p * w.z;
+#endif
+
+  float h_norm    = pat.x;
+  float micro_dip = pat.y;
+  float mottle    = pat.z;
+
+  // --- 高さ [m] ---
+  // 細かい靴底ゴム粒 (~0.075 mm @ depth=1)
+  o.h = h_norm * depth * 0.000075;
+
+  // --- 地の色 (albedo) ---
+  // うっすらした色むらのみ (ゼロ平均)
+  o.albedo = max(base * (1.0 + (mottle * 0.11 + h_norm * 0.04) * vary), vec3(0.0));
+
+  // --- 溝の暗さ (ao) ---
+  // depth=0 で必ず 1.0
+  o.ao = clamp(1.0 - micro_dip * depth * 0.08, 0.90, 1.0);
+
+  // --- つやの無いマットゴム (spec) ---
+  vec3 H = rubber_safe_normalize(L + V, N);
+  float NdotL = clamp(dot(N, L), 0.0, 1.0);
+  float NdotV = clamp(dot(N, V), 0.001, 1.0);
+  float NdotH = clamp(dot(N, H), 0.0, 1.0);
+  float VdotH = clamp(dot(V, H), 0.0, 1.0);
+
+  float eff_r = clamp(max(rough, 0.68), 0.68, 1.0);
+  float a2 = eff_r * eff_r * eff_r * eff_r;
+  float d = (NdotH * NdotH) * (a2 - 1.0) + 1.0;
+  float D = a2 / max(rubber_PI * d * d, 1e-6);
+  float F = 0.035 + 0.35 * pow(1.0 - VdotH, 5.0);
+  float broad_spec = D * F * NdotL * 0.18;
+
+  // 極浅いマットな斜め反射のみ
+  float grazing_matte = pow(1.0 - NdotV, 4.0) * 0.035;
+  vec3 matte_col = mix(vec3(0.85), base + vec3(0.15), 0.35);
+
+  o.spec = max(matte_col * (broad_spec + grazing_matte) * gloss, vec3(0.0));
+  o.alpha = 1.0;
+  return o;
+}
+
+</script>
+
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('glcanvas');
+  const gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
+  const logBox = document.getElementById('logBox');
+  const compileBadge = document.getElementById('compileBadge');
+  const metricsBadge = document.getElementById('metricsBadge');
+
+  if (!gl) {
+    compileBadge.innerHTML = '<span class="status-err">WebGL 2 が利用できません</span>';
+    logBox.textContent = 'WebGL 2 context creation failed.';
+    return;
+  }
+
+  const MATERIAL_GLSL = document.getElementById('glsl-materials').textContent;
+
+  const VERT_SRC = `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec3 aRestP;
+layout(location = 1) in vec3 aRestN;
+layout(location = 2) in vec2 aUV;
+layout(location = 3) in vec3 aRestT;
+
+uniform mat4 uProj;
+uniform mat4 uView;
+uniform mat4 uModel;
+uniform mat3 uNormalMat;
+uniform float uIsPlane;
+
+out vec3 vRestP;
+out vec3 vRestN;
+out vec2 vUV;
+out vec3 vWorldP;
+out vec3 vWorldN;
+out vec3 vWorldT;
+out float vIsPlane;
+
+void main() {
+  vRestP = aRestP;
+  vRestN = aRestN;
+  vUV = aUV;
+  vIsPlane = uIsPlane;
+  vec4 wp = uModel * vec4(aRestP, 1.0);
+  vWorldP = wp.xyz;
+  vWorldN = normalize(uNormalMat * aRestN);
+  vWorldT = normalize(uNormalMat * aRestT);
+  gl_Position = uProj * uView * wp;
+}
+`;
+
+  function buildFragSource(fnName, useUV) {
+    const irisPrep = (fnName === 'mat_iris') ? `` : '';
+    const irisMaskOut = (fnName === 'mat_iris') ? `
+  // 確認用: 虹彩の外側 (r > 1.0) は白目(強膜)として見分けやすく表示
+  float outside = smoothstep(0.99, 1.03, length(m.uv));
+  o.albedo = mix(o.albedo, vec3(0.86, 0.87, 0.90), outside);
+  o.spec *= (1.0 - outside);
+` : '';
+    const lensColorMix = (fnName === 'mat_lens') ? `
+  // レンズは spec 反射の明るさも考慮しつつ、正面 alpha <= 0.12 を維持して透過合成
+  vec3 color = o.albedo * (direct + amb) + o.spec / max(o.alpha, 0.08);
+  color = color / (vec3(1.0) + max(color - vec3(0.90), vec3(0.0)) * 0.45);
+  vec3 srgb = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));
+  fragColor = vec4(srgb, o.alpha);
+` : `
+  vec3 color = o.albedo * (direct + amb) * o.ao + o.spec;
+  color = color / (vec3(1.0) + max(color - vec3(0.85), vec3(0.0)) * 0.42);
+  vec3 srgb = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));
+  fragColor = vec4(srgb, o.alpha);
+`;
+
+    return `#version 300 es
+precision highp float;
+
+#define KNIT_USE_UV ${useUV}
+#define BOA_USE_UV ${useUV}
+#define LEATHER_USE_UV ${useUV}
+#define RUBBER_USE_UV ${useUV}
+
+struct MatIn {
+  vec3 P;
+  vec3 Nr;
+  vec2 uv;
+  vec3 N;
+  vec3 T;
+  vec3 V;
+  vec3 L;
+  vec3 base;
+  float px;
+  float size;
+  float depth;
+  float gloss;
+  float rough;
+  float vary;
+};
+
+struct MatOut {
+  float h;
+  vec3 albedo;
+  vec3 spec;
+  float ao;
+  float alpha;
+};
+
+${MATERIAL_GLSL}
+
+in vec3 vRestP;
+in vec3 vRestN;
+in vec2 vUV;
+in vec3 vWorldP;
+in vec3 vWorldN;
+in vec3 vWorldT;
+in float vIsPlane;
+
+uniform vec3 uCamPos;
+uniform vec3 uLightDir;
+uniform vec3 uBase;
+uniform float uSize;
+uniform float uDepth;
+uniform float uGloss;
+uniform float uRough;
+uniform float uVary;
+
+out vec4 fragColor;
+
+void main() {
+  vec3 N = normalize(vWorldN);
+  vec3 T = normalize(vWorldT);
+  vec3 V = normalize(uCamPos - vWorldP);
+  vec3 L = normalize(uLightDir);
+
+  vec3 dRPdx = dFdx(vRestP);
+  vec3 dRPdy = dFdy(vRestP);
+  float px = max(length(dRPdx), length(dRPdy));
+
+  MatIn m;
+  m.P     = vRestP;
+  m.Nr    = normalize(vRestN);
+  m.uv    = vUV;
+  m.N     = N;
+  m.T     = T;
+  m.V     = V;
+  m.L     = L;
+  m.base  = uBase;
+  m.px    = px;
+  m.size  = uSize;
+  m.depth = uDepth;
+  m.gloss = uGloss;
+  m.rough = uRough;
+  m.vary  = uVary;
+${irisPrep}
+  MatOut o = ${fnName}(m);
+${irisMaskOut}
+  vec3 dWPdx = dFdx(vWorldP);
+  vec3 dWPdy = dFdy(vWorldP);
+  float dHdx = dFdx(o.h);
+  float dHdy = dFdy(o.h);
+  vec3 r1 = cross(dWPdy, N);
+  vec3 r2 = cross(N, dWPdx);
+  float det = dot(dWPdx, r1);
+  vec3 surfGrad = (abs(det) > 1e-12) ? ((dHdx * r1 + dHdy * r2) / det) : vec3(0.0);
+  surfGrad = clamp(surfGrad, vec3(-1.8), vec3(1.8));
+  vec3 Nb = normalize(N - surfGrad);
+
+  float NdotL = clamp(dot(Nb, L), 0.0, 1.0);
+  float hemi = 0.5 + 0.5 * Nb.y;
+  vec3 amb = mix(vec3(0.24, 0.23, 0.26), vec3(0.42, 0.45, 0.52), hemi);
+  vec3 direct = vec3(1.02, 1.00, 0.97) * NdotL * 0.88;
+${lensColorMix}
+}
+`;
+  }
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    const ok = gl.getShaderParameter(sh, gl.COMPILE_STATUS);
+    const log = (gl.getShaderInfoLog(sh) || '').trim();
+    return { sh, ok, log };
+  }
+
+  function createProgram(fnName, useUV) {
+    const vs = compileShader(gl.VERTEX_SHADER, VERT_SRC);
+    const fs = compileShader(gl.FRAGMENT_SHADER, buildFragSource(fnName, useUV));
+    const prog = gl.createProgram();
+    let linkOk = false, linkLog = '';
+    if (vs.ok && fs.ok) {
+      gl.attachShader(prog, vs.sh);
+      gl.attachShader(prog, fs.sh);
+      gl.linkProgram(prog);
+      linkOk = gl.getProgramParameter(prog, gl.LINK_STATUS);
+      linkLog = (gl.getProgramInfoLog(prog) || '').trim();
+    }
+    gl.deleteShader(vs.sh);
+    gl.deleteShader(fs.sh);
+    return {
+      prog: (vs.ok && fs.ok && linkOk) ? prog : null,
+      ok: vs.ok && fs.ok && linkOk,
+      logs: [vs.log, fs.log, linkLog].filter(Boolean)
+    };
+  }
+
+  const PRESETS = {"knit": {"key": "knit", "fn": "mat_knit", "short": "太いニット", "label": "8. 太いニット (mat_knit)", "size": 6.5, "depth": 1.1, "gloss": 0.65, "rough": 0.85, "vary": 0.55, "base": "#c84654"}, "boa": {"key": "boa", "fn": "mat_boa", "short": "ボア", "label": "9. ボア (mat_boa)", "size": 7.0, "depth": 1.15, "gloss": 0.85, "rough": 0.88, "vary": 0.5, "base": "#f2ece2"}, "leather": {"key": "leather", "fn": "mat_leather", "short": "しぼ革", "label": "10a. 革 (mat_leather)", "size": 2.0, "depth": 0.95, "gloss": 0.8, "rough": 0.34, "vary": 0.5, "base": "#3b241d"}, "rubber": {"key": "rubber", "fn": "mat_rubber", "short": "靴底ゴム", "label": "10b. ゴム (mat_rubber)", "size": 0.45, "depth": 0.7, "gloss": 0.18, "rough": 0.88, "vary": 0.45, "base": "#2a2b30"}};
+  const programCache = new Map();
+  const ALL_VARIANTS = [];
+  for (const m of Object.values(PRESETS)) {
+    ALL_VARIANTS.push({ key: `${m.fn}:1`, label: `${m.short} (UV)`, fn: m.fn, uv: 1 });
+    ALL_VARIANTS.push({ key: `${m.fn}:0`, label: `${m.short} (3方向)`, fn: m.fn, uv: 0 });
+  }
+
+  function runFullCompileCheck() {
+    let errCount = 0, warnCount = 0;
+    const lines = [];
+    for (const v of ALL_VARIANTS) {
+      if (programCache.has(v.key)) {
+        const old = programCache.get(v.key);
+        if (old.prog) gl.deleteProgram(old.prog);
+      }
+      const res = createProgram(v.fn, v.uv);
+      programCache.set(v.key, res);
+      if (!res.ok) {
+        errCount++;
+        lines.push(`[ERROR] ${v.label}: ${res.logs.join(' | ')}`);
+      } else if (res.logs.length > 0) {
+        warnCount++;
+        lines.push(`[WARN] ${v.label}: ${res.logs.join(' | ')}`);
+      } else {
+        lines.push(`[OK] ${v.label}`);
+      }
+    }
+    const cls = errCount > 0 ? 'status-err' : (warnCount > 0 ? 'status-warn' : 'status-ok');
+    compileBadge.innerHTML =
+      `WebGL 2 検証: <span class="${cls}">エラー ${errCount} / 警告 ${warnCount}</span> (全 ${ALL_VARIANTS.length} バリアント)`;
+    logBox.textContent = lines.join('\n');
+    window.__SHADER_VERIFY__ = { errCount, warnCount, total: ALL_VARIANTS.length, lines };
+  }
+
+  function createMeshVAO(data) {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data.verts), gl.STATIC_DRAW);
+    const stride = 11 * 4;
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, stride, 24);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, stride, 32);
+    const ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(data.indices), gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    return { vao, count: data.indices.length };
+  }
+
+  function makeSphere(radius, segU, segV) {
+    const verts = [], indices = [];
+    for (let j = 0; j <= segV; j++) {
+      const phi = (j / segV - 0.5) * Math.PI;
+      const cp = Math.cos(phi), sp = Math.sin(phi);
+      for (let i = 0; i <= segU; i++) {
+        const theta = (i / segU - 0.5) * 2.0 * Math.PI;
+        const st = Math.sin(theta), ct = Math.cos(theta);
+        const nx = cp * st, ny = sp, nz = cp * ct;
+        verts.push(nx * radius, ny * radius, nz * radius, nx, ny, nz, theta * radius, phi * radius, ct, 0.0, -st);
+      }
+    }
+    for (let j = 0; j < segV; j++) {
+      for (let i = 0; i < segU; i++) {
+        const a = j * (segU + 1) + i, b = a + 1, c = a + (segU + 1), d = c + 1;
+        indices.push(a, b, d, a, d, c);
+      }
+    }
+    return createMeshVAO({ verts, indices });
+  }
+
+  function makePlane(size, seg) {
+    const verts = [], indices = [];
+    const half = size * 0.5;
+    for (let j = 0; j <= seg; j++) {
+      const y = (j / seg - 0.5) * size;
+      for (let i = 0; i <= seg; i++) {
+        const x = (i / seg - 0.5) * size;
+        verts.push(x, y, 0.0, 0.0, 0.0, 1.0, x + half, y + half, 1.0, 0.0, 0.0);
+      }
+    }
+    for (let j = 0; j < seg; j++) {
+      for (let i = 0; i < seg; i++) {
+        const a = j * (seg + 1) + i, b = a + 1, c = a + (seg + 1), d = c + 1;
+        indices.push(a, b, d, a, d, c);
+      }
+    }
+    return createMeshVAO({ verts, indices });
+  }
+
+  const sphereMesh = makeSphere(0.11, 72, 48);
+  const planeMesh  = makePlane(0.22, 8);
+
+  function mat4Perspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5), nf = 1.0 / (near - far);
+    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+  }
+  function mat4LookAt(eye, target, up) {
+    let zx = eye[0]-target[0], zy = eye[1]-target[1], zz = eye[2]-target[2];
+    let zl = Math.hypot(zx, zy, zz) || 1; zx/=zl; zy/=zl; zz/=zl;
+    let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+    let xl = Math.hypot(xx, xy, xz) || 1; xx/=xl; xy/=xl; xz/=xl;
+    const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+    return new Float32Array([
+      xx,yx,zx,0, xy,yy,zy,0, xz,yz,zz,0,
+      -(xx*eye[0]+xy*eye[1]+xz*eye[2]), -(yx*eye[0]+yy*eye[1]+yz*eye[2]), -(zx*eye[0]+zy*eye[1]+zz*eye[2]), 1
+    ]);
+  }
+  function mat4Model(tx, ty, tz, yawDeg, pitchDeg) {
+    const cy = Math.cos(yawDeg * Math.PI / 180), sy = Math.sin(yawDeg * Math.PI / 180);
+    const cx = Math.cos(pitchDeg * Math.PI / 180), sx = Math.sin(pitchDeg * Math.PI / 180);
+    const m00 = cy, m01 = sy*sx, m02 = sy*cx, m10 = 0, m11 = cx, m12 = -sx, m20 = -sy, m21 = cy*sx, m22 = cy*cx;
+    return {
+      m4: new Float32Array([m00,m10,m20,0, m01,m11,m21,0, m02,m12,m22,0, tx,ty,tz,1]),
+      m3: new Float32Array([m00,m10,m20, m01,m11,m21, m02,m12,m22])
+    };
+  }
+  function hexToLinear(hex) {
+    return [
+      Math.pow(parseInt(hex.slice(1,3), 16)/255, 2.2),
+      Math.pow(parseInt(hex.slice(3,5), 16)/255, 2.2),
+      Math.pow(parseInt(hex.slice(5,7), 16)/255, 2.2)
+    ];
+  }
+
+  const state = {
+    presetKey: 'knit',
+    useUV: 1, shape: 'both',
+    size: 6.5, depth: 1.1, gloss: 0.65,
+    rough: 0.85, vary: 0.55, baseHex: '#c84654',
+    dist: 0.62, yaw: 16, pitch: -8, lightAz: 32, lightEl: 42, autoRot: false
+  };
+
+  const el = id => document.getElementById(id);
+  const sliders = [
+    ['sSize','vSize','size', v => v.toFixed(2)],
+    ['sDepth','vDepth','depth', v => v.toFixed(2)],
+    ['sGloss','vGloss','gloss', v => v.toFixed(2)],
+    ['sRough','vRough','rough', v => v.toFixed(2)],
+    ['sVary','vVary','vary', v => v.toFixed(2)],
+    ['sDist','vDist','dist', v => v.toFixed(2)],
+    ['sYaw','vYaw','yaw', v => `${Math.round(v)}°`],
+    ['sPitch','vPitch','pitch', v => `${Math.round(v)}°`],
+    ['sLightAz','vLightAz','lightAz', v => `${Math.round(v)}°`],
+    ['sLightEl','vLightEl','lightEl', v => `${Math.round(v)}°`]
+  ];
+
+  function syncUI() {
+    for (const [sid, vid, key, fmt] of sliders) {
+      el(sid).value = state[key];
+      el(vid).textContent = fmt(state[key]);
+    }
+    el('cBase').value = state.baseHex;
+    el('btnUV1').classList.toggle('active', state.useUV === 1);
+    el('btnUV0').classList.toggle('active', state.useUV === 0);
+    document.querySelectorAll('button[data-mat]').forEach(b => b.classList.toggle('active', b.dataset.mat === state.presetKey));
+    document.querySelectorAll('button[data-shape]').forEach(b => b.classList.toggle('active', b.dataset.shape === state.shape));
+  }
+
+  function applyPreset(key) {
+    const p = PRESETS[key];
+    state.presetKey = key;
+    state.size = p.size; state.depth = p.depth; state.gloss = p.gloss;
+    state.rough = p.rough; state.vary = p.vary; state.baseHex = p.base;
+    syncUI();
+  }
+
+  for (const [sid, vid, key, fmt] of sliders) {
+    el(sid).addEventListener('input', e => { state[key] = parseFloat(e.target.value); el(vid).textContent = fmt(state[key]); });
+  }
+  el('cBase').addEventListener('input', e => { state.baseHex = e.target.value; });
+  document.querySelectorAll('.swatch').forEach(b => b.addEventListener('click', () => { state.baseHex = b.dataset.color; el('cBase').value = state.baseHex; }));
+  document.querySelectorAll('button[data-mat]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.mat)));
+  document.querySelectorAll('button[data-shape]').forEach(b => b.addEventListener('click', () => { state.shape = b.dataset.shape; syncUI(); }));
+  el('btnUV1').addEventListener('click', () => { state.useUV = 1; syncUI(); });
+  el('btnUV0').addEventListener('click', () => { state.useUV = 0; syncUI(); });
+  el('chkAutoRot').addEventListener('change', e => { state.autoRot = e.target.checked; });
+  el('btnSanity').addEventListener('click', runFullCompileCheck);
+  el('pDefault').addEventListener('click', () => { applyPreset(state.presetKey); state.dist = 0.62; syncUI(); });
+  el('pZero').addEventListener('click', () => { state.gloss = 0.0; state.depth = 0.0; syncUI(); });
+  el('pClose').addEventListener('click', () => { state.dist = 0.24; syncUI(); });
+  el('pFar').addEventListener('click', () => { state.dist = 4.60; syncUI(); });
+
+  let dragging = false, lastX = 0, lastY = 0;
+  canvas.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    state.yaw = ((state.yaw + dx * 0.45 + 540) % 360) - 180;
+    state.pitch = Math.max(-80, Math.min(80, state.pitch + dy * 0.45));
+    syncUI();
+  });
+  canvas.addEventListener('pointerup', () => { dragging = false; });
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    state.dist = Math.max(0.16, Math.min(5.2, state.dist * (1 + e.deltaY * 0.0012)));
+    syncUI();
+  }, { passive: false });
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+    const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  }
+
+  runFullCompileCheck();
+  applyPreset('knit');
+
+  let prevTime = performance.now();
+  function renderFrame(dt) {
+    resize();
+    if (state.autoRot) {
+      state.yaw = ((state.yaw + dt * 26.0 + 540) % 360) - 180;
+      el('sYaw').value = state.yaw;
+      el('vYaw').textContent = `${Math.round(state.yaw)}°`;
+    }
+
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clearColor(0.09, 0.10, 0.13, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const p = PRESETS[state.presetKey];
+    const entry = programCache.get(`${p.fn}:${state.useUV}`);
+    if (!entry || !entry.prog) return;
+    gl.disable(gl.BLEND);
+    const prog = entry.prog;
+    gl.useProgram(prog);
+
+    const fovRad = 38.0 * Math.PI / 180.0;
+    const aspect = canvas.width / Math.max(canvas.height, 1);
+    const proj = mat4Perspective(fovRad, aspect, 0.02, 40.0);
+    const camPos = [0, 0.02, state.dist];
+    const view = mat4LookAt(camPos, [0, 0, 0], [0, 1, 0]);
+    const az = state.lightAz * Math.PI / 180.0, elv = state.lightEl * Math.PI / 180.0;
+    const lightDir = [Math.cos(elv) * Math.sin(az), Math.sin(elv), Math.cos(elv) * Math.cos(az)];
+
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'uProj'), false, proj);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'uView'), false, view);
+    gl.uniform3fv(gl.getUniformLocation(prog, 'uCamPos'), camPos);
+    gl.uniform3fv(gl.getUniformLocation(prog, 'uLightDir'), lightDir);
+    gl.uniform3fv(gl.getUniformLocation(prog, 'uBase'), hexToLinear(state.baseHex));
+    gl.uniform1f(gl.getUniformLocation(prog, 'uSize'), state.size);
+    gl.uniform1f(gl.getUniformLocation(prog, 'uDepth'), state.depth);
+    gl.uniform1f(gl.getUniformLocation(prog, 'uGloss'), state.gloss);
+    gl.uniform1f(gl.getUniformLocation(prog, 'uRough'), state.rough);
+    gl.uniform1f(gl.getUniformLocation(prog, 'uVary'), state.vary);
+
+    const uModelLoc = gl.getUniformLocation(prog, 'uModel');
+    const uNormLoc  = gl.getUniformLocation(prog, 'uNormalMat');
+    const uPlaneLoc = gl.getUniformLocation(prog, 'uIsPlane');
+
+    const drawObj = (mesh, ox, isPlane) => {
+      const tf = mat4Model(ox, 0, 0, state.yaw, state.pitch);
+      gl.uniformMatrix4fv(uModelLoc, false, tf.m4);
+      gl.uniformMatrix3fv(uNormLoc, false, tf.m3);
+      gl.uniform1f(uPlaneLoc, isPlane ? 1.0 : 0.0);
+      gl.bindVertexArray(mesh.vao);
+      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+    };
+
+    if (state.shape === 'both') {
+      drawObj(sphereMesh, -0.14, false);
+      drawObj(planeMesh,   0.14, true);
+    } else if (state.shape === 'sphere') {
+      drawObj(sphereMesh, 0.0, false);
+    } else {
+      drawObj(planeMesh, 0.0, true);
+    }
+    gl.bindVertexArray(null);
+
+    const surfaceDist = Math.max(state.dist - 0.11, 0.05);
+    const pxMeters = (2.0 * surfaceDist * Math.tan(fovRad * 0.5)) / Math.max(canvas.height, 1);
+    const pxMm = pxMeters * 1000.0;
+    const equivBodyPx = Math.round(1.6 / Math.max(pxMeters, 1e-6));
+    const extraInfo = '';
+    metricsBadge.innerHTML =
+      `推定 <strong>m.px ≈ ${pxMm.toFixed(2)} mm/px</strong>（身長 1.6m 換算: 高さ約 ${equivBodyPx} px）${extraInfo}`;
+  }
+
+  function loop(now) {
+    const dt = Math.min((now - prevTime) / 1000.0, 0.1);
+    prevTime = now;
+    renderFrame(dt);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

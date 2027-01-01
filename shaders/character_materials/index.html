@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>キャラクター用プロシージャル質感 10種（GLSL / WebGL 2 確認ビューア一覧）</title>
+<style>
+  :root {
+    --bg: #11141b;
+    --card: #1a1f2b;
+    --border: #2a3142;
+    --text: #eef2fa;
+    --muted: #98a4bc;
+    --accent: #7aa2ff;
+    --ok: #46c98b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(circle at 50% 0%, #1d2436 0%, var(--bg) 65%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    padding: 36px 20px 60px;
+  }
+  .wrap { max-width: 940px; margin: 0 auto; }
+  h1 { margin: 0 0 8px; font-size: 24px; }
+  .lead { margin: 0 0 28px; color: var(--muted); line-height: 1.6; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .tag { font-size: 11px; color: var(--ok); font-weight: 700; letter-spacing: 0.05em; }
+  .card h2 { margin: 0; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; flex: 1; }
+  .links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  a.btn {
+    display: inline-block;
+    text-decoration: none;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    background: #2b447a;
+    border: 1px solid var(--accent);
+    color: #fff;
+  }
+  a.btn:hover { background: #365699; }
+  a.btn.sub {
+    background: #232938;
+    border-color: var(--border);
+    color: var(--text);
+    font-weight: 500;
+  }
+  a.btn.sub:hover { background: #2d3548; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>キャラクター用プロシージャル質感 10種（GLSL ES 3.00 / WebGL 2）</h1>
+  <p class="lead">
+    画像（<code>sampler2D</code>）を使わず数式のみで構築したアニメ調3Dキャラクター向け質感ライブラリと、単体で動作する WebGL 2 確認ビューア（全 4 組・30 バリアント検証済み）です。
+  </p>
+
+  <div class="grid">
+    <section class="card">
+      <div class="tag">1組目 ・ 10 バリアント OK</div>
+      <h2>髪・肌・金属</h2>
+      <p>
+        <code>mat_hair</code>（天使の輪・2段ローブ）、<code>mat_skin</code> + <code>skin_flush</code>（極浅きめ・血色）、
+        <code>mat_metal</code>（銀・真鍮・金、空/床/大照明/細窓のプロシージャル映り込み）
+      </p>
+      <div class="links">
+        <a class="btn" href="./質感_1_確認.html">WebGL 2 プレビューを開く</a>
+        <a class="btn sub" href="./質感_1_髪肌金属_v1.glsl">GLSL を見る</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="tag">2組目 ・ 4 バリアント OK</div>
+      <h2>綿の平織り・サテン</h2>
+      <p>
+        <code>mat_cotton</code>（1/1 平織り・糸むら・白布の清潔さ維持）、
+        <code>mat_satin</code>（糸向きに帯状に流れる幅広な絹光沢）
+      </p>
+      <div class="links">
+        <a class="btn" href="./質感_2_確認.html">WebGL 2 プレビューを開く</a>
+        <a class="btn sub" href="./質感_2_綿サテン_v1.glsl">GLSL を見る</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="tag">3組目 ・ 8 バリアント OK</div>
+      <h2>虹彩・眼鏡（樹脂・金枠・レンズ）</h2>
+      <p>
+        <code>mat_iris</code>（放射筋・奥行き視差・上暗下明・キャッチライト無し）、
+        <code>mat_glasses_resin</code>（縁透け樹脂）、<code>mat_glasses_wire</code>（ちらつき防止 1mm 金枠）、
+        <code>mat_lens</code>（正面 alpha ≦ 0.12・淡い AR 反射）
+      </p>
+      <div class="links">
+        <a class="btn" href="./質感_3_確認.html">WebGL 2 プレビューを開く</a>
+        <a class="btn sub" href="./質感_3_目眼鏡_v1.glsl">GLSL を見る</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="tag">4組目 ・ 8 バリアント OK</div>
+      <h2>太いニット・ボア・革・ゴム</h2>
+      <p>
+        <code>mat_knit</code>（5〜8mm メリヤス V 編み・撚り・毛羽）、
+        <code>mat_boa</code>（4〜10mm 丸房・高さと陰影で厚み）、
+        <code>mat_leather</code>（1〜3mm 不揃いしぼ半つや）、<code>mat_rubber</code>（マット靴底）
+      </p>
+      <div class="links">
+        <a class="btn" href="./質感_4_確認.html">WebGL 2 プレビューを開く</a>
+        <a class="btn sub" href="./質感_4_ニットボア革ゴム_v1.glsl">GLSL を見る</a>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>
