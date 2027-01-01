@@ -15,6 +15,12 @@
   ],
   "membership": [
     {
+      "pathPattern": "^memory\\.architecture\\.json$"
+    },
+    {
+      "pathPattern": "^contracts/README\\.md$"
+    },
+    {
       "pathPattern": "(^|/)src/common/(?:.*/)?[^/]+$"
     },
     {

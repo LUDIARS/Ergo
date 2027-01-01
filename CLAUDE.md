@@ -39,6 +39,9 @@ Ergo はモジュラー型の C++17 フレームワーク + 付随する開発�
 - ドメイン定義 (Anatomia) の正本は `spec/domains/<名>.domain.json`。
   新しいトップレベルのソースディレクトリを足す PR では、 同じ PR で
   membership を更新する (詳細は `spec/domains/README.md`)
+- メモリの運用の正本は `memory.architecture.json` (書式は AIFormat の
+  `FORMAT_MEMORY_ARCHITECTURE.md`)。 生成・破棄・所有権を変える PR では同じ PR で更新する。
+  C++ の契約の書き方は `contracts/README.md`
 
 ### 旧運用 (履歴保全のみ・参照禁止)
 
