@@ -106,6 +106,9 @@ struct FigureRenderer::Impl {
     /// モデル 1 つ分の GPU の物。 載せ替えは丸ごと入れ替える。
     struct Model {
         GpuBuffer              shape, uniforms, bones;
+        GpuBuffer              pictures;  ///< 差し替える画。 フレームごと
+        VkDeviceSize           picture_frame = 0;
+        std::vector<std::vector<FigureShapeMix>> shown;  ///< 形の組ごとの、 今 GPU にある混ぜ方
         std::vector<GpuImage>  images;
         std::vector<VkSampler> samplers;
         GpuImage               shadow_map, white;
@@ -129,6 +132,7 @@ struct FigureRenderer::Impl {
         gpu.free(m.shape);
         gpu.free(m.uniforms);
         gpu.free(m.bones);
+        gpu.free(m.pictures);
         m = {};
     }
     void free_target() {
@@ -145,7 +149,34 @@ struct FigureRenderer::Impl {
     VkPipeline make_pipeline(const FigureDraw& draw, const std::vector<BoundInput>& inputs, VkPipelineLayout layout, FigureCull cull,
                              bool shadow, const std::vector<std::uint32_t>& vertex, const std::vector<std::uint32_t>& fragment);
     bool upload(const Figure& f, Model& m);
+    void replace(VkCommandBuffer cmd, const Figure& f, const FigureShapes& shapes, const std::vector<FigureShapeMix>& mix, VkDeviceSize at, Model& m);
+    std::vector<std::uint8_t> mixed;
 };
+
+/// 画像の一部を、 混ぜた画に差し替える。 `at` は m.pictures の中の、 このフレームの場所。
+void FigureRenderer::Impl::replace(VkCommandBuffer cmd, const Figure& f, const FigureShapes& shapes, const std::vector<FigureShapeMix>& mix,
+                                   VkDeviceSize at, Model& m) {
+    if (shapes.rects.empty()) return;
+    blend_shapes(f, shapes, mix, mixed);
+    std::memcpy(static_cast<std::uint8_t*>(m.pictures.mapped) + at, mixed.data(), mixed.size());
+    std::vector<VkBufferImageCopy> copies;
+    for (const FigureRect& r : shapes.rects) {
+        VkBufferImageCopy c{};
+        c.bufferOffset     = at;
+        c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        c.imageOffset      = {static_cast<std::int32_t>(r.x), static_cast<std::int32_t>(r.y), 0};
+        c.imageExtent      = {r.width, r.height, 1};
+        copies.push_back(c);
+        at += VkDeviceSize(r.width) * r.height * 4;
+    }
+    const VkImage image = m.images[shapes.image].image;
+    const auto    read  = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT;
+    Gpu::barrier(cmd, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                 read, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+    vkCmdCopyBufferToImage(cmd, m.pictures.buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<std::uint32_t>(copies.size()), copies.data());
+    Gpu::barrier(cmd, image, VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, read, VK_ACCESS_SHADER_READ_BIT);
+}
 
 bool FigureRenderer::Impl::make_passes() {
     const auto dependency = [](std::uint32_t from, std::uint32_t to, VkPipelineStageFlags ss, VkAccessFlags sa, VkPipelineStageFlags ds, VkAccessFlags da) {
@@ -485,6 +516,10 @@ bool FigureRenderer::set_figure(std::shared_ptr<const Figure> figure, const std:
     if (!s.gpu.buffer(m.uniform_frame * s.frames, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, m.uniforms) ||
         !s.gpu.buffer(m.bone_frame * s.frames, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true, m.bones)) return fail("値の置き場所を作れない");
 
+    for (const FigureShapes& k : f.shapes) m.picture_frame += k.bytes();
+    m.shown.resize(f.shapes.size());
+    if (m.picture_frame && !s.gpu.buffer(m.picture_frame * s.frames, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, m.pictures)) return fail("差し替える画の置き場所を作れない");
+
     const std::uint32_t count = static_cast<std::uint32_t>(f.draws.size());
     const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, count}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, count * 2},
                                           {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, std::max(1u, images)}};
@@ -618,7 +653,8 @@ bool FigureRenderer::resize(std::uint32_t w, std::uint32_t h, std::string& error
     return true;
 }
 
-void FigureRenderer::record(VkCommandBuffer cmd, const FigurePose& pose, const FigureView& view, const FigureDrawOptions& options) {
+void FigureRenderer::record(VkCommandBuffer cmd, const FigurePose& pose, const FigureView& view, const FigureDrawOptions& options,
+                            const FigureWeights& weights) {
     Impl& s = *impl_;
     if (!figure_ || !s.framebuffer || pose.bones.size() != figure_->bones.size()) return;
     const Figure& f = *figure_;
@@ -636,6 +672,17 @@ void FigureRenderer::record(VkCommandBuffer cmd, const FigurePose& pose, const F
         fill_values(f, f.draws[i], frame, blocks[i]);
     }
     apply_tables(f, pose, frame, blocks);
+    apply_controls(f, weights, blocks);
+    VkDeviceSize picture = slot * m.picture_frame;
+    for (std::size_t i = 0; i < f.shapes.size(); ++i) {
+        const FigureShapes& k = f.shapes[i];
+        std::vector<FigureShapeMix> mix = shape_mix(k, weights);
+        if (mix != m.shown[i]) {
+            s.replace(cmd, f, k, mix, picture, m);
+            m.shown[i] = std::move(mix);
+        }
+        picture += k.bytes();
+    }
     auto* bones = static_cast<std::uint8_t*>(m.bones.mapped) + bone_base;
     std::vector<Mat4> matrices;
     for (std::size_t i = 0; i < f.skins.size(); ++i) {

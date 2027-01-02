@@ -25,6 +25,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -38,6 +39,7 @@ struct Options {
     std::uint32_t width = 720, height = 1080, background = 0xE8EEF1;
     bool        figure_camera = false, stage = false, perspective = false, ground = true;
     int         bench = 0;
+    std::vector<std::pair<std::string, float>> controls;
 };
 
 bool parse(int argc, char** argv, Options& o) {
@@ -61,6 +63,12 @@ bool parse(int argc, char** argv, Options& o) {
         else if (a == "--perspective") o.perspective = true;
         else if (a == "--stage") o.stage = true;
         else if (a == "--no-ground") o.ground = false;
+        else if (a == "--set") {
+            const std::string v = next();
+            const std::size_t k = v.find('=');
+            if (k == std::string::npos) return false;
+            o.controls.emplace_back(v.substr(0, k), std::strtof(v.c_str() + k + 1, nullptr));
+        }
         else if (a == "--bench") o.bench = std::atoi(next());
         else return false;
     }
@@ -266,7 +274,7 @@ int main(int argc, char** argv) {
     if (!parse(argc, argv, o)) {
         std::fprintf(stderr, "usage: %s --figure <file.ergofig | folder> [--prefix name] [--clip name] [--time s] [--size 720x1080]\n"
                              "  [--yaw deg] [--pitch deg] [--span m] [--at-y m] [--perspective] [--figure-camera] [--stage] [--no-ground]\n"
-                             "  [--background RRGGBB] [--cache dir] [--shaders dir] [--shot out.png] [--bench frames]\n", argv[0]);
+                             "  [--background RRGGBB] [--cache dir] [--shaders dir] [--shot out.png] [--bench frames] [--set name=weight ...]\n", argv[0]);
         return 2;
     }
     pictor::GlfwSurfaceProvider surface;
@@ -324,6 +332,7 @@ int main(int argc, char** argv) {
         const bool once = !o.shot.empty() || o.bench > 0;
         figure.play(o.clip);
         figure.seek(o.time);
+        for (const auto& [name, weight] : o.controls) figure.set_control(name, weight);
         if (once) { if (!code && !figure.load_now(o.figure)) code = 7; }
         else figure.watch(o.figure, o.prefix);
 

@@ -48,7 +48,22 @@ composer.set_pre_pass_hook(0, &ergo::figure::FigureLayer::prepare_hook, &hero);
 hero.play("walk");
 hero.set_placement(matrix);                       // 置き場所
 hero.set_light(ergo::figure::Vec3{0.3f, 1, 0.5f}); // 省くと、 ファイルの光 (カメラに付いて回る)
+hero.set_control("blink", 1);                     // 名前で動かす所 (下の節)。 無い名前は何も起こさない
 ```
+
+### 名前で動かす所 (まばたき、 目線、 口の形など)
+
+骨では動かない所を、 名前と強さで動かす。 何があるかはファイルが決め、 `control_names(*hero.figure())` で
+読める。 強さは毎フレーム変えてよく、 モデルを入れ替えても残る。 仕組みは 2 つ (`figure_controls.h`):
+
+- **値** (`controls`): 塗りの値に、 強さに応じた分を足す。 見る角度の表の後に足すので、 表とぶつからない。
+- **形** (`shapes`): 画像の決まった四角と、 いくつかの値を、 名前ごとの画に差し替える。 強さの合計が開きで、
+  1 を越えた分は名前どうしの分け方にだけ効く。 名前の間と開きの間はなめらかに混ざるが、 閉じた元の画と
+  開いた画は混ぜずに切り替える (線の画と輪郭の画の中間には、 どちらの線も残らないため)。
+
+例えば口の動きの重みは、 その名前へそのまま渡せばよい。 閉じる子音の重みは渡さなくてよい (合計が小さくなり、
+元の画に戻る)。 `ergo_figure` だけを使うゲームは、 `apply_tables` の後に `apply_controls` を呼び、
+`shape_mix` の答えが変わったときだけ `blend_shapes` の画で画像を書き換える。
 
 ## 描き方
 
@@ -83,6 +98,8 @@ hero.set_light(ergo::figure::Vec3{0.3f, 1, 0.5f}); // 省くと、 ファイル�
 | `geoms` | 頂点の数 `verts`、 `attrs` (名前 → `[場所, 型, 個数]`、 型は `f32 u8 s8 u16 s16`)、 `index` (`[場所, 2 か 4, 個数]`) |
 | `draws` | 描く順の並び。 `program` `geom` `skin` `values` `images` `cull` `blend` `write` `test` `twice` `ground`、 影 `shadow` (`cull` `dens`)、 画面の高さに合わせる値 `px` |
 | `tables` | 見る角度 (`view`) か光の向き (`light`) で変わる値の表 |
+| `controls` | 名前で動かす値。 `name`、 受け取る範囲 `min` `max`、 折れ線 `curve` (`[渡した強さ, 使う強さ]`、 省くとそのまま)、 行き先 `to` (`[描く物, [値の場所]]`)、 強さ 1 あたりの増え方 `at` (float、 行き先の順) |
+| `shapes` | 名前で変える形。 `group`、 `image`、 四角 `rects` (`[x, y, 幅, 高さ]`)、 開き始め `from`、 行き先 `to`、 画 `keys` (`name`、 開き `open`、 四角の順に詰めた RGBA `pixels`、 元の値からの差 `values`)。 同じ名前で開きの違う画を並べてよい |
 | `clips` | 動き。 等間隔のコマで、 動く骨だけを持つ (回転 int16 x 4、 位置 float x 3) |
 | `light` `camera` | 光の向きと影の範囲、 書き出した時のカメラ (平行か、 焦点距離とセンサーの遠近) |
 | `skipped` | 書き出す側が入れなかった物の名前 |

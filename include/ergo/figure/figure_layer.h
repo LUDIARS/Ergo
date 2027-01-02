@@ -51,6 +51,8 @@ public:
     /// ゲームの光の来る向き (ワールド)。 nullopt でファイルの設定に戻す。
     void set_light(std::optional<Vec3> towards_light) { view_.light = towards_light; }
     void set_pixel_scale(float scale) { view_.pixel_scale = scale; }
+    /// 名前で動かす所の強さ (`control_names(*figure())` の名前)。 モデルを入れ替えても残る。 無い名前は何も起こさない。
+    void set_control(const std::string& name, float weight) { weights_[name] = weight; }
     FigureDrawOptions& options() { return options_; }
 
     const Figure*      figure() const { return renderer_.figure(); }
@@ -90,6 +92,7 @@ private:
     FigureView          view_;
     FigurePose          pose_;
     FigureDrawOptions   options_;
+    FigureWeights       weights_;
     std::string         clip_, message_;
     float               speed_ = 1, time_ = 0;
     double              next_look_ = 0;

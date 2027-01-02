@@ -234,7 +234,7 @@ void FigureLayer::prepare(VkCommandBuffer cmd, const render::FrameContext& frame
     std::memcpy(view_.projection.data(), frame.proj, sizeof(frame.proj));
     view_.time = time_;
     sample_pose(*f, clip_.empty() ? -1 : f->find_clip(clip_), time_, pose_);
-    renderer_.record(cmd, pose_, view_, options_);
+    renderer_.record(cmd, pose_, view_, options_, weights_);
 }
 
 void FigureLayer::record(VkCommandBuffer cmd, VkExtent2D extent) {
