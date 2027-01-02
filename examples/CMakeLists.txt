@@ -53,6 +53,23 @@ else()
     endif()
 endif()
 
+# figure_stage — a model exported with its own look (.ergofig) in an Ergo frame loop
+# (examples/figure_stage/README.md): window, orbit camera, live reload, --shot for a picture.
+if(TARGET ergo_figure_render AND NOT TARGET glfw)
+    find_package(glfw3 QUIET)  # Pictor found a system GLFW: its imported target stays in Pictor's scope
+endif()
+if(TARGET ergo_figure_render AND TARGET glfw)
+    add_executable(ergo_example_figure_stage
+        figure_stage/main.cpp
+        figure_stage/frame_png.cpp)
+    target_link_libraries(ergo_example_figure_stage PRIVATE ergo_figure_render ergo_io glfw)
+    if(MSVC)
+        target_compile_options(ergo_example_figure_stage PRIVATE /utf-8)
+    endif()
+else()
+    message(STATUS "skip example figure_stage: needs ergo_figure_render and glfw")
+endif()
+
 # lesson_action_feel — the Odeum lesson's sample game (spec/feature/tool/lesson-action-game.md):
 # core/ = the pure arena game (hit stop through ergo_world_time, HP through ergo_health, score / combo through
 # ergo_score / ergo_combo_counter), terminal/ = the playable terminal front-end, the rest = the executable
