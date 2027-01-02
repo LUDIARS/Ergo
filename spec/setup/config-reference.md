@@ -72,6 +72,7 @@ ctest `test_module_catalog` (`tests/test_module_catalog.cmake`) は、
 | `ERGO_BUILD_VECTOR` | ON | `ergo_vector` | — | — |
 | `ERGO_BUILD_RENDER` | ON | `ergo_render` (Vulkan 非依存部分は常に。実描画経路は `ERGO_RENDER_REQUIRE_REAL` の行) | — | — |
 | `ERGO_BUILD_TELA_GRAPH` | ON | `ergo_tela_graph`。`Tela::Graph` ターゲットがあれば `ergo_tela_graph_tela` (C++20) も | — | — |
+| `ERGO_BUILD_FIGURE` | ON | `ergo_figure` (見た目ごと書き出したモデル `.ergofig` を読む) と `test_figure_*`。描く側 `ergo_figure_render` は `ergo_render` の実描画経路があるときだけ、見本 `ergo_example_figure_stage` はさらに GLFW があるときだけ ([figure.md](../feature/module/figure.md)) | `ergo_io` | STATUS を出して作らない |
 | `ERGO_BUILD_TELA_LAYER` | ON | `ergo_tela_layer` (Tela の runtime を GPU で描く `ergo_render` のレイヤー、C++20) と `test_tela_layer`。Studio の窓 (`ergo_studio_tela_window`) とライブレビューのオーバーレイ (`ergo_live_review_overlay`) が使う ([tela_layer.md](../module/tela_layer.md)) | `Tela::Gpu`・`ergo_render` の実描画経路・Pictor・GLFW | STATUS を出して作らない (Studio の窓とオーバーレイも作られない) |
 | `ERGO_BUILD_RENDER_VIZ` | ON | `ergo_render_viz`。`pictor` ターゲットがあれば `ergo_render_viz_pictor` (C++20) と CLI `ergo_render_viz` も | `TELA_GRAPH` | スキップ (STATUS) |
 | `ERGO_BUILD_GRAPH_LAYOUT` | ON | `ergo_graph_layout` | `TELA_GRAPH` | スキップ (STATUS) |

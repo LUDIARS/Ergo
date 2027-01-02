@@ -68,6 +68,7 @@ option(ERGO_BUILD_RENDER       "Build ergo_render (Pictor 横断オーケスト�
 option(ERGO_RENDER_REQUIRE_REAL "ergo_render: 実描画経路を確保できない構成を構成エラーにする" OFF)
 option(ERGO_BUILD_VECTOR       "Build ergo_vector (SVG path mesh + extrude + animation)" ON)
 option(ERGO_BUILD_TELA_GRAPH   "Build ergo_tela_graph (Ergo 可視化の共通出口: Tela 関係図)" ON)
+option(ERGO_BUILD_FIGURE       "Build ergo_figure (見た目ごと書き出したモデル .ergofig を読んで描く。 描く側は Pictor + Vulkan があるときだけ)" ON)
 option(ERGO_BUILD_TELA_LAYER   "Build ergo_tela_layer (Tela の GPU 描画を ergo_render のレイヤーにする。Tela::Gpu・Pictor・GLFW が要る)" ON)
 option(ERGO_BUILD_RENDER_VIZ   "Build ergo_render_viz (Pictor 描画パイプラインの Tela 可視化)" ON)
 option(ERGO_BUILD_GRAPH_LAYOUT  "Build ergo_graph_layout (抽象グラフの層別配置 → Tela 関係図)" ON)
@@ -2440,6 +2441,50 @@ if(ERGO_BUILD_RENDER)
         endif()
         add_test(NAME test_render_vulkan_source_define
             COMMAND test_render_vulkan_source_define)
+    endif()
+endif()
+
+
+# ---------------------------------------------------------------------------
+# ergo_figure — 見た目 (塗りの式と値) ごと書き出したモデル (.ergofig) を読んで描く。
+#   * ergo_figure        — 読み込み・動き・値の組み立て・ファイルの見張り・式の
+#                          組み立て (glslc を呼ぶ)。 Vulkan に依存しない
+#   * ergo_figure_render — 描く側と、 ergo_render に重ねるレイヤー。 実描画の
+#                          経路があるときだけ
+# ---------------------------------------------------------------------------
+if(ERGO_BUILD_FIGURE AND NOT TARGET ergo_io)
+    message(STATUS "ergo_figure: not built (needs ergo_io)")
+elseif(ERGO_BUILD_FIGURE)
+    add_library(ergo_figure STATIC
+        src/figure/figure_math.cpp
+        src/figure/figure_file.cpp
+        src/figure/figure_pose.cpp
+        src/figure/figure_frame.cpp
+        src/figure/figure_watch.cpp
+        src/figure/figure_process.cpp
+        src/figure/figure_shaders.cpp)
+    target_include_directories(ergo_figure PUBLIC include)
+    target_link_libraries(ergo_figure PUBLIC Threads::Threads PRIVATE ergo_common ergo_io)
+    if(MSVC)
+        target_compile_options(ergo_figure PUBLIC /utf-8)
+    endif()
+
+    if(TARGET ergo_render AND TARGET pictor AND ERGO_RENDER_BACKEND_ENABLED)
+        add_library(ergo_figure_render STATIC
+            src/figure/figure_gpu.cpp
+            src/figure/figure_renderer.cpp
+            src/figure/figure_layer.cpp)
+        target_link_libraries(ergo_figure_render PUBLIC ergo_figure ergo_render pictor)
+    else()
+        message(STATUS "ergo_figure: real render path absent — ergo_figure_render skipped")
+    endif()
+
+    if(ERGO_BUILD_TESTS)
+        foreach(NAME test_figure_file test_figure_pose test_figure_frame test_figure_watch test_figure_shaders)
+            add_executable(${NAME} tests/figure/${NAME}.cpp)
+            target_link_libraries(${NAME} PRIVATE ergo_figure ergo_io ergo_gtest_main)
+            add_test(NAME ${NAME} COMMAND ${NAME})
+        endforeach()
     endif()
 endif()
 

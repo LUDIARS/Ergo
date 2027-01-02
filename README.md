@@ -183,6 +183,7 @@ Ergo のモジュールに対応しないプラグインもある: `render_pipel
 | 名前 | 概要 | ツール |
 |---|---|---|
 | `ergo_tela_graph` | Ergo 可視化の共通出口。 配置済み関係図 → Tela `TELA_GRAPH 1` (検査付き) / `tela::Graph` | (外部: Tela `tela_view --graph`) |
+| `ergo_figure` | 見た目 (塗りの式と値) ごと書き出したモデル `.ergofig` を読み、動いているゲームの画面に出す (`FigureLayer`)。書き出し直すと止めずに入れ替わる | — |
 | `ergo_tela_layer` | Tela の runtime を Tela の GPU 描画で描く `ergo_render` のレイヤー (`TelaLayer`)。Studio の窓とライブレビューのオーバーレイが使う。Tela::Gpu・Pictor・GLFW があるときだけ作る | — |
 | `ergo_graph_layout` | 汎用の層別配置 (抽象グラフ → 配置済み関係図、 決定的) | — |
 | `ergo_render_viz` | Pictor 描画パイプライン (パス・アタッチメント・ポストプロセス・CPU 段・GPU 時間) の Tela 可視化 | CLI `ergo_render_viz` (pictor があるとき) |

@@ -5,6 +5,7 @@
   "templateRules": [],
   "specRefs": [
     "spec/feature/module/render.md",
+    "spec/feature/module/figure.md",
     "spec/module/tela_layer.md",
     "spec/feature/module/particle.md",
     "spec/feature/module/gpu_particle.md",
@@ -19,6 +20,15 @@
     },
     {
       "pathPattern": "(^|/)tests/render/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)src/figure/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)include/ergo/figure/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)tests/figure/(?:.*/)?[^/]+$"
     },
     {
       "pathPattern": "(^|/)src/tela_layer/(?:.*/)?[^/]+$"

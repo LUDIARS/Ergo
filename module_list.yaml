@@ -477,6 +477,20 @@ modules:
     tool_plugins: []
     status: preview   # Vulkan 非依存部分のみテスト済。 PrivateGame/AC への載せ替えは P2
 
+  - name: ergo_figure
+    summary: "見た目 (塗りの式と値) ごと書き出したモデル .ergofig を読み、動いているゲームの画面に出す"
+    category: システム
+    domain: rendering
+    header_dir: include/ergo/figure/
+    source_dir: src/figure/
+    test_dir:   tests/figure/
+    spec:       spec/feature/module/figure.md
+    cmake_option: ERGO_BUILD_FIGURE   # 描く側は pictor + Vulkan があるときだけ
+    depends:    [ergo_common, ergo_io]
+    extra_targets: [{name: ergo_figure_render, cmake_option: null}]   # ergo_render と pictor があるときだけ作る。同じ include/ergo/figure/ と src/figure/ を使う
+    tool_plugins: []
+    status: preview
+
   - name: ergo_vector
     summary: "SVG path polygon tessellation + extrude 3D mesh + vertex animation scene"
     category: UI
