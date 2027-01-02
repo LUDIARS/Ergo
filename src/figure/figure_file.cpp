@@ -314,6 +314,26 @@ void read_draws(Reader& r, const JsonValue& root, Figure& f) {
     }
 }
 
+/// 値の行き先の並び。 読んだ値の数を返す。
+std::uint64_t read_targets(Reader& r, const JsonValue& list, const Figure& f, const char* what, std::vector<FigureTarget>& out) {
+    std::uint64_t total = 0;
+    for (const auto& q : Reader::list(list)) {
+        const auto& a = Reader::list(q);
+        if (a.size() != 2) continue;
+        FigureTarget z;
+        z.draw = r.count(a[0], what);
+        if (!r.ok() || z.draw >= f.draws.size()) { r.fail(std::string(what) + ": 無い番号を使っている"); return 0; }
+        const std::uint32_t size = f.programs[f.draws[z.draw].program].block_size;
+        for (const auto& k : Reader::list(a[1])) {
+            z.offsets.push_back(r.count(k, what));
+            if (!r.ok() || z.offsets.back() % 4 || z.offsets.back() + 4ull > size) { r.fail(std::string(what) + ": 値の場所が塊の外"); return 0; }
+        }
+        total += z.offsets.size();
+        out.push_back(std::move(z));
+    }
+    return total;
+}
+
 void read_tables(Reader& r, const JsonValue& root, Figure& f, std::set<std::string>& unknown) {
     for (const auto& t : Reader::list(Reader::get(root, "tables"))) {
         FigureTable o;
@@ -333,24 +353,68 @@ void read_tables(Reader& r, const JsonValue& root, Figure& f, std::set<std::stri
         axis("y", o.y0, o.y1, o.ny);
         o.width  = r.count(Reader::get(t, "width"), "tables");
         o.offset = r.count(Reader::get(t, "at"), "tables");
-        std::uint64_t total = 0;
-        for (const auto& q : Reader::list(Reader::get(t, "to"))) {
-            const auto& a = Reader::list(q);
-            if (a.size() != 2) continue;
-            FigureTable::Target z;
-            z.draw = r.count(a[0], "tables");
-            if (!r.ok() || z.draw >= f.draws.size()) { r.fail("tables: 無い番号を使っている"); return; }
-            const std::uint32_t size = f.programs[f.draws[z.draw].program].block_size;
-            for (const auto& k : Reader::list(a[1])) {
-                z.offsets.push_back(r.count(k, "tables"));
-                if (!r.ok() || z.offsets.back() % 4 || z.offsets.back() + 4ull > size) { r.fail("tables: 値の場所が塊の外"); return; }
-            }
-            total += z.offsets.size();
-            o.targets.push_back(std::move(z));
-        }
+        const std::uint64_t total = read_targets(r, Reader::get(t, "to"), f, "tables", o.targets);
         if (r.ok() && total != o.width) r.fail("tables: 値の数が合わない");
         if (!r.ok() || !r.span(o.offset, std::uint64_t(o.nx) * o.ny * o.width * 4, "tables")) return;
         f.tables.push_back(std::move(o));
+    }
+}
+
+void read_controls(Reader& r, const JsonValue& root, Figure& f) {
+    for (const auto& c : Reader::list(Reader::get(root, "controls"))) {
+        FigureControl o;
+        o.name   = Reader::get(c, "name").as_string();
+        o.low    = Reader::num(Reader::get(c, "min"), 0);
+        o.high   = Reader::num(Reader::get(c, "max"), 1);
+        o.offset = r.count(Reader::get(c, "at"), "controls");
+        if (o.name.empty() || o.high < o.low) { r.fail("controls: 名前か範囲が違う"); return; }
+        for (const auto& p : Reader::list(Reader::get(c, "curve"))) {
+            std::array<float, 2> q{};
+            r.floats(p, q);
+            if (Reader::list(p).size() != 2 || (!o.curve.empty() && q[0] < o.curve.back()[0])) { r.fail("controls: 折れ線が違う"); return; }
+            o.curve.push_back(q);
+        }
+        const std::uint64_t total = read_targets(r, Reader::get(c, "to"), f, "controls", o.targets);
+        if (!r.ok() || !r.span(o.offset, total * 4, "controls")) return;
+        f.controls.push_back(std::move(o));
+    }
+}
+
+void read_shapes(Reader& r, const JsonValue& root, Figure& f) {
+    for (const auto& s : Reader::list(Reader::get(root, "shapes"))) {
+        FigureShapes o;
+        o.group = Reader::get(s, "group").as_string();
+        o.from  = Reader::num(Reader::get(s, "from"), 0);
+        o.image = r.count(Reader::get(s, "image"), "shapes");
+        if (!r.ok()) return;
+        if (o.image >= f.images.size()) { r.fail("shapes: 無い画像を使っている"); return; }
+        const FigureImage& image = f.images[o.image];
+        if (image.mipmaps) { r.fail("shapes: 縮めた画を持つ画像は差し替えられない"); return; }
+        for (const auto& q : Reader::list(Reader::get(s, "rects"))) {
+            const auto& a = Reader::list(q);
+            if (a.size() != 4) { r.fail("shapes: 四角が読めない"); return; }
+            const FigureRect z{r.count(a[0], "shapes"), r.count(a[1], "shapes"), r.count(a[2], "shapes"), r.count(a[3], "shapes")};
+            if (!r.ok()) return;
+            if (!z.width || !z.height || z.x >= image.width || z.y >= image.height || z.width > image.width - z.x || z.height > image.height - z.y) {
+                r.fail("shapes: 四角が画像の外");
+                return;
+            }
+            if (o.rects.size() >= kMaxImages) { r.fail("shapes: 四角が多すぎる"); return; }
+            o.rects.push_back(z);
+        }
+        const std::uint64_t total = read_targets(r, Reader::get(s, "to"), f, "shapes", o.targets);
+        for (const auto& k : Reader::list(Reader::get(s, "keys"))) {
+            FigureShapeKey z;
+            z.name          = Reader::get(k, "name").as_string();
+            z.open          = Reader::num(Reader::get(k, "open"), 1);
+            z.pixels_offset = r.count(Reader::get(k, "pixels"), "shapes");
+            z.values_offset = r.count(Reader::get(k, "values"), "shapes");
+            if (z.name.empty() || !(z.open > 0) || z.open > 1) { r.fail("shapes: 名前か開きが違う"); return; }
+            if (!r.ok() || !r.span(z.pixels_offset, o.bytes(), "shapes") || !r.span(z.values_offset, total * 4, "shapes")) return;
+            o.keys.push_back(std::move(z));
+        }
+        if (!r.ok()) return;
+        f.shapes.push_back(std::move(o));
     }
 }
 
@@ -446,7 +510,7 @@ bool parse_figure(const std::uint8_t* data, std::size_t size, Figure& out, std::
 
     std::set<std::string> unknown;
     static const std::set<std::string> known = {"format", "name", "tool", "skipped", "bones", "skins", "images", "programs",
-        "geoms", "draws", "tables", "clips", "light", "camera", "settings"};
+        "geoms", "draws", "tables", "controls", "shapes", "clips", "light", "camera", "settings"};
     for (const auto& [key, v] : *root.o)
         if (!known.count(key)) unknown.insert("項目 " + key);
 
@@ -457,6 +521,8 @@ bool parse_figure(const std::uint8_t* data, std::size_t size, Figure& out, std::
     if (r.ok()) read_images(r, root, f);
     if (r.ok()) read_draws(r, root, f);
     if (r.ok()) read_tables(r, root, f, unknown);
+    if (r.ok()) read_controls(r, root, f);
+    if (r.ok()) read_shapes(r, root, f);
     if (r.ok()) read_clips(r, root, f);
     if (r.ok()) read_light(r, Reader::get(root, "light"), f.light);
     if (r.ok()) read_camera(r, Reader::get(root, "camera"), f.camera);

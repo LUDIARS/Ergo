@@ -5,6 +5,7 @@
 /// 画像にする。 ホストの pass の形式に左右されないので、 どのゲームに載せても同じ絵になる。
 /// ゲームの絵に重ねるところは `FigureLayer` が受け持つ。
 
+#include "ergo/figure/figure_controls.h"
 #include "ergo/figure/figure_file.h"
 #include "ergo/figure/figure_frame.h"
 #include "ergo/figure/figure_shaders.h"
@@ -54,7 +55,9 @@ public:
     bool resize(std::uint32_t width, std::uint32_t height, std::string& error);
 
     /// pass の外で呼ぶ。 影と体を描き、 `color_view()` / `depth_view()` を読める状態にする。
-    void record(VkCommandBuffer cmd, const FigurePose& pose, const FigureView& view, const FigureDrawOptions& options);
+    /// `weights` は、 名前で動かす所 (まばたき、 口の形など) の強さ。
+    void record(VkCommandBuffer cmd, const FigurePose& pose, const FigureView& view, const FigureDrawOptions& options,
+                const FigureWeights& weights = {});
 
     VkImageView   color_view() const;  ///< RGBA、 画面の色に透明度を掛けた値
     VkImage       color_image() const;

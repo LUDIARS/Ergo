@@ -2460,6 +2460,7 @@ elseif(ERGO_BUILD_FIGURE)
         src/figure/figure_file.cpp
         src/figure/figure_pose.cpp
         src/figure/figure_frame.cpp
+        src/figure/figure_controls.cpp
         src/figure/figure_watch.cpp
         src/figure/figure_process.cpp
         src/figure/figure_shaders.cpp)
@@ -2480,7 +2481,7 @@ elseif(ERGO_BUILD_FIGURE)
     endif()
 
     if(ERGO_BUILD_TESTS)
-        foreach(NAME test_figure_file test_figure_pose test_figure_frame test_figure_watch test_figure_shaders)
+        foreach(NAME test_figure_file test_figure_pose test_figure_frame test_figure_controls test_figure_watch test_figure_shaders)
             add_executable(${NAME} tests/figure/${NAME}.cpp)
             target_link_libraries(${NAME} PRIVATE ergo_figure ergo_io ergo_gtest_main)
             add_test(NAME ${NAME} COMMAND ${NAME})

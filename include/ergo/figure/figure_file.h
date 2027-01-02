@@ -10,6 +10,7 @@
 
 #include "ergo/figure/figure_math.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -126,18 +127,56 @@ struct FigureClip {
     std::uint32_t              position_offset = 0;  ///< float x 3
 };
 
+/// 値の行き先。 描く物の番号と、 その値の塊の中の場所 (float)。
+struct FigureTarget {
+    std::uint32_t              draw = 0;
+    std::vector<std::uint32_t> offsets;
+};
+
 /// 見る角度や光の向きで変わる値の表。 縦横とも等間隔で、 間は直線でつなぐ。
 struct FigureTable {
     enum class Axis : std::uint8_t { View, Light };
-    struct Target {
-        std::uint32_t              draw = 0;
-        std::vector<std::uint32_t> offsets;
-    };
+    using Target = FigureTarget;
     Axis                axis = Axis::View;
     int                 bone = -1;  ///< View のとき、 角度を測る骨
     float               x0 = 0, x1 = 0, y0 = 0, y1 = 0;
     std::uint32_t       nx = 1, ny = 1, width = 0, offset = 0;
     std::vector<Target> targets;
+};
+
+/// ゲームが名前で動かす値 (まばたき、 目線など)。 強さ 1 あたりの増え方を足す。
+struct FigureControl {
+    std::string                       name;
+    float                             low = 0, high = 1;  ///< 受け取る強さの範囲
+    std::vector<std::array<float, 2>> curve;       ///< [渡した強さ, 使う強さ] の折れ線。 空ならそのまま
+    std::vector<FigureTarget>         targets;
+    std::uint32_t                     offset = 0;  ///< float を targets の順に
+};
+
+struct FigureRect {
+    std::uint32_t x = 0, y = 0, width = 0, height = 0;
+};
+
+struct FigureShapeKey {
+    std::string   name;
+    float         open = 1;           ///< この画の開き (0 より大きく 1 まで)
+    std::uint32_t pixels_offset = 0;  ///< 四角の順に詰めた RGBA
+    std::uint32_t values_offset = 0;  ///< 元の値からの差。 float を targets の順に
+};
+
+/// 画像の一部を差し替えて変える形 (口など)。
+struct FigureShapes {
+    std::string                 group;
+    std::uint32_t               image = 0;
+    float                       from  = 0;  ///< 強さの合計がこれより小さければ、 元の画のまま
+    std::vector<FigureRect>     rects;
+    std::vector<FigureTarget>   targets;
+    std::vector<FigureShapeKey> keys;
+    std::size_t bytes() const {
+        std::size_t n = 0;
+        for (const FigureRect& r : rects) n += std::size_t(r.width) * r.height * 4;
+        return n;
+    }
 };
 
 struct FigureLight {
@@ -169,6 +208,8 @@ struct Figure {
     std::vector<FigureDraw>      draws;  ///< 描く順
     std::vector<FigureTable>     tables;
     std::vector<FigureClip>      clips;
+    std::vector<FigureControl>   controls;  ///< 無いファイルもある
+    std::vector<FigureShapes>    shapes;    ///< 同じ
     FigureLight                  light;
     FigureCamera                 camera;
     std::vector<std::string>     skipped;  ///< 書き出す側が入れなかった物 (背景など)
