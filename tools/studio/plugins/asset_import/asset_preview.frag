@@ -455,9 +455,9 @@ float skin_oil(vec3 pos, float face) {
                * smoothstep(0.828, 0.840, y)
                * (1.0 - smoothstep(0.852, 0.864, y)) * 0.55;
     float zone = max(max(forehead, nose), max(cheek * 0.85, chin));
-    float patch = 0.55 + 0.65 * skin_fbm(pos * 90.0
+    float skin_patch = 0.55 + 0.65 * skin_fbm(pos * 90.0
                                           + vec3(7.9, 17.3, 3.7));
-    return clamp(face * zone * front * patch, 0.0, 1.0);
+    return clamp(face * zone * front * skin_patch, 0.0, 1.0);
 }
 // Returns albedo multiplier; bump_grad / roughness / oil via
 // out params. face is 1 for the face material (sebum zones).
