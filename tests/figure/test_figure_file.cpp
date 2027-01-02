@@ -40,6 +40,19 @@ TEST(FigureFile, ReadsEveryPart) {
     ASSERT_EQ(f.skipped.size(), 1u);
 }
 
+TEST(FigureFile, OpenGlProgramsAreOptional) {
+    const auto bytes = figure_test::make_file();
+    Figure f;
+    std::string error;
+    ASSERT_TRUE(parse_figure(bytes.data(), bytes.size(), f, error));
+    ASSERT_TRUE(f.programs[0].gles.has_value());
+    EXPECT_EQ(f.programs[0].gles->fragment, std::string(figure_test::kFragment).substr(0, 12));
+    const auto without = with("\"gles\"", "\"gl__\"");
+    ASSERT_TRUE(parse_figure(without.data(), without.size(), f, error));
+    EXPECT_FALSE(f.programs[0].gles.has_value());
+    EXPECT_FALSE(reads(with(",12],\"images\":[]", ",12],\"images\":[\"a\"]")));  // 数が合わない
+}
+
 TEST(FigureFile, UnknownItemsAreListedNotFatal) {
     const auto bytes = figure_test::make_file();
     Figure f;

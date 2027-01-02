@@ -1,6 +1,6 @@
 # figure_stage
 
-見た目ごと書き出したモデル (`.ergofig`、 `spec/feature/module/figure.md`) を、 `FrameComposer` の
+見た目ごと書き出したモデル (`.ergofig` か `.fig`、 `spec/feature/module/figure.md`) を、 `FrameComposer` の
 ゲームループに出す見本。 モデルのファイルはこのリポジトリに入っていない。
 
 ```sh

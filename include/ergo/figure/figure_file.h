@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,14 @@ struct FigureInput {
     std::uint32_t components = 4;
 };
 
+/// 同じ式の、 OpenGL 向け (GLSL ES 3.00)。 Vulkan を使わないゲームが、 読み込みと値の
+/// 組み立てだけを使うときの物。 値の塊は同じ並びの uniform ブロック `FgValues`、 骨の行列は
+/// 横 4・縦 骨の数の RGBA32F の絵 `fgBones`、 画像は名前でつなぐ。
+struct FigureGles {
+    std::string              vertex, fragment;
+    std::vector<std::string> images;  ///< FigureProgram::images と同じ並びの、 絵の名前
+};
+
 struct FigureProgram {
     std::string              vertex;
     std::string              fragment;
@@ -41,6 +50,7 @@ struct FigureProgram {
     std::vector<FigureSlot>  slots;
     std::vector<bool>        images;  ///< 画像ごと。 true = 影の絵
     std::vector<FigureInput> inputs;
+    std::optional<FigureGles> gles;   ///< ファイルに入っているときだけ
 };
 
 enum class FigureFormat : std::uint8_t { F32, U8Norm, S8Norm, U16Norm, S16Norm };

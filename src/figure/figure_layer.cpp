@@ -215,6 +215,7 @@ void FigureLayer::update(const render::FrameContext& frame) {
     } else if (const double now = now_seconds(); now >= next_look_) {
         next_look_ = now + config_.watch_seconds;
         if (std::string path; watch_.poll(path)) loading_ = std::async(std::launch::async, [this, path] { return read(path); });
+        for (const std::string& name : watch_.take_ignored()) say("読まなかった: " + name + " (先頭が EFIG ではない。 別のソフトのファイル)", true);
     }
     time_ += frame.dt * speed_;
 }

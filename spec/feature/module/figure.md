@@ -2,7 +2,7 @@
 
 ## 概要
 
-`ergo_figure` は、 **見た目ごと書き出されたモデル** (`.ergofig`) を読み、 動いているゲームの
+`ergo_figure` は、 **見た目ごと書き出されたモデル** (`.ergofig`。 `.fig` も同じ) を読み、 動いているゲームの
 画面に出すモジュール。 ファイルは形・骨・動き・画像に加えて、 **塗りの式 (Vulkan の GLSL) と
 その値** を持つ。 Ergo の側は式の意味を知らず、 光・カメラ・時間のように毎フレーム変わる値だけを
 入れ替えて描く。
@@ -40,7 +40,7 @@ ergo::figure::FigureLayerConfig config;
 config.shader_cache = "figure_cache";
 config.host_depth   = true;                       // pass に奥行きがあるとき
 ergo::figure::FigureLayer hero(config);
-hero.watch("exports", "hero");                    // 名前が hero で始まる、 いちばん新しい .ergofig
+hero.watch("exports", "hero");                    // 名前が hero で始まる、 いちばん新しい .ergofig か .fig
 hero.on_message = [](const std::string& m, bool error) { /* ログへ */ };
 composer.add_pass(pass, {&stage, &hero}, clears);
 composer.set_pre_pass_hook(0, &ergo::figure::FigureLayer::prepare_hook, &hero);
@@ -79,7 +79,7 @@ hero.set_light(ergo::figure::Vec3{0.3f, 1, 0.5f}); // 省くと、 ファイル�
 | `bones` | `name`、 `parent` (自分より前の番号か -1)、 `t` `q` `s`、 親の無い骨の置き場所 `root` |
 | `skins` | 使う骨の番号 `bones` と、 逆行列の場所 `inv` |
 | `images` | `w` `h` `at` (RGBA)、 `srgb` `mip` `near` `wrap` |
-| `programs` | 式 `vert` `frag` (場所と長さ)、 値の塊の大きさ `size`、 毎フレーム入れる値 `sys` (`[名前, 場所, 個数]`)、 画像の種類 `images`、 頂点の値 `inputs` |
+| `programs` | 式 `vert` `frag` (場所と長さ)、 値の塊の大きさ `size`、 毎フレーム入れる値 `sys` (`[名前, 場所, 個数]`)、 画像の種類 `images`、 頂点の値 `inputs`。 あれば OpenGL 向けの同じ式 `gles` (`vert` `frag` と、 絵の名前 `images`) |
 | `geoms` | 頂点の数 `verts`、 `attrs` (名前 → `[場所, 型, 個数]`、 型は `f32 u8 s8 u16 s16`)、 `index` (`[場所, 2 か 4, 個数]`) |
 | `draws` | 描く順の並び。 `program` `geom` `skin` `values` `images` `cull` `blend` `write` `test` `twice` `ground`、 影 `shadow` (`cull` `dens`)、 画面の高さに合わせる値 `px` |
 | `tables` | 見る角度 (`view`) か光の向き (`light`) で変わる値の表 |
@@ -92,6 +92,17 @@ hero.set_light(ergo::figure::Vec3{0.3f, 1, 0.5f}); // 省くと、 ファイル�
 画像。 `sys` の名前は `model modelView projection view normal eye ortho bind bindInverse target light
 lightView shadow pixel time`。 `projection` と `shadow` は Y が上・奥行き -1〜1 で渡り、 Vulkan の
 向きへは式の最後で直す。
+
+`gles` の式 (GLSL ES 3.00、 WebGL2 と OpenGL 3.3 でも動く) は、 Vulkan を使わないゲームのための物。 `ergo_figure` だけを
+使い、 描くところはゲームの側で書く。 値の塊は同じ並びの uniform ブロック `FgValues` (std140)、 骨の行列は横 4・縦 骨の数の
+RGBA32F の絵 `fgBones`、 画像は名前でつなぐ。 `projection` と `shadow` は、 直さずそのまま使える向き。
+`begin_frame` に渡すカメラは Ergo の約束 (Y が下、 奥行き 0〜1) のまま。
+
+### 名前の終わり
+
+`.ergofig` と `.fig` は同じ物。 ブラウザの保存には決まった名前の終わりしか通さない物があり、 その時は `.fig` を使う。
+`.fig` は別のソフトも使うので、 フォルダを見張るときは先頭の `EFIG` で見分ける。 違う物は選ばず、 1 度だけ
+`on_message` で理由を知らせる (新しくても、 自分たちのファイルを隠さない)。
 
 ### 読むときの決まり
 
@@ -133,5 +144,5 @@ Android / iOS では `glslc` を起動できないので、 `shader_cache` を�
 - どの長さで切れても、 範囲の外を指していても、 落ちずに失敗し、 前の物が残る
 - 動きの折り返しと止まり方、 置き場所
 - 光がカメラに付いて回る、 ゲームの光に替えられる、 輪郭線が画面の高さに合う、 表の端
-- 書いている途中のファイルを渡さない、 いちばん新しい物を選ぶ
+- 書いている途中のファイルを渡さない、 いちばん新しい物を選ぶ、 `.fig` も読む、 別のソフトの `.fig` は飛ばして知らせる
 - 残した式だけで動く、 `glslc` が無いときの知らせ、 同じ式を 2 度組み立てない

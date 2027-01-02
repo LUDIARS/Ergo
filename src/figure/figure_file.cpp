@@ -136,14 +136,14 @@ void read_bones(Reader& r, const JsonValue& root, Figure& f) {
 void read_programs(Reader& r, const JsonValue& root, Figure& f, std::set<std::string>& unknown) {
     for (const auto& p : Reader::list(Reader::get(root, "programs"))) {
         FigureProgram o;
-        const auto code = [&](const char* key) {
-            const auto& a = Reader::list(Reader::get(p, key));
+        const auto code = [&](const JsonValue& from, const char* key) {
+            const auto& a = Reader::list(Reader::get(from, key));
             if (a.size() != 2) { r.fail("programs: 式が無い"); return std::string(); }
             const std::uint32_t at = r.count(a[0], "programs"), n = r.count(a[1], "programs");
             return r.ok() && r.span(at, n, "programs") ? bin_text(f, at, n) : std::string();
         };
-        o.vertex     = code("vert");
-        o.fragment   = code("frag");
+        o.vertex     = code(p, "vert");
+        o.fragment   = code(p, "frag");
         o.block_size = r.count(Reader::get(p, "size"), "programs");
         if (!r.ok()) return;
         if (o.block_size == 0 || o.block_size > kMaxBlock || o.block_size % 16) { r.fail("programs: 値の塊の大きさが違う"); return; }
@@ -165,6 +165,14 @@ void read_programs(Reader& r, const JsonValue& root, Figure& f, std::set<std::st
             const auto& a = Reader::list(s);
             if (a.size() < 2) continue;
             o.inputs.push_back({a[0].as_string(), r.count(a[1], "programs")});
+        }
+        if (const JsonValue& es = Reader::get(p, "gles"); es.is_object()) {
+            FigureGles g;
+            g.vertex   = code(es, "vert");
+            g.fragment = code(es, "frag");
+            for (const auto& s : Reader::list(Reader::get(es, "images"))) g.images.push_back(s.as_string());
+            if (g.images.size() != o.images.size()) r.fail("programs: OpenGL 向けの画像の数が合わない");
+            o.gles = std::move(g);
         }
         if (o.images.size() > kMaxImages || o.inputs.size() > kMaxInputs) r.fail("programs: 画像か頂点の値が多すぎる");
         if (!r.ok()) return;
@@ -420,7 +428,7 @@ int Figure::find_clip(const std::string& clip) const {
 }
 
 bool parse_figure(const std::uint8_t* data, std::size_t size, Figure& out, std::string& error) {
-    if (!data || size < kHeader || std::memcmp(data, "EFIG", 4) != 0) { error = ".ergofig ではない"; return false; }
+    if (!data || size < kHeader || std::memcmp(data, "EFIG", 4) != 0) { error = "先頭が EFIG ではない (別のソフトのファイル)"; return false; }
     if (size > kMaxFile) { error = "大きすぎる"; return false; }
     std::uint32_t head[3];
     std::memcpy(head, data + 4, 12);

@@ -55,6 +55,40 @@ TEST(FigureWatch, PicksTheNewestOfTheNamedModel) {
     EXPECT_EQ(fs::u8path(file).filename().u8string(), "hero (2).ergofig");
 }
 
+TEST(FigureWatch, ReadsFigFilesLikeErgofig) {
+    const Folder d("fig");
+    d.write("hero.fig", "EFIG a", 30);
+    d.write("hero (1).fig", "EFIG b", 20);
+    FigureWatch w(d.path.u8string(), "hero");
+    std::string file;
+    w.poll(file);
+    ASSERT_TRUE(w.poll(file));
+    EXPECT_EQ(fs::u8path(file).filename().u8string(), "hero (1).fig");
+    d.write("hero.ergofig", "EFIG c", 10);  // 名前の終わりが違っても、 新しいほう
+    w.poll(file);
+    ASSERT_TRUE(w.poll(file));
+    EXPECT_EQ(fs::u8path(file).filename().u8string(), "hero.ergofig");
+    EXPECT_TRUE(w.take_ignored().empty());
+}
+
+TEST(FigureWatch, SkipsFigFilesOfOtherPrograms) {
+    const Folder d("foreign");
+    d.write("hero.fig", "EFIG a", 30);
+    d.write("hero (1).fig", "MATLAB 5.0", 5);  // 新しいが、 別のソフトの物
+    d.write("hero (2).fig", "EF", 1);          // まだ決められない
+    FigureWatch w(d.path.u8string(), "hero");
+    std::string file;
+    w.poll(file);
+    EXPECT_TRUE(w.take_ignored().empty());  // 書いている途中かもしれない
+    ASSERT_TRUE(w.poll(file));
+    EXPECT_EQ(fs::u8path(file).filename().u8string(), "hero.fig");
+    const auto ignored = w.take_ignored();
+    ASSERT_EQ(ignored.size(), 1u);
+    EXPECT_EQ(fs::u8path(ignored[0]).filename().u8string(), "hero (1).fig");
+    EXPECT_FALSE(w.poll(file));
+    EXPECT_TRUE(w.take_ignored().empty());  // 知らせるのは 1 度
+}
+
 TEST(FigureWatch, MissingFilesAreQuiet) {
     FigureWatch w("/no/such/place.ergofig");
     std::string file;
