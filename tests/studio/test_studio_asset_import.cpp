@@ -202,7 +202,7 @@ TEST_F(AssetImport, SourceFamilies) {
     ASSERT_EQ(sources->size(), 2u);
     EXPECT_EQ(sources->at(0).as_string(), obj.generic_u8string());
     EXPECT_EQ(sources->at(1).as_string(), blend.generic_u8string());
-    EXPECT_FALSE(preview_mesh(fbx, kFbx).empty());
+    EXPECT_FALSE(preview_mesh(fbx, kFbx).vertices.empty());
 }
 
 TEST_F(AssetImport, SourcePriority) {
@@ -297,10 +297,11 @@ TEST_F(AssetImport, PictorModelLoaders) {
         const auto bytes = read_bounded(file, kMaxModelBytes);
         ASSERT_TRUE(bytes);
         const auto mesh = preview_mesh(file, *bytes);
-        ASSERT_EQ(mesh.size(), 3u);
-        EXPECT_EQ(mesh.front().color.x, 0);
-        EXPECT_GT(mesh.front().color.y, 0);
-        EXPECT_EQ(mesh.front().color.z, 0);
+        ASSERT_EQ(mesh.vertices.size(), 3u);
+        ASSERT_FALSE(mesh.materials.empty());
+        EXPECT_EQ(mesh.materials.front().base[0], 0);
+        EXPECT_GT(mesh.materials.front().base[1], 0);
+        EXPECT_EQ(mesh.materials.front().base[2], 0);
     }
 }
 

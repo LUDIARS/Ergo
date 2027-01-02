@@ -6,6 +6,7 @@
 #include "ergo/studio/platform/http_client.h"
 #include "pictor/visus/visus_serializer.h"
 
+#include <cmath>
 #include <condition_variable>
 #include <map>
 #include <mutex>
@@ -22,6 +23,27 @@ net::HttpResponse failure(int status, const std::string& error) {
 std::string query(const net::HttpRequest& request, const std::string& key) {
     const auto found = request.query.find(key);
     return found == request.query.end() ? std::string{} : found->second;
+}
+
+// Pose-camera overrides for /api/preview and /api/capture:
+// ?preset=hero|low|high|diag|side|back&azimuth=&elevation=&fov=&amount=
+// Display mode: ?mode=cel|wire|celwire|formula, or compat ?wire=1 (=wire) /
+// ?wire=0 (=cel); a valid mode wins over wire. Specifying either makes
+// the capture non-neutral, like the pose overrides.
+// Face features: ?face=1 (fragment SDF) / ?face=2 (+tessellation) /
+// ?face=0 (off, the default), ?facepreset=generic|banko|suihime.
+// Glasses cheat: ?glasses=1 (default with face on) / ?glasses=0.
+std::optional<float> query_float(const net::HttpRequest& request, const std::string& key) {
+    const auto text = query(request, key);
+    if (text.empty()) return std::nullopt;
+    try {
+        std::size_t used = 0;
+        const float value = std::stof(text, &used);
+        if (used != text.size() || !std::isfinite(value)) return std::nullopt;
+        return value;
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
 }
 
 fs::path model_source(const WorkspaceProfile& profile, const CatalogEntry& entry, const pictor::VisusDesc& desc) {
@@ -222,8 +244,24 @@ net::HttpResponse AssetImportPlugin::handle(const net::HttpRequest& req, const s
             if (!preview_) return json_response(200, jobj({{"status", jstr("uncaptured")}}));
             if (asset->source.empty() || asset->revision.empty()) return failure(422, "model source is unavailable");
             if (const auto* issue = model_loader_issue(source_format(asset->source))) return failure(422, issue);
-            if (!preview_({asset->entry.name, asset->entry.visus_path(), asset->source,
-                           asset->revision, sub == "/api/capture", true})) return failure(409, "preview queue is full");
+            CaptureRequest capture{asset->entry.name, asset->entry.visus_path(), asset->source,
+                                   asset->revision, sub == "/api/capture", true};
+            capture.pose_preset = query(req, "preset");
+            capture.azimuth_deg = query_float(req, "azimuth");
+            capture.elevation_deg = query_float(req, "elevation");
+            capture.fov_deg = query_float(req, "fov");
+            capture.pose_amount = query_float(req, "amount");
+            capture.display_mode = preview_display_mode_from_query(
+                query(req, "mode").c_str(), query(req, "wire").c_str());
+            capture.face_mode = parse_face_feature_mode(query(req, "face").c_str());
+            capture.face_preset =
+                parse_face_feature_preset(query(req, "facepreset").c_str());
+            capture.glasses_correction =
+                parse_glasses_correction(query(req, "glasses").c_str());
+            capture.mj_lighting = parse_mj_lighting(query(req, "light").c_str());
+            capture.mj_light_mask =
+                parse_mj_light_mask(query(req, "lights").c_str());
+            if (!preview_(std::move(capture))) return failure(409, "preview queue is full");
             return json_response(202, jobj({{"status", jstr("queued")}}));
         }
         return failure(405, "method not allowed");
